@@ -6,6 +6,7 @@
 #else
 #define KS_RSEC ".section .rodata\n"
 #endif
+#include "res_stamp.h"
 __asm__(KS_RSEC ".balign 16\n.globl atlas_png\natlas_png:\n.incbin \"res/atlas.png\"\n.globl atlas_png_end\natlas_png_end:\n.byte 0\n.text\n");
 extern const unsigned char atlas_png[], atlas_png_end[];
 

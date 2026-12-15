@@ -398,6 +398,44 @@ static float mesa_h(float x, unsigned seed) {
     return f < 0.85f ? h : h + (h2 - h) * (f - 0.85f) / 0.15f;
 }
 
+// who wrote what you are hearing
+static float credScroll, credHold;
+static void ui_credits(float dt) {
+    float px = 12, py = 8, pw = VW - 24, ph = VH - 16;
+    panel(px, py, pw, ph, UI_BG, UI_BD);
+    text_sh("MUSIC", px + 10, py + 7, 20, UI_GOLD);
+    text_sh("[Esc] back", px + pw - 10 - text_w("[Esc] back", 10), py + 12, 10, UI_GOLD);
+    int hh = text_wrap("All free to share - cut and levelled for the game.", px + 10, py + 30, (int)pw - 20, 10, UI_DIM, true);
+    static const char *FOOT = "CC BY 4.0 and 3.0: creativecommons.org/licenses/by\nFull credits: github.com/binjin-maker/contry";
+    int fh = text_wrap(FOOT, px + 10, 0, (int)pw - 20, 10, UI_DIM, false);
+    text_wrap(FOOT, px + 10, py + ph - 6 - fh, (int)pw - 20, 10, UI_DIM, true);
+    int n = music_track_count();
+    float rowH = 11, ly = py + 34 + hh, lh = ph - 34 - hh - fh - 14;
+    float maxSc = fmaxf(0, n * rowH - lh);
+    float mv = (kdown(KEY_S) || kdown(KEY_DOWN) ? 110.f : 0) - (kdown(KEY_W) || kdown(KEY_UP) ? 110.f : 0);
+    float wh = GetMouseWheelMove();
+    if (mv != 0 || wh != 0) credHold = 4;
+    credHold -= dt;
+    credScroll = clampf(credScroll + mv * dt - wh * 24 + (credHold <= 0 ? 7 * dt : 0), 0, maxSc);
+    const char *nowT = music_now(NULL);
+    for (int i = 0; i < n; i++) {
+        float y = ly + i * rowH - credScroll;
+        if (y < ly - 1 || y > ly + lh - rowH + 1) continue;
+        float a = clampf(fminf(y - (ly - 1), ly + lh - rowH + 1 - y) / 6.f, 0, 1);
+        const char *t, *ar, *lic;
+        music_track_info(i, &t, &ar, &lic);
+        text(t, px + 12, y, 10, cfade(nowT == t ? UI_GOLD : UI_TXT, a));
+        text(TextFormat("- %s", ar), px + 12 + text_w(t, 10) + 6, y, 10, cfade(UI_DIM, a));
+        text(lic, px + pw - 14 - text_w(lic, 10), y, 10, cfade(UI_DIM, a));
+    }
+    if (maxSc > 0) {
+        float bh = lh * lh / (n * rowH), by = ly + (lh - bh) * credScroll / maxSc;
+        DrawRectangle((int)(px + pw - 6), (int)by, 2, (int)bh, cfade(UI_BD, 0.9f));
+    }
+    bool back = kpress(KEY_ESCAPE) || kpress(KEY_ENTER) || kpress(KEY_SPACE) || (mpress(MOUSE_BUTTON_LEFT) && hover(px + pw - 90, py + 6, 86, 20));
+    if (back && G.fade < 0.5f) { G.menuPage = 0; G.menuSel = 0; sfx(SFX_menu_move, 0.4f, 1); }
+}
+
 void ui_title(float dt) {
     G.titleT += dt;
     static const Color SKY[7] = {{44, 30, 66, 255}, {88, 44, 84, 255}, {150, 62, 84, 255}, {212, 92, 70, 255}, {240, 136, 70, 255}, {250, 184, 96, 255}, {255, 222, 150, 255}};
@@ -463,20 +501,23 @@ void ui_title(float dt) {
         else if (pick == 1) { G.menuPage = 0; G.menuSel = 0; sfx(SFX_menu_sel, 0.6f, 1); game_new(); }
         return;
     }
-    const char *opts[4];
-    int n = 0, ids[4];
+    if (G.menuPage == 3) { ui_credits(dt); return; }
+    const char *opts[5];
+    int n = 0, ids[5];
     if (has) { opts[n] = "CONTINUE"; ids[n++] = 0; }
     opts[n] = "NEW GAME"; ids[n++] = 1;
     opts[n] = "SETTINGS"; ids[n++] = 2;
+    opts[n] = "MUSIC CREDITS"; ids[n++] = 4;
     opts[n] = "QUIT"; ids[n++] = 3;
+    if (n == 5) my -= 10;
     if (G.menuSel >= n) G.menuSel = 0;
     if (kpress(KEY_W) || kpress(KEY_UP)) { G.menuSel = (G.menuSel + n - 1) % n; sfx(SFX_menu_move, 0.4f, 1); }
     if (kpress(KEY_S) || kpress(KEY_DOWN)) { G.menuSel = (G.menuSel + 1) % n; sfx(SFX_menu_move, 0.4f, 1); }
     int act_ = -1;
     for (int i = 0; i < n; i++) {
-        float y = my + i * 18;
+        float y = my + i * (n == 5 ? 16 : 18);
         int w = text_w(opts[i], 10) * 2;
-        if (hover(VW / 2.f - 70, y - 2, 140, 17)) { if (G.menuSel != i && (GetMouseDelta().x || GetMouseDelta().y)) G.menuSel = i; if (mpress(MOUSE_BUTTON_LEFT)) act_ = ids[i]; }
+        if (hover(VW / 2.f - 70, y - 2, 140, n == 5 ? 15 : 17)) { if (G.menuSel != i && (GetMouseDelta().x || GetMouseDelta().y)) G.menuSel = i; if (mpress(MOUSE_BUTTON_LEFT)) act_ = ids[i]; }
         bool sel = i == G.menuSel;
         (void)w;
         text_csh(sel ? TextFormat("> %s <", opts[i]) : opts[i], VW / 2.f, y, 10, sel ? UI_GOLD : UI_TXT);
@@ -486,15 +527,18 @@ void ui_title(float dt) {
     if (act_ == 0) { sfx(SFX_menu_sel, 0.6f, 1); game_continue(); }
     else if (act_ == 1) { sfx(SFX_menu_sel, 0.6f, 1); if (has) { G.menuPage = 2; G.menuSel = 0; } else game_new(); }
     else if (act_ == 2) { G.menuPage = 1; G.menuSel = 0; }
+    else if (act_ == 4) { sfx(SFX_menu_sel, 0.6f, 1); G.menuPage = 3; credScroll = 0; credHold = 2.5f; }
     else if (act_ == 3) quitReq = true;
 }
 
 void ui_pause(void) {
     DrawRectangle(0, 0, VW, VH, rgba(10, 6, 12, 170));
     if (G.devOpen) return;
-    float px = VW / 2.f - 168, py = VH / 2.f - 96;
-    panel(px, py, 336, 192, UI_BG, UI_BD);
+    float px = VW / 2.f - 168, py = VH / 2.f - 103;
+    panel(px, py, 336, 206, UI_BG, UI_BD);
     text_sh("PAUSED", px + 10, py + 8, 20, UI_GOLD);
+    const char *mar = NULL, *mti = music_now(&mar);
+    if (mti) text(TextFormat("Playing: %s - %s", mti, mar), px + 14, py + 176, 10, UI_DIM);
     if (G.menuPage == 1) {
         ui_settings_draw(px + 14, py + 40, G.menuSel);
         int r = ui_settings_input(px + 14, py + 40, G.menuSel);
@@ -517,7 +561,7 @@ void ui_pause(void) {
     text(TextFormat("%s / %s", law_rank(), outlaw_rank()), px + 14, py + 104, 10, UI_TXT);
     text(TextFormat("Bank $%d   Gold bars %d", G.bank, P.gold), px + 14, py + 116, 10, UI_DIM);
     text(TextFormat("Kills %d   Captures %d", G.kills, G.captures), px + 14, py + 128, 10, UI_DIM);
-    text("Type 2323 for the dev menu", px + 14, py + 174, 10, rgba(110, 96, 90, 255));
+    text("Type 2323 for the dev menu", px + 14, py + 190, 10, rgba(110, 96, 90, 255));
     if (go == 0) G.paused = false;
     else if (go == 1) { G.menuPage = 1; G.menuSel = 0; }
     else if (go == 2) { save_write(); G.paused = false; G.state = ST_TITLE; G.menuSel = 0; G.fade = 1; G.fadeDir = -1; }

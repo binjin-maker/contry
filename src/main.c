@@ -96,6 +96,7 @@ void game_new(void) {
         "His daughter Abby wears the star now, and she is hiring. Or you could just take what you want. Nobody out here will stop you but the law.",
     };
     dialog("", -1, L, 3, intro_done);
+    music_sticky(CUE_INTRO);
 }
 
 void game_continue(void) {
@@ -116,24 +117,6 @@ static bool behind_cliff(Vector2 p) {
         if (tx >= 0 && tx < MAP_W && wal[ty + 1][tx] == W_CLIFF && wal[ty][tx] != W_CLIFF) return true;
     }
     return false;
-}
-
-static void pick_music(void) {
-    static float holdT;
-    holdT -= frameDt;
-    if (G.state == ST_TITLE) { music_play(MU_TITLE, 0.5f); return; }
-    if (G.state == ST_END) { music_play(MU_TITLE, 1); return; }
-    if (G.state == ST_DEAD) { music_play(MU_DEATH, 0.4f); return; }
-    int want;
-    if (G.duel) want = MU_DUEL;
-    else if (G.bossT > 0) want = MU_BOSS;
-    else if (G.combatT > 0 || G.heat > 0) want = MU_FIGHT;
-    else if (G.curTown >= 0) want = MU_TOWN;
-    else if (G.clock < 5.5f || G.clock > 19.5f) want = MU_NIGHT;
-    else want = MU_DAY1 + (((int)G.day + region_tier(P.pos)) % 3);
-    int cur = music_cur();
-    bool calm = want < MU_FIGHT, curCalm = cur < MU_FIGHT;
-    if (want != cur && (holdT <= 0 || !calm || !curCalm)) { music_play(want, calm ? 2.5f : 0.6f); holdT = calm ? 20 : 6; }
 }
 
 static void test_setup(void) {
@@ -200,11 +183,13 @@ int main(void) {
     G.fade = 1; G.fadeDir = -1;
     G.clock = 17.8f;
     srand(getenv("DG_SEED") ? (unsigned)atoi(getenv("DG_SEED")) : (unsigned)time(NULL));
+    music_init();
     testMode = getenv("DG_TEST");
     testShot = getenv("DG_SHOT");
     testFrames = getenv("DG_FRAMES") ? atoi(getenv("DG_FRAMES")) : 90;
     if (testMode && strncmp(testMode, "title", 5)) test_setup();
     if (testMode && getenv("DG_FAST")) SetTargetFPS(0);
+    if (testMode && getenv("DG_RT")) SetTargetFPS(60);
     while (!WindowShouldClose() && !quitReq) {
         float dt = GetFrameTime();
         if (dt > 1 / 30.f) dt = 1 / 30.f;
@@ -269,7 +254,7 @@ int main(void) {
             G.fade = clampf(G.fade + G.fadeDir * dt * 2.2f, 0, 1);
             if ((G.fadeDir > 0 && G.fade >= 1) || (G.fadeDir < 0 && G.fade <= 0)) G.fadeDir = 0;
         }
-        pick_music();
+        music_think(dt);
         music_update(dt);
 
         gfx_begin_world();

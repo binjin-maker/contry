@@ -9,6 +9,14 @@ MODS="rcore rshapes rtextures rtext rmodels raudio utils rglfw"
 mkdir -p build deps
 [ -d $RL ] || git clone --depth 1 --branch 5.5 https://github.com/raysan5/raylib.git $RL
 python3 tools/gen_assets.py
+# zig caches objects by source text and cannot see .incbin files: stamp the embedded data so a changed sound or sprite always rebuilds
+python3 - > build/res_stamp.h <<'PY'
+import hashlib, glob
+h = hashlib.sha1()
+for f in sorted(glob.glob('res/atlas.png') + glob.glob('res/sfx/*.ogg') + glob.glob('res/music/*.ogg')):
+    h.update(f.encode()); h.update(open(f, 'rb').read())
+print('#define RES_STAMP "%s"' % h.hexdigest())
+PY
 
 if [ "$TARGET" = win ] || [ "$TARGET" = all ]; then
   ZCC="python3 -m ziglang cc -target x86_64-windows-gnu"

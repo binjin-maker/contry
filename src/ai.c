@@ -185,6 +185,7 @@ static void boss_logic(Actor *a, float dt, float dist, bool los) {
     int idx = (int)(a - act);
     float hpf = a->hp / a->hpMax;
     G.bossT = 4;
+    G.bossType = a->type;
     a->abT -= dt;
     if (los && !a->introd) {
         a->introd = true;

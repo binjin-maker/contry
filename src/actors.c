@@ -386,6 +386,7 @@ void vehs_update(float dt) {
                 v->t -= dt;
                 if (d < 300 && line_clear((Vector2){v->pos.x, v->pos.y - 20}, (Vector2){P.pos.x, P.pos.y - 6})) {
                     G.bossT = 4;
+                    G.bossType = -1;
                     if (v->t < -1.6f) v->t = 2.2f;
                     if (v->t > 0 && v->t < 1.5f) {
                         v->fireCd -= dt;

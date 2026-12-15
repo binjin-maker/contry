@@ -264,6 +264,8 @@ static void buy(int idx) {
     build();
 }
 
+bool ui_resting(void) { return G.ui == UI_SHOP && uiRole == -2; }
+
 void ui_open(int role, int bldi) {
     if (role == -2) {
         bool danger = G.heat > 0 || G.combatT > 0;

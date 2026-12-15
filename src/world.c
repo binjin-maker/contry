@@ -788,6 +788,7 @@ static int region_of(Vector2 p) {
     return best;
 }
 int region_tier(Vector2 p) { return REG[region_of(p)].tier; }
+int region_index(Vector2 p) { return region_of(p); }
 const char *region_name(Vector2 p) { return REG[region_of(p)].name; }
 
 int road_point_near(Vector2 p, float mind, float maxd) {

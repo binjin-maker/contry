@@ -268,6 +268,7 @@ void bounty_turn_in(int town) {
     if (story >= 0) {
         storyDone = story;
         G.chapter = story + 1;
+        if (story < NCHAPTER - 1 && G.heat == 0 && G.combatT <= 0) music_sting(MU_ST_WIN); // the last chapter goes straight to the ending theme
         dialog(town == TN_GULCH ? "Sheriff Holt" : "Telegram from Sheriff Holt", CH_SHERIFF, DONE[story], NDONE[story], story_after);
     } else save_write();
 }
@@ -349,6 +350,7 @@ bool objective_pos(Vector2 *out) {
 void game_win(void) {
     G.won = true;
     G.state = ST_END;
+    music_sticky(CUE_ENDING);
     G.deathT = 0;
     save_write();
 }

@@ -175,6 +175,27 @@ void test_cmd(const char *c) {
     else if (!strcmp(c, "tpcoach")) {
         for (int i = 0; i < MAX_VEH; i++) if (veh[i].on && veh[i].kind == VK_COACH) { P.pos = find_free((Vector2){veh[i].pos.x - 20, veh[i].pos.y + 46}, 60); update_camera(0, true); spawnNow = true; testAimOn = true; testAimW = (Vector2){veh[i].pos.x, veh[i].pos.y - 10}; break; }
     }
+    else if (!strcmp(c, "mus")) { char b[200]; music_debug(b, sizeof b); fprintf(stderr, "MUSDBG t%.1f clock %.1f region %s town %d inside %d heat %d combat %.1f boss %.1f | %s\n", gtime, G.clock, region_name(P.pos), G.curTown, (int)P.inside, G.heat, G.combatT, G.bossT, b); }
+    else if (!strcmp(c, "sting")) music_sting(MU_ST_WIN);
+    else if (!strcmp(c, "nosticky")) music_sticky(-1);
+    else if (!strcmp(c, "win")) game_win();
+    else if (!strncmp(c, "heatset:", 8)) { G.heat = atoi(c + 8); G.seenT = 0; }
+    else if (!strcmp(c, "combat")) G.combatT = 6;
+    else if (!strncmp(c, "bossmus:", 8)) { G.bossT = 4; G.bossType = atoi(c + 8); }
+    else if (!strncmp(c, "tppoi:", 6)) { int k = atoi(c + 6); if (k >= 0 && k < npoi) { P.pos = find_free((Vector2){pois[k].x * TILE + 8.f, (pois[k].y + 3) * TILE + 8.f}, 80); P.inside = false; fprintf(stderr, "TPPOI %s\n", pois[k].name); } }
+    else if (!strncmp(c, "tptown:", 7)) { int k = atoi(c + 7); if (k >= 0 && k < NTOWN) { P.pos = find_free((Vector2){towns[k].x * TILE + 8.f, towns[k].y * TILE + 8.f}, 120); P.inside = false; } }
+    else if (!strncmp(c, "tpbld:", 6)) {
+        // tpbld:<town>,<role> or tpbld:-1,<kind> for the first building of that kind anywhere
+        int tw = 0, ro = 0, skip = 0;
+        sscanf(c + 6, "%d,%d,%d", &tw, &ro, &skip);
+        for (int i = 0; i < nbld; i++) {
+            if (tw >= 0 ? (bld[i].town != tw || bld[i].role != ro) : bld[i].kind != ro) continue;
+            if (skip-- > 0) continue;
+            P.pos = (Vector2){(bld[i].x + bld[i].w / 2) * TILE + 8.f, (bld[i].y + bld[i].h / 2) * TILE + 8.f};
+            fprintf(stderr, "TPBLD %d kind %d role %d town %d\n", i, bld[i].kind, bld[i].role, bld[i].town);
+            break;
+        }
+    }
     else if (!strcmp(c, "info")) {
         int na = 0, nf = 0, nh = 0, nv = 0, np = 0;
         for (int i = 0; i < MAX_ACT; i++) if (act[i].on) { na++; nf += act[i].state == AS_FIGHT || act[i].state == AS_HUNT; }

@@ -9,7 +9,7 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.0.1"
+#define GAME_VERSION "1.1.0"
 #define GAME_NAME "Drygulch"
 #define TILE 16
 #define MAP_W 560
@@ -268,6 +268,7 @@ typedef struct {
     bool won, mapOpen;
     int coachA, coachB;
     float saveT, combatT, bossT;
+    int bossType;
     bool newGame, warWagon;
     int bank;
 } Game;
@@ -374,6 +375,7 @@ bool flow_dir(Vector2 from, Vector2 *out);
 int town_at(Vector2 p);
 int nearest_town(Vector2 p, bool lawful);
 int region_tier(Vector2 p);
+int region_index(Vector2 p);
 const char *region_name(Vector2 p);
 float terrain_speed(Vector2 p, int mode);
 void explode_tiles(Vector2 p, float r);
@@ -506,6 +508,7 @@ void ui_draw(void);
 void dialog(const char *who, int ch, const char **lines, int n, void (*done)(void));
 void say1(const char *who, int ch, const char *line);
 bool ui_blocking(void);
+bool ui_resting(void);
 void ui_settings_draw(float x, float y, int sel);
 int ui_settings_input(float x, float y, int sel);
 #define NSETTINGS 5
@@ -517,13 +520,37 @@ enum {
 #undef X
     SFX_COUNT
 };
-enum { MU_TITLE, MU_DAY1, MU_DAY2, MU_DAY3, MU_TOWN, MU_NIGHT, MU_FIGHT, MU_BOSS, MU_DUEL, MU_DEATH, MU_COUNT };
 void audio_init(void);
 void sfx(int id, float vol, float pitch);
 void sfx_at(int id, Vector2 p, float vol, float pitch);
-void music_play(int track, float fade);
+
+// music.c
+enum {
+#define X(id, file, gain, loop, title, artist, lic) MU_##id,
+#include "music_list.h"
+#undef X
+    MU_COUNT
+};
+enum {
+    CUE_TITLE, CUE_INTRO, CUE_ENDING, CUE_DEATH,
+    CUE_FRONTIER, CUE_HILLS, CUE_DESERT, CUE_SOUTH, CUE_BADLANDS, CUE_MESA, CUE_NIGHT,
+    CUE_T_DRY, CUE_T_COP, CUE_T_SAN, CUE_T_PER, CUE_T_FORT,
+    CUE_SALOON, CUE_SALOON_P, CUE_CANTINA, CUE_CHURCH, CUE_MISSION,
+    CUE_GHOST, CUE_OASIS, CUE_RANCH, CUE_MUSTANG, CUE_CAMP, CUE_OUTLAW, CUE_ROOST,
+    CUE_FIGHT, CUE_WANTED, CUE_HUNTED, CUE_HEIST, CUE_BOSS, CUE_FINAL, CUE_DUEL,
+    CUE_COUNT
+};
+void music_init(void);
+void music_think(float dt);
 void music_update(float dt);
-int music_cur(void);
+void music_sting(int track);
+void music_sticky(int cue);
+int music_cue(void);
+const char *music_cue_name(void);
+const char *music_now(const char **artist);
+int music_track_count(void);
+void music_track_info(int i, const char **title, const char **artist, const char **lic);
+void music_debug(char *out, int n);
 
 // main.c
 void game_new(void);

@@ -558,6 +558,7 @@ void player_respawn(void) {
     P.money -= loss;
     law_clear();
     G.bounty = 0;
+    G.combatT = G.bossT = 0;
     if (P.carry >= 0) { act[P.carry].on = false; P.carry = -1; }
     for (int i = 0; i < MAX_BOUNTY; i++) if (bounties[i].state == BS_ALIVE || bounties[i].state == BS_DEAD) { bounties[i].state = BS_ACTIVE; bounties[i].actor = -1; }
     // your horse and your motor survive you
@@ -732,6 +733,8 @@ void player_update(float dt) {
             if (!towns[t].found) { towns[t].found = true; ui_banner(towns[t].name, towns[t].lawless ? "No law here. Mind your back." : t == TN_FORT ? "United States Marshals" : region_name(P.pos)); sfx(SFX_fanfare, 0.3f, 1); }
             board_refresh(t, false);
             if (G.heat == 0) save_write();
+            static float bugleT = -1000;
+            if (t == TN_FORT && G.heat == 0 && G.combatT <= 0 && G.bossT <= 0 && gtime - bugleT > 240) { bugleT = gtime; music_sting(MU_ST_BUGLE); }
         }
     }
 }
