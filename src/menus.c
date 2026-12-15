@@ -79,7 +79,7 @@ static void build(void) {
         snprintf(uiTitle, sizeof uiTitle, t == TN_LAZARO ? "CANTINA" : "SALOON");
         add(IK_ROOM, 0, pr(3), "Rent a room", "Sleep until morning. Full health. Saves your game.", true);
         add(IK_DRINK, 0, pr(1), "Whiskey", "Steadies the hand. Refills Dead Eye.", true);
-        add(IK_DUEL, 0, 20 * tier, "Call out the house gunslinger", TextFormat("High noon in the street. Win and take $%d.", 50 * tier), P.horse < 0);
+        add(IK_DUEL, 0, 20 * tier, "Call out the house gunslinger", TextFormat("Out in the street. Click him when the bell rings. Win and take $%d.", 50 * tier), P.horse < 0);
         break;
     case RO_HOTEL:
         snprintf(uiTitle, sizeof uiTitle, "HOTEL");
@@ -274,14 +274,29 @@ static void buy(int idx) {
     case IK_DUEL: {
         P.money -= it->price;
         ui_close();
+        // out into the street in front of the saloon, a good few paces apart with nothing between you
         Vector2 p = find_free((Vector2){P.pos.x + (P.face > 0 ? 70 : -70), P.pos.y}, 60);
+        if (G.uiBld >= 0 && G.uiBld < nbld && bld[G.uiBld].doorX >= 0) {
+            Building *sb = &bld[G.uiBld];
+            float fx = sb->doorX * TILE + 8.f;
+            for (int row = 3; row <= 6; row++) {
+                float fy = (sb->y + sb->h + row) * TILE + 8.f;
+                Vector2 me = {fx - 44, fy}, him = {fx + 44, fy};
+                if (blocked_at(me, 5) || blocked_at(him, 5) || !walk_clear(me, him)) continue;
+                if (P.horse >= 0) player_dismount();
+                P.pos = me; P.vel = (Vector2){0, 0}; P.face = 1; p = him;
+                G.fade = 1; G.fadeDir = -1;
+                update_camera(0, true);
+                break;
+            }
+        }
         int ai = actor_spawn(AT_BHUNTER, p);
         if (ai >= 0) {
             Actor *a = &act[ai];
             a->faction = FA_CIV; a->flags |= AF_NOLOOT; a->cash = 0; a->tier = (unsigned char)(t >= 0 ? towns[t].tier : 1);
             snprintf(a->name, sizeof a->name, "House gunslinger");
             duel_start(ai);
-            G.duelFoeT = 0.72f - 0.07f * a->tier;
+            G.duelFoeT = 1.00f - 0.09f * a->tier;
             a->cash = 50 * a->tier + it->price;
             a->flags &= ~AF_NOLOOT;
         }

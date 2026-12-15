@@ -367,10 +367,12 @@ void duel_start(int ai) {
     G.duel = 1;
     G.duelFoe = ai;
     G.duelT = 0;
-    G.duelDrawT = frange(2.4f, 4.6f);
+    G.duelDrawT = frange(2.6f, 4.6f);
     G.duelFired = false;
+    G.duelEarly = false;
+    G.duelMissT = 0;
     Actor *a = &act[ai];
-    G.duelFoeT = a->type == AT_ROSA ? 0.46f : a->type == AT_CRANE ? 0.40f : 0.62f;
+    G.duelFoeT = a->type == AT_ROSA ? 0.62f : a->type == AT_CRANE ? 0.55f : 0.85f;
     a->vel = (Vector2){0, 0};
     a->face = P.pos.x > a->pos.x ? 1 : -1;
     for (int i = 0; i < MAX_ACT; i++) {   // clear the street around both of you
@@ -384,8 +386,8 @@ void duel_start(int ai) {
     }
     P.vel = (Vector2){0, 0};
     P.deadeye = false;
-    actor_say(a, a->type == AT_ROSA ? "Nobody's faster." : "Draw.");
-    sfx(SFX_teleport, 0.4f, 0.5f);
+    actor_say(a, a->type == AT_ROSA ? "Nobody's faster." : "When the bell rings.");
+    G.hintT = 0;
 }
 
 void duel_update(float dt) {
@@ -399,22 +401,33 @@ void duel_update(float dt) {
     if (a->recoil > 0) a->recoil -= dt * 7;
     if (a->flash > 0) a->flash -= dt;
     bool click = mpress(MOUSE_BUTTON_LEFT);
-    Vector2 fs = {a->pos.x - cam.x, a->pos.y - 7 - cam.y};
-    bool onTarget = vdist(mouseV, fs) < 13;
+    Vector2 fs = {a->pos.x - icam.x, a->pos.y - 7 - icam.y};
+    bool onTarget = vdist(mouseV, fs) < 17;
+    if (G.duelMissT > 0) G.duelMissT -= dt;
     if (G.duel == 1) {
-        if (click) {
-            G.duel = 3; G.duelT = 0;
-            ui_msg("You drew early!");
-            fire_weapon(ADEF[a->type].wpn, actor_hand(a), angle_to(a->pos, P.pos), G.duelFoe, true, 0);
-            P.invT = 0;
-            damage_player(30, a->pos);
-        } else if (G.duelT >= G.duelDrawT) { G.duel = 2; G.duelT = 0; sfx(SFX_alarm, 0.8f, 1.5f); }
+        // the click that started the duel, or a nervous second one, does not count against you
+        if (click && G.duelT > 0.9f) {
+            if (!G.duelEarly) {
+                // first time is a flinch: everybody settles and the count starts over
+                G.duelEarly = true; G.duelT = 0.9f; G.duelDrawT = frange(2.8f, 4.4f);
+                ui_msg("Too soon! Keep your hand off it until the bell.");
+                actor_say(a, "Easy. Wait for the bell.");
+                sfx(SFX_error, 0.5f, 0.8f);
+            } else {
+                G.duel = 3; G.duelT = 0;
+                ui_msg("You drew early!");
+                fire_weapon(ADEF[a->type].wpn, actor_hand(a), angle_to(a->pos, P.pos), G.duelFoe, true, 0);
+                P.invT = 0;
+                damage_player(30, a->pos);
+            }
+        } else if (G.duelT >= G.duelDrawT) { G.duel = 2; G.duelT = 0; G.flashT = 0.12f; a->barkT = 0; sfx(SFX_bell, 1.0f, 1); }
     } else if (G.duel == 2) {
         if (click) {
             P.aim = angle_to(P.pos, mouseW);
             P.face = cosf(P.aim) >= 0 ? 1 : -1;
             fire_weapon(P.slot[0], player_hand(), P.aim, -1, false, 0);
             P.recoil = 1;
+            if (!onTarget) G.duelMissT = 0.5f;
             if (onTarget) {
                 G.duel = 4; G.duelT = 0;
                 a->faction = FA_OUTLAW;
@@ -439,7 +452,7 @@ void duel_update(float dt) {
         }
     } else if (G.duel == 3) {
         if (P.dead) { G.duel = 0; return; }
-        if (G.duelT > 1.6f) { G.duel = 1; G.duelT = 0; G.duelDrawT = frange(2.0f, 4.2f); }
+        if (G.duelT > 1.6f) { G.duel = 1; G.duelT = 0.9f; G.duelDrawT = frange(2.8f, 4.6f); }
     } else if (G.duel == 4) {
         if (G.duelT > 1.2f) {
             G.duel = 0;

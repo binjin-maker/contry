@@ -186,14 +186,23 @@ void ui_hud(void) {
         int bh = VH / 6;
         DrawRectangle(0, 0, VW, bh, rgba(10, 6, 10, 255));
         DrawRectangle(0, VH - bh, VW, bh, rgba(10, 6, 10, 255));
-        if (G.duel == 1) text_csh(G.duelT < 1 ? "HIGH NOON" : "STEADY...", VW / 2.f, bh / 2.f - 9, 20, UI_TXT);
-        else if (G.duel == 2) {
-            text_csh("DRAW!", VW / 2.f, bh / 2.f - 9, 20, ((int)(gtime * 16) & 1) ? rgba(255, 80, 60, 255) : UI_GOLD);
-            Actor *a = &act[G.duelFoe];
-            float r = 26 * (1 - G.duelT / G.duelFoeT) + 8;
-            DrawCircleLines((int)(a->pos.x - icam.x), (int)(a->pos.y - 7 - icam.y), r, rgba(255, 80, 60, 255));
+        Actor *a = &act[G.duelFoe];
+        int ax = (int)(a->pos.x - icam.x), ay = (int)(a->pos.y - 7 - icam.y);
+        if (G.duel == 1) {
+            text_csh(G.duelT < 1.2f ? "HIGH NOON" : "STEADY...", VW / 2.f, bh / 2.f - 9, 20, UI_TXT);
+            // where to rest your aim while you wait
+            DrawCircleLines(ax, ay, 17, rgba(255, 236, 200, 90));
+            text_c("Put your cursor on him, but DON'T click until the bell rings", VW / 2.f, VH - bh / 2.f - 5, 10, UI_TXT);
+        } else if (G.duel == 2) {
+            Color fl = ((int)(gtime * 16) & 1) ? rgba(255, 80, 60, 255) : UI_GOLD;
+            text_csh("DRAW!", VW / 2.f, bh / 2.f - 9, 20, fl);
+            text_csh("DRAW!", (float)ax, (float)ay - 34, 20, fl);
+            float r = 22 * (1 - G.duelT / G.duelFoeT) + 17;
+            DrawCircleLines(ax, ay, r, rgba(255, 80, 60, 255));
+            DrawCircleLines(ax, ay, 17, rgba(255, 236, 150, 255));
+            text_c(G.duelMissT > 0 ? "Missed! Click right on him!" : "NOW! Click him!", VW / 2.f, VH - bh / 2.f - 5, 10, UI_GOLD);
         } else if (G.duel == 4) text_csh("DEAD CENTER", VW / 2.f, bh / 2.f - 9, 20, UI_GOLD);
-        text_c("Wait for DRAW, then click your opponent", VW / 2.f, VH - bh / 2.f - 5, 10, UI_DIM);
+        else text_c("He was faster. Again...", VW / 2.f, VH - bh / 2.f - 5, 10, UI_DIM);
         return;
     }
     if (P.deadeye) {
@@ -328,7 +337,7 @@ void ui_overlay(void) {
             DrawRectangle(VW / 2 - w / 2 - 5, my, w + 10, 14, rgba(20, 14, 18, (int)(G.ui == UI_NONE ? 190 * a : 255 * a)));
             text(G.msg, VW / 2.f - w / 2, my + 2.f, 10, cfade(UI_TXT, a));
         }
-        if (G.hintT > 0 && G.ui == UI_NONE && !G.paused) {
+        if (G.hintT > 0 && G.ui == UI_NONE && !G.paused && !G.duel) {
             G.hintT -= dt;
             float a = fminf(1, G.hintT);
             int w = (int)fminf(250, VW - 220);

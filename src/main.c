@@ -314,6 +314,7 @@ int main(void) {
                     if (sscanf(tok, "%d:%n", &f, &n) >= 1 && f == testFrame) test_cmd(tok + n);
                 }
             }
+            if ((e = getenv("DG_DUELBOT"))) { static int fired; if (G.duel == 2 && G.duelT > atoi(e) / 60.f && !fired) { test_cmd("click"); fired = 1; } if (G.duel != 2) fired = 0; }
             if ((e = getenv("DG_SHOTS"))) {
                 char key[16], buf[256];
                 snprintf(buf, sizeof buf, ",%s,", e);

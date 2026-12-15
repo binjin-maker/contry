@@ -9,7 +9,7 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.3.0"
+#define GAME_VERSION "1.3.1"
 #define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
@@ -289,7 +289,8 @@ typedef struct {
     float dlgT;
     int duel, duelFoe, duelRound;
     float duelT, duelDrawT, duelFoeT;
-    bool duelFired;
+    bool duelFired, duelEarly;
+    float duelMissT;
     int curTown, lastTown;
     float townT;
     unsigned hints;

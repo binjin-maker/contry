@@ -43,7 +43,7 @@ Rename `Drygulch.ex_` to `Drygulch.exe` after downloading, then run it. It check
 - **Motors.** Steam Buggy, Motor Wagon and Curved-Dash Runabout from the Motor Works in Copperhead and San Lazaro. Fast on roads and salt, slow in sand, and they soak bullets for you. Finish chapter 5 and Iron Ike's War Wagon is yours, Gatling and all.
 - **Townsfolk.** Everyone in town has a name, a trade and somewhere to be: they walk to the shops, the well, the bounty board and the saloon, go home at night, and Perdition stays up late. Press E beside anyone to talk. They'll tell you the news (which often puts a camp, a ranch or a bounty's hide-out on your map), point you to any shop in town, or tell you about themselves. They clam up if you're masked or have robbed them, lawmen have their own advice, and people who think well of you sometimes hand you a tonic or cartridges.
 - **Getting around.** The stage line sells tickets to any town you've already visited. Sleep in a saloon, a hotel or at a campfire to heal and pass the time.
-- **Duels.** Call out the house gunslinger in any saloon. Wait for DRAW, then click your opponent before they fire.
+- **Duels.** Call out the house gunslinger in any saloon and the two of you step out into the street. Rest your cursor on them, keep your finger off the button until the bell rings and DRAW flashes, then click. One nervous early click is forgiven; the second gets you shot.
 - **Music.** Every region, town, saloon and landmark has its own tune, and so does trouble: gunfights, the law on your tail, hold-ups, duels and each boss.
 - **Dying** costs a tenth of what you're carrying (and the price on your head, if there is one) and wakes you at the nearest doctor. Money in the bank is safe.
 - **Dev menu:** type `232359` in game.
