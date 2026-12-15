@@ -647,7 +647,7 @@ void ui_dev(void) {
     switch (go) {
     case 0: P.money += 1000; break;
     case 1: P.hp = P.hpMax; P.eye = P.eyeMax; P.ammo[0] = P.ammo[1] = P.ammo[2] = 200; P.dynamite += 6; P.knives += 6; P.tonics += 3; break;
-    case 2: for (int i = 0; i < WP_KNIFE; i++) if (!P.owned[i]) give_weapon(i); P.slot[0] = WP_GOLDEN; P.slot[1] = WP_REPEATER; break;
+    case 2: for (int i = 0; i < WP_COUNT; i++) if (wpn_is_gun(i)) give_gun(i, false); P.slot[0] = WP_GOLDEN; P.slot[1] = WP_REPEATER; ui_msg("Every gun is in your bedroll. Pick at a gunsmith or your camp."); break;
     case 3: G.devGod = !G.devGod; break;
     case 4: law_clear(); G.bounty = 0; break;
     case 5: if (G.heat < 5) G.heat++; G.seenT = 0; break;

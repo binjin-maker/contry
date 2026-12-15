@@ -105,6 +105,24 @@ shot('shotgun2', 0.84, [(F('Model 12', 'K_17P.wav'), 7.054, 1.0, 1.0), (F('Model
 # ---- gunfire some way off: thinner, more echo than crack
 shot('shot_enemy', 0.65, [(F('Marlin 336', 'I_17P.wav'), 6.844, 1.0, 1.0)], drive=3.0, decay=0.22, peak=0.70, lp=5200)
 
+# ---- 1.2.0: more guns
+shot('shot_tiny', 0.42, [(F('Ruger Single Six', 'S_14P.wav'), 0.663, 1.0, 1.0), (F('Bersa', 'F_47P.wav'), 0.329, 0.6, 1.06)], drive=3.0, decay=0.08, peak=0.72)
+shot('shot_navy', 0.58, [(F('Smith & Wesson 642', 'V_22P.wav'), 5.502, 1.0, 1.0), (F('Bersa', 'F_41P.wav'), 4.804, 0.6, 0.96)], drive=3.8, decay=0.13, peak=0.78)
+shot('shot_dragoon', 0.80, [(F('1911', 'A_34P.wav'), 6.655, 1.0, 0.78), (F('Mossberg', 'N_30P.wav'), 1.696, 0.5, 0.9)], drive=5.5, decay=0.20, peak=0.88, thump=0.35)
+shot('shot_handcannon', 0.90, [(F('CD', 'H_21P.wav'), 0.464, 1.0, 0.9), (F('1911', 'A_34P.wav'), 1.541, 0.8, 0.75)], drive=6.5, decay=0.24, peak=0.90, thump=0.45)
+shot('shot_twin', 0.46, [(F('1911', 'A_42P.wav'), 4.999, 1.0, 1.0), (F('Smith & Wesson 642', 'V_22P.wav'), 0.668, 0.7, 0.96)], drive=4.0, decay=0.10, peak=0.78)
+shot('shot_luger', 0.40, [(F('Walther PPQ', 'X_31P.wav'), 5.238, 1.0, 1.0), (F('Walther PPQ', 'X_39P.wav'), 6.440, 0.6, 1.0)], drive=3.6, decay=0.09, peak=0.76)
+shot('shot_carbine', 0.78, [(F('Marlin 336', 'I_17P.wav'), 0.599, 1.0, 1.0), (F('Marlin 336', 'I_22P.wav'), 6.999, 0.5, 1.0)], drive=4.5, decay=0.18, peak=0.84, extra=[(lever, 0.33, 0.15)])
+shot('shot_henry', 0.82, [(F('Model 1894', 'L_17P.wav'), 4.360, 1.0, 1.05), (F('Model 1894', 'L_23P.wav'), 4.121, 0.5, 1.05)], drive=4.5, decay=0.19, peak=0.84, extra=[(lever, 0.34, 0.15)])
+shot('shot_single', 0.95, [(F('Arisaka', 'E_18P.wav'), 4.485, 1.0, 0.92), (F('Mosin Nagant', 'M_21P.wav'), 1.033, 0.6, 0.9)], drive=5.5, decay=0.28, peak=0.88, thump=0.25)
+shot('shot_sharps', 1.10, [(F('Tikka', 'W_24P.wav'), 5.373, 1.0, 0.88), (F('Savage 10 .300 Blackout', 'T_27P.wav'), 0.948, 0.6, 0.85)], drive=6.0, decay=0.34, peak=0.90, thump=0.35)
+shot('shot_auto', 0.60, [(F('SKS', 'U_19P.wav'), 2.614, 1.0, 1.0), (F('SKS', 'U_14P.wav'), 3.577, 0.6, 1.0)], drive=5.0, decay=0.14, peak=0.84, thump=0.15)
+shot('shot_elephant', 1.40, [(F('Tikka', 'W_24P.wav'), 0.753, 1.0, 0.62), (F('Arisaka', 'E_25P.wav'), 4.026, 0.9, 0.66), (F('Model 12', 'K_17P.wav'), 7.054, 0.6, 0.7)], drive=7.5, decay=0.46, peak=0.92, thump=0.55)
+shot('shot_mg', 0.32, [(F('AK-47', 'C_31P.wav'), 4.415, 1.0, 0.9), (F('AK-47', 'C_28P.wav'), 3.253, 0.6, 0.9)], drive=4.5, decay=0.085, peak=0.78, thump=0.12)
+shot('shotgun_lever', 0.86, [(F('CD', 'H_21P.wav'), 3.073, 1.0, 1.0), (F('Nova', 'O_17P.wav'), 0.693, 0.8, 1.0)], drive=5.5, decay=0.20, peak=0.86, extra=[(lever, 0.34, 0.16)], thump=0.3)
+shot('shotgun_auto', 0.62, [(F('Nova', 'O_17P.wav'), 3.707, 1.0, 1.0), (F('Nova', 'O_21P.wav'), 3.462, 0.6, 1.0)], drive=5.5, decay=0.15, peak=0.84, thump=0.25)
+shot('shotgun_big', 1.15, [(F('Model 12', 'K_17P.wav'), 0.903, 1.0, 0.72), (F('Mossberg', 'N_26P.wav'), 4.570, 0.8, 0.75)], drive=7.0, decay=0.36, peak=0.92, thump=0.5)
+
 # ---- dynamite: big shots slowed right down so the crack becomes a boom and the echo a rumble
 shot('exp_big', 1.70, [(F('Tikka', 'W_24P.wav'), 0.753, 1.0, 0.40), (F('Arisaka', 'E_25P.wav'), 0.524, 0.9, 0.50), (F('Model 12', 'K_17P.wav'), 0.903, 0.7, 0.45), (F('Mossberg', 'N_26P.wav'), 0.783, 0.5, 0.55)], drive=8.0, decay=0.50, peak=0.92, thump=0.6, hp=28)
 

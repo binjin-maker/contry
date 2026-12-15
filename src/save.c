@@ -172,6 +172,8 @@ bool save_read(void) {
     }
     fclose(f);
     if (!end) return false;
+    // guns off bounties already brought in before those guns existed
+    for (int c = 0; c < G.chapter && c < NCHAPTER; c++) give_gun(STORY_GUN[c], false);
     if (P.slot[0] < 0 || P.slot[0] >= WP_COUNT || !P.owned[P.slot[0]]) { P.slot[0] = WP_RUSTY; P.owned[WP_RUSTY] = true; }
     if (P.slot[1] >= WP_COUNT || (P.slot[1] >= 0 && !P.owned[P.slot[1]])) P.slot[1] = -1;
     P.hp = clampf(P.hp, 10, P.hpMax);

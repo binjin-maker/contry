@@ -200,6 +200,18 @@ void test_cmd(const char *c) {
             break;
         }
     }
+    else if (!strncmp(c, "gun:", 4)) {
+        int w = atoi(c + 4);
+        if (wpn_is_gun(w)) { give_gun(w, true); P.wcur = WDEF[w].slot; P.mag[w] = WDEF[w].mag; P.ammo[0] = P.ammo[1] = P.ammo[2] = 500; P.reloadT = 0; P.fireCd = 0; fprintf(stderr, "GUN %d %s\n", w, WDEF[w].name); }
+    }
+    else if (!strcmp(c, "guntable")) {
+        for (int k = 0; k < GUN_ORDER_N; k++) {
+            const WeaponDef *d = &WDEF[GUN_ORDER[k]];
+            float burst = d->mag / d->rate, cyc = burst + d->reload;
+            fprintf(stderr, "GT %-18s slot %d $%-5d dmg %3dx%-2d rate %4.1f mag %2d  dps %5.0f  sustained %5.0f  range %3.0f stock %2d %s\n", d->name, d->slot, d->price, d->dmg, d->pellets, d->rate, d->mag,
+                    d->dmg * d->pellets * d->rate, d->dmg * d->pellets * d->mag / cyc, d->range, d->stock, (d->flags & WF_UNIQUE) ? "unique" : "");
+        }
+    }
     else if (!strncmp(c, "spawnat:", 8)) {
         int ty = AT_BANDIT, dx = 80, dy = 0;
         sscanf(c + 8, "%d,%d,%d", &ty, &dx, &dy);

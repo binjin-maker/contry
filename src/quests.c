@@ -214,10 +214,17 @@ bool bounty_can_turn_in(void) {
     return false;
 }
 
+// what each story bounty was carrying: yours once they are turned in
+const short STORY_GUN[NCHAPTER] = {WP_WEASEL, WP_TORMENTA, WP_HOWLER, WP_GOODWORD, WP_SWEEPER, WP_GEMELAS, WP_COLONEL};
+
 static int storyDone = -1;
 static void story_after(void) {
     int ch = storyDone;
     storyDone = -1;
+    if (ch >= 0 && ch < NCHAPTER && !P.owned[STORY_GUN[ch]]) {
+        give_gun(STORY_GUN[ch], false);
+        ui_msg(TextFormat("You keep %s. Swap guns at a gunsmith or at your camp.", WDEF[STORY_GUN[ch]].name));
+    }
     if (ch == 4) { G.warWagon = true; ui_msg("The War Wagon is waiting at any Motor Works."); }
     if (ch == 5) { give_weapon(WP_GOLDEN); ui_banner("GOLDEN PEACEMAKER", "Tom Holt's revolver"); sfx(SFX_fanfare, 0.6f, 1); }
     if (ch == 6) { game_win(); return; }

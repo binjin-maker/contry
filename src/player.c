@@ -20,13 +20,18 @@ static bool slot_ok(int s) {
     return s == 0 || s == 4 || (s == 1 && P.slot[1] >= 0) || (s == 2 && P.dynamite > 0) || (s == 3 && P.knives > 0);
 }
 
+void give_gun(int w, bool equip) {
+    if (!wpn_is_gun(w)) return;
+    if (!P.owned[w]) P.mag[w] = WDEF[w].mag;
+    P.owned[w] = true;
+    if (equip || P.slot[WDEF[w].slot] < 0) P.slot[WDEF[w].slot] = w;
+}
+
 void give_weapon(int w) {
     if (w == WP_KNIFE) { P.knives += 3; return; }
     if (w == WP_DYNAMITE) { P.dynamite += 2; return; }
     if (w == WP_LASSO || w == WP_GATLING) return;
-    P.owned[w] = true;
-    P.mag[w] = WDEF[w].mag;
-    P.slot[WDEF[w].slot] = w;
+    give_gun(w, true);
 }
 
 bool has_ammo(int w) { return WDEF[w].ammo == AM_NONE || P.mag[w] > 0 || P.ammo[WDEF[w].ammo] > 0; }
@@ -59,6 +64,7 @@ Vector2 player_hand(void) {
 float player_speed(void) {
     float s = P.sprint ? 106 : 76;
     if (P.carry >= 0) s *= 0.68f;
+    if (WDEF[cur_wpn()].flags & WF_HEAVY) s *= 0.78f;
     return s * terrain_speed(P.pos, 0);
 }
 
@@ -176,6 +182,9 @@ static void lasso_update(float dt) {
     if (P.lassoT > 0.5f && !hold) P.lassoOut = false;
 }
 
+// the off hand of a pair of pistols: a little behind and below the gun hand
+static Vector2 dual_hand(Vector2 h) { return (Vector2){h.x - cosf(P.aim) * 3 - sinf(P.aim) * 1.5f, h.y - sinf(P.aim) * 3 + 3}; }
+
 static void fire(float dt) {
     (void)dt;
     int w = cur_wpn();
@@ -223,12 +232,14 @@ static void fire(float dt) {
     }
     P.reloadT = 0;
     P.mag[w]--;
+    if (d->flags & WF_DUAL) { P.dualSide ^= 1; if (P.dualSide) hand = dual_hand(hand); }
     Vector2 muz = {hand.x + cosf(P.aim) * (WMUZ[d->ws][0] + 1), hand.y + sinf(P.aim) * (WMUZ[d->ws][0] + 1)};
     if (!line_clear((Vector2){P.pos.x, P.pos.y - 5}, muz)) muz = hand;
     fire_weapon(w, muz, P.aim, -1, false, 1);
     P.fireCd = 1.f / (d->rate * (P.deadeye ? 1.3f : 1));
     P.recoil = 1;
-    shake_add(d->cls == WC_SHOTGUN ? 3.5f : d->dmg > 50 ? 3 : 1.4f);
+    float kick = d->cls == WC_SHOTGUN ? 2.4f + d->pellets * d->dmg * 0.012f : 1.0f + d->dmg * 0.03f;
+    shake_add(kick > 5.5f ? 5.5f : kick);
     noise_at(P.pos, 460, true);
     if (P.mag[w] <= 0 && SV.autoReload) start_reload();
 }
@@ -764,6 +775,14 @@ void player_weapon_draw(void) {
         return;
     }
     if ((w == WP_DYNAMITE && P.dynamite <= 0) || (w == WP_KNIFE && P.knives <= 0)) return;
+    if ((d->flags & WF_DUAL) && P.reloadT <= 0 && P.meleeT <= 0) {
+        // second gun in the off hand; whichever fired last is the one that kicks
+        float r0 = P.dualSide ? 0 : rc, r1 = P.dualSide ? rc : 0;
+        Vector2 o = dual_hand(h);
+        spr_rot(WSPR[d->ws], o.x - cosf(ang) * r1, o.y - sinf(ang) * r1, ang, flip, rgba(215, 215, 225, 255));
+        spr(SP_HAND, o.x - cosf(ang) * r1, o.y - sinf(ang) * r1, false, WHITE);
+        p = (Vector2){h.x - cosf(ang) * r0, h.y - sinf(ang) * r0};
+    }
     spr_rot(WSPR[d->ws], p.x, p.y, ang, flip, WHITE);
     spr(SP_HAND, p.x, p.y, false, WHITE);
 }

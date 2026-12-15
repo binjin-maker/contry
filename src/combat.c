@@ -5,26 +5,57 @@ Pickup pick[MAX_PICK];
 void coach_holdup(Vehicle *v);
 
 const WeaponDef WDEF[WP_COUNT] = {
-    [WP_RUSTY] = {"Rusty Revolver", "It shoots. Mostly.", WC_PISTOL, AM_PISTOL, 6, 1, 0, WS_REV1, SFX_shot_light, 0, 14, 0, 2.6f, 1.5f, 0.085f, 250, 520},
-    [WP_CATTLEMAN] = {"Cattleman", "A working man's six-gun.", WC_PISTOL, AM_PISTOL, 6, 1, 1, WS_REV2, SFX_shot_mid, 0, 19, 45, 3.0f, 1.3f, 0.07f, 270, 540},
-    [WP_SCHOFIELD] = {"Schofield", "Top-break. Reloads in a blink.", WC_PISTOL, AM_PISTOL, 6, 1, 2, WS_REV3, SFX_shot_mid2, 0, 25, 170, 3.3f, 0.9f, 0.06f, 290, 560},
-    [WP_PEACEMAKER] = {"Peacemaker", "The gun that won the West.", WC_PISTOL, AM_PISTOL, 6, 1, 3, WS_REV4, SFX_shot_heavy, 0, 34, 430, 3.4f, 1.2f, 0.05f, 300, 580},
-    [WP_MAUSER] = {"Broomhandle", "Ten shots, fast as you can pull.", WC_PISTOL, AM_PISTOL, 10, 1, 3, WS_MAUSER, SFX_shot_smg, 0, 21, 700, 6.5f, 1.5f, 0.08f, 280, 600},
-    [WP_GOLDEN] = {"Golden Peacemaker", "Tom Holt's own. It remembers.", WC_PISTOL, AM_PISTOL, 6, 1, 4, WS_REVGOLD, SFX_shot_gold, 0, 48, 0, 4.0f, 0.9f, 0.03f, 320, 620},
-    [WP_SAWED] = {"Sawed-Off", "Two barrels of bad news.", WC_SHOTGUN, AM_SHELL, 2, 6, 1, WS_SAWED, SFX_shotgun, 0, 10, 110, 2.2f, 1.5f, 0.30f, 130, 460},
-    [WP_VARMINT] = {"Varmint Rifle", "Light and quick.", WC_RIFLE, AM_RIFLE, 8, 1, 1, WS_VARMINT, SFX_shot_light2, 1, 23, 70, 2.2f, 1.8f, 0.03f, 380, 640},
-    [WP_REPEATER] = {"Lever Repeater", "Twelve rounds of rapid argument.", WC_RIFLE, AM_RIFLE, 12, 1, 2, WS_REPEATER, SFX_shot_lever, 1, 30, 260, 2.8f, 2.0f, 0.03f, 400, 660},
-    [WP_BOLT] = {"Bolt-Action", "Hits like a mule.", WC_RIFLE, AM_RIFLE, 5, 1, 3, WS_BOLT, SFX_shot_bolt, 1, 64, 540, 1.15f, 2.0f, 0.012f, 470, 760},
-    [WP_BUFFALO] = {"Buffalo Rifle", "One shot. Make it count.", WC_RIFLE, AM_RIFLE, 1, 1, 3, WS_BUFFALO, SFX_cannon, 1, 130, 820, 0.7f, 1.2f, 0.008f, 520, 820},
-    [WP_LONGTOM] = {"Long Tom", "Scoped. Reaches across the valley.", WC_RIFLE, AM_RIFLE, 5, 1, 4, WS_SCOPED, SFX_shot_sniper, 1, 95, 1150, 0.95f, 2.2f, 0.003f, 640, 900},
-    [WP_DOUBLE] = {"Double-Barrel", "Clears a doorway.", WC_SHOTGUN, AM_SHELL, 2, 7, 1, WS_DOUBLE, SFX_shotgun_dbl, 1, 12, 95, 2.0f, 1.6f, 0.22f, 170, 480},
-    [WP_PUMP] = {"Pump Shotgun", "Five shells, no waiting.", WC_SHOTGUN, AM_SHELL, 5, 7, 2, WS_PUMP, SFX_shotgun2, 1, 12, 390, 1.5f, 2.3f, 0.19f, 185, 500},
-    [WP_KNIFE] = {"Throwing Knives", "Quiet work.", WC_THROW, AM_NONE, 0, 1, 1, WS_KNIFE, SFX_swing, 2, 45, 4, 2, 0, 0.02f, 220, 330},
-    [WP_DYNAMITE] = {"Dynamite", "Opens vaults. And everything else.", WC_THROW, AM_NONE, 0, 1, 2, WS_DYNAMITE, SFX_swing, 2, 130, 18, 1.4f, 0, 0, 200, 0},
-    [WP_LASSO] = {"Lasso", "Bring 'em back alive.", WC_LASSO, AM_NONE, 0, 1, 0, WS_LASSO, SFX_swing2, 2, 0, 0, 1, 0, 0, 118, 0},
-    [WP_GATLING] = {"Gatling Gun", "", WC_GATLING, AM_NONE, 99, 1, 4, WS_GATLING, SFX_shot_gatling, 0, 15, 0, 11, 0, 0.09f, 380, 620},
+    [WP_RUSTY] = {"Rusty Revolver", "It shoots. Mostly.", WC_PISTOL, AM_PISTOL, 6, 1, 0, WS_REV1, SFX_shot_light, 0, 14, 0, 2.6f, 1.5f, 0.085f, 250, 520, 0, 0},
+    [WP_CATTLEMAN] = {"Cattleman", "A working man's six-gun.", WC_PISTOL, AM_PISTOL, 6, 1, 1, WS_REV2, SFX_shot_mid, 0, 19, 45, 3.0f, 1.3f, 0.07f, 270, 540, 0, ST_G | ST_C | ST_L | ST_P | ST_F},
+    [WP_SCHOFIELD] = {"Schofield", "Top-break. Reloads in a blink.", WC_PISTOL, AM_PISTOL, 6, 1, 2, WS_REV3, SFX_shot_mid2, 0, 25, 170, 3.3f, 0.9f, 0.06f, 290, 560, 0, ST_C | ST_L | ST_F},
+    [WP_PEACEMAKER] = {"Peacemaker", "The gun that won the West.", WC_PISTOL, AM_PISTOL, 6, 1, 3, WS_REV4, SFX_shot_heavy, 0, 34, 430, 3.4f, 1.2f, 0.05f, 300, 580, 0, ST_L | ST_P},
+    [WP_MAUSER] = {"Broomhandle", "Ten shots, fast as you can pull.", WC_PISTOL, AM_PISTOL, 10, 1, 3, WS_MAUSER, SFX_shot_smg, 0, 21, 700, 6.5f, 1.5f, 0.08f, 280, 600, 0, ST_L | ST_P},
+    [WP_GOLDEN] = {"Golden Peacemaker", "Tom Holt's own. It remembers.", WC_PISTOL, AM_PISTOL, 6, 1, 4, WS_REVGOLD, SFX_shot_gold, 0, 48, 0, 4.0f, 0.9f, 0.03f, 320, 620, WF_UNIQUE, 0},
+    [WP_SAWED] = {"Sawed-Off", "Two barrels of bad news.", WC_SHOTGUN, AM_SHELL, 2, 6, 1, WS_SAWED, SFX_shotgun, 0, 10, 110, 2.2f, 1.5f, 0.30f, 130, 460, 0, ST_G | ST_C | ST_P},
+    [WP_VARMINT] = {"Varmint Rifle", "Light and quick.", WC_RIFLE, AM_RIFLE, 8, 1, 1, WS_VARMINT, SFX_shot_light2, 1, 23, 70, 2.2f, 1.8f, 0.03f, 380, 640, 0, ST_G | ST_C},
+    [WP_REPEATER] = {"Lever Repeater", "Twelve rounds of rapid argument.", WC_RIFLE, AM_RIFLE, 12, 1, 2, WS_REPEATER, SFX_shot_lever, 1, 30, 260, 2.8f, 2.0f, 0.03f, 400, 660, 0, ST_C | ST_L | ST_P},
+    [WP_BOLT] = {"Bolt-Action", "Hits like a mule.", WC_RIFLE, AM_RIFLE, 5, 1, 3, WS_BOLT, SFX_shot_bolt, 1, 64, 540, 1.15f, 2.0f, 0.012f, 470, 760, 0, ST_L | ST_P | ST_F},
+    [WP_BUFFALO] = {"Buffalo Rifle", "One shot. Make it count.", WC_RIFLE, AM_RIFLE, 1, 1, 3, WS_BUFFALO, SFX_cannon, 1, 130, 820, 0.7f, 1.2f, 0.008f, 520, 820, WF_PIERCE, ST_L | ST_P},
+    [WP_LONGTOM] = {"Long Tom", "Scoped. Reaches across the valley.", WC_RIFLE, AM_RIFLE, 5, 1, 4, WS_SCOPED, SFX_shot_sniper, 1, 95, 1150, 0.95f, 2.2f, 0.003f, 640, 900, 0, ST_P},
+    [WP_DOUBLE] = {"Double-Barrel", "Clears a doorway.", WC_SHOTGUN, AM_SHELL, 2, 7, 1, WS_DOUBLE, SFX_shotgun_dbl, 1, 12, 95, 2.0f, 1.6f, 0.22f, 170, 480, 0, ST_G | ST_C | ST_L},
+    [WP_PUMP] = {"Pump Shotgun", "Five shells, no waiting.", WC_SHOTGUN, AM_SHELL, 5, 7, 2, WS_PUMP, SFX_shotgun2, 1, 12, 390, 1.5f, 2.3f, 0.19f, 185, 500, 0, ST_C | ST_L | ST_P},
+    [WP_KNIFE] = {"Throwing Knives", "Quiet work.", WC_THROW, AM_NONE, 0, 1, 1, WS_KNIFE, SFX_swing, 2, 45, 4, 2, 0, 0.02f, 220, 330, 0, 0},
+    [WP_DYNAMITE] = {"Dynamite", "Opens vaults. And everything else.", WC_THROW, AM_NONE, 0, 1, 2, WS_DYNAMITE, SFX_swing, 2, 130, 18, 1.4f, 0, 0, 200, 0, 0, 0},
+    [WP_LASSO] = {"Lasso", "Bring 'em back alive.", WC_LASSO, AM_NONE, 0, 1, 0, WS_LASSO, SFX_swing2, 2, 0, 0, 1, 0, 0, 118, 0, 0, 0},
+    [WP_GATLING] = {"Gatling Gun", "", WC_GATLING, AM_NONE, 99, 1, 4, WS_GATLING, SFX_shot_gatling, 0, 15, 0, 11, 0, 0.09f, 380, 620, 0, 0},
+    [WP_DERRINGER] = {"Derringer", "Two shots from a vest pocket.", WC_PISTOL, AM_PISTOL, 2, 1, 1, WS_DERRINGER, SFX_shot_tiny, 0, 32, 25, 3.0f, 1.1f, 0.09f, 150, 480, 0, ST_G | ST_C | ST_P},
+    [WP_PEPPERBOX] = {"Pepperbox", "Five barrels. None of them aim.", WC_PISTOL, AM_PISTOL, 5, 1, 1, WS_PEPPERBOX, SFX_shot_tiny, 0, 12, 40, 5.5f, 1.3f, 0.14f, 190, 500, 0, ST_G | ST_P},
+    [WP_NAVY] = {"Navy Revolver", "Cap and ball. Slow to load, true.", WC_PISTOL, AM_PISTOL, 6, 1, 1, WS_NAVY, SFX_shot_navy, 0, 22, 70, 2.8f, 1.9f, 0.04f, 290, 550, 0, ST_G | ST_C | ST_F},
+    [WP_VOLCANIC] = {"Volcanic Pistol", "Lever pistol. Eight quick ones.", WC_PISTOL, AM_PISTOL, 8, 1, 2, WS_VOLCANIC, SFX_shot_navy, 0, 19, 190, 4.4f, 1.4f, 0.07f, 260, 540, 0, ST_C | ST_L},
+    [WP_DRAGOON] = {"Dragoon", "A horse pistol. Kicks like one.", WC_PISTOL, AM_PISTOL, 6, 1, 2, WS_DRAGOON, SFX_shot_dragoon, 0, 40, 260, 1.9f, 2.3f, 0.06f, 300, 580, 0, ST_C | ST_F},
+    [WP_MARESLEG] = {"Mare's Leg", "A cut-down rifle on your hip.", WC_RIFLE, AM_RIFLE, 6, 1, 2, WS_MARESLEG, SFX_shot_carbine, 0, 32, 300, 2.3f, 1.8f, 0.035f, 360, 640, 0, ST_C | ST_P},
+    [WP_LEMAT] = {"LeMat", "Nine in the wheel.", WC_PISTOL, AM_PISTOL, 9, 1, 3, WS_LEMAT, SFX_shot_mid2, 0, 30, 400, 3.3f, 1.7f, 0.055f, 290, 570, 0, ST_L | ST_P},
+    [WP_HANDCANNON] = {"Hand Cannon", "Two bores you could lose a thumb in.", WC_PISTOL, AM_PISTOL, 2, 1, 3, WS_HANDCANNON, SFX_shot_handcannon, 0, 75, 560, 1.6f, 1.7f, 0.05f, 240, 600, WF_PIERCE, ST_L | ST_P},
+    [WP_TWIN] = {"Twin Colts", "One in each hand.", WC_PISTOL, AM_PISTOL, 12, 1, 3, WS_TWIN, SFX_shot_twin, 0, 22, 820, 6.4f, 2.0f, 0.10f, 260, 560, WF_DUAL, ST_L | ST_P},
+    [WP_LUGER] = {"Parabellum", "Straight off a ship from Hamburg.", WC_PISTOL, AM_PISTOL, 8, 1, 4, WS_LUGER, SFX_shot_luger, 0, 27, 980, 6.0f, 1.0f, 0.05f, 300, 640, 0, ST_P},
+    [WP_SQUIRREL] = {"Squirrel Rifle", "Grandpa's muzzle-loader.", WC_RIFLE, AM_RIFLE, 1, 1, 1, WS_SQUIRREL, SFX_shot_single, 1, 58, 40, 0.8f, 1.9f, 0.012f, 430, 700, 0, ST_G},
+    [WP_TRAPDOOR] = {"Trapdoor", "Army single-shot. Honest work.", WC_RIFLE, AM_RIFLE, 1, 1, 1, WS_TRAPDOOR, SFX_shot_single, 1, 62, 110, 1.0f, 1.2f, 0.012f, 450, 740, 0, ST_G | ST_C | ST_F},
+    [WP_CARBINE] = {"Saddle Carbine", "Short, handy, ten rounds.", WC_RIFLE, AM_RIFLE, 10, 1, 2, WS_CARBINE, SFX_shot_carbine, 1, 26, 190, 3.2f, 1.8f, 0.04f, 340, 640, 0, ST_C | ST_L | ST_F},
+    [WP_HENRY] = {"Henry", "Load on Sunday, shoot all week.", WC_RIFLE, AM_RIFLE, 16, 1, 2, WS_HENRY, SFX_shot_henry, 1, 28, 330, 3.0f, 2.2f, 0.03f, 400, 660, 0, ST_C | ST_L},
+    [WP_SHARPS] = {"Sharps", "Big fifty. Drops what it touches.", WC_RIFLE, AM_RIFLE, 1, 1, 2, WS_SHARPS, SFX_shot_sharps, 1, 100, 400, 0.85f, 1.0f, 0.008f, 520, 800, WF_PIERCE, ST_C | ST_L | ST_F},
+    [WP_EVANS] = {"Evans Repeater", "Twenty-eight in the stock.", WC_RIFLE, AM_RIFLE, 28, 1, 3, WS_EVANS, SFX_shot_henry, 1, 23, 600, 3.6f, 3.4f, 0.035f, 380, 650, 0, ST_L | ST_P},
+    [WP_AUTOLOADER] = {"Autoloader", "Fires as fast as you can squeeze.", WC_RIFLE, AM_RIFLE, 5, 1, 4, WS_AUTOLOADER, SFX_shot_auto, 1, 50, 1350, 3.2f, 1.6f, 0.02f, 480, 780, 0, ST_P},
+    [WP_ELEPHANT] = {"Elephant Gun", "Goes through two men and a door.", WC_RIFLE, AM_RIFLE, 2, 1, 4, WS_ELEPHANT, SFX_shot_elephant, 1, 170, 1700, 1.2f, 2.2f, 0.01f, 480, 820, WF_PUNCH, ST_P},
+    [WP_MG] = {"Potato Digger", "Belt-fed. Heavy as sin.", WC_RIFLE, AM_RIFLE, 40, 1, 4, WS_MG, SFX_shot_mg, 1, 17, 2600, 9.5f, 3.6f, 0.09f, 400, 700, WF_HEAVY, ST_P},
+    [WP_BLUNDERBUSS] = {"Blunderbuss", "Loads with anything. Hits everything.", WC_SHOTGUN, AM_SHELL, 1, 12, 1, WS_BLUNDERBUSS, SFX_shotgun_big, 1, 9, 50, 1.0f, 2.0f, 0.42f, 110, 420, 0, ST_G | ST_P},
+    [WP_LEVERSG] = {"Lever Shotgun", "Five shells on a lever.", WC_SHOTGUN, AM_SHELL, 5, 7, 3, WS_LEVERSG, SFX_shotgun_lever, 1, 13, 500, 2.3f, 2.2f, 0.20f, 185, 500, 0, ST_L | ST_P},
+    [WP_GOOSE] = {"Goose Gun", "Ten gauge. Reaches out.", WC_SHOTGUN, AM_SHELL, 1, 13, 3, WS_GOOSE, SFX_shotgun_big, 1, 13, 650, 0.9f, 1.9f, 0.13f, 240, 540, 0, ST_L},
+    [WP_HUMPBACK] = {"Humpback", "Self-loading. Five as fast as you like.", WC_SHOTGUN, AM_SHELL, 5, 7, 4, WS_HUMPBACK, SFX_shotgun_auto, 1, 12, 920, 3.2f, 2.2f, 0.19f, 185, 500, 0, ST_P},
+    [WP_WEASEL] = {"The Weasel", "Pete's four-barrel. Always one left.", WC_PISTOL, AM_PISTOL, 4, 1, 1, WS_WEASEL, SFX_shot_tiny, 0, 26, 0, 3.6f, 1.2f, 0.07f, 190, 520, WF_UNIQUE, 0},
+    [WP_TORMENTA] = {"La Tormenta", "Dolores's dragoon. Loud as she was.", WC_PISTOL, AM_PISTOL, 6, 1, 2, WS_TORMENTA, SFX_shot_dragoon, 0, 44, 0, 2.4f, 1.8f, 0.05f, 310, 600, WF_UNIQUE, 0},
+    [WP_HOWLER] = {"The Howler", "Mad Dog's three-barrel.", WC_SHOTGUN, AM_SHELL, 3, 7, 3, WS_HOWLER, SFX_shotgun_big, 0, 11, 0, 2.6f, 1.5f, 0.30f, 140, 470, WF_UNIQUE, 0},
+    [WP_GOODWORD] = {"The Good Word", "The Preacher's rifle. Chapter and verse.", WC_RIFLE, AM_RIFLE, 5, 1, 4, WS_GOODWORD, SFX_shot_sharps, 1, 84, 0, 1.5f, 1.8f, 0.006f, 560, 860, WF_UNIQUE | WF_PIERCE, 0},
+    [WP_SWEEPER] = {"Street Sweeper", "Iron Ike's pump. Seven shells.", WC_SHOTGUN, AM_SHELL, 7, 8, 4, WS_SWEEPER, SFX_shotgun2, 1, 13, 0, 2.2f, 2.4f, 0.19f, 190, 500, WF_UNIQUE, 0},
+    [WP_GEMELAS] = {"Las Gemelas", "Rosa's twins. They never jam.", WC_PISTOL, AM_PISTOL, 12, 1, 4, WS_GEMELAS, SFX_shot_twin, 0, 25, 0, 7.2f, 1.8f, 0.08f, 280, 600, WF_UNIQUE | WF_DUAL, 0},
+    [WP_COLONEL] = {"The Colonel", "Crane's own. Gold where it shows.", WC_RIFLE, AM_RIFLE, 8, 1, 4, WS_COLONEL, SFX_shot_auto, 1, 56, 0, 3.6f, 1.5f, 0.015f, 500, 800, WF_UNIQUE, 0},
 };
-
+const short GUN_ORDER[] = {WP_RUSTY, WP_DERRINGER, WP_PEPPERBOX, WP_CATTLEMAN, WP_NAVY, WP_SCHOFIELD, WP_VOLCANIC, WP_DRAGOON, WP_MARESLEG, WP_LEMAT, WP_PEACEMAKER, WP_HANDCANNON, WP_MAUSER, WP_TWIN, WP_LUGER, WP_GEMELAS, WP_WEASEL, WP_TORMENTA, WP_GOLDEN, WP_SAWED, WP_HOWLER, WP_SQUIRREL, WP_VARMINT, WP_TRAPDOOR, WP_CARBINE, WP_REPEATER, WP_HENRY, WP_SHARPS, WP_BOLT, WP_EVANS, WP_BUFFALO, WP_LONGTOM, WP_AUTOLOADER, WP_ELEPHANT, WP_MG, WP_COLONEL, WP_GOODWORD, WP_BLUNDERBUSS, WP_DOUBLE, WP_PUMP, WP_LEVERSG, WP_GOOSE, WP_HUMPBACK, WP_SWEEPER};
+const int GUN_ORDER_N = (int)(sizeof GUN_ORDER / sizeof GUN_ORDER[0]);
 Bullet *bullet_add(int owner, int wpn, Vector2 p, float ang, bool enemy) {
     static int next;
     for (int k = 0; k < MAX_BUL; k++) {
@@ -241,8 +272,10 @@ void bullets_update(float dt) {
                 float dmg = b->dmg;
                 float d0 = vdist(b->start, b->pos);
                 if (WDEF[b->wpn].cls == WC_SHOTGUN && d0 > b->range * 0.55f) dmg *= 0.6f;
+                if (b->lastHit == k + 1) continue;
                 damage_actor(a, dmg, Vector2Normalize(b->vel), b->lethal, true);
-                if (b->wpn == WP_BUFFALO && a->hp <= 0) { b->dmg *= 0.6f; continue; }
+                int wf = WDEF[b->wpn].flags;
+                if ((wf & WF_PUNCH) || ((wf & WF_PIERCE) && a->hp <= 0)) { b->dmg *= 0.6f; b->lastHit = (short)(k + 1); if (b->dmg > 8) continue; }
                 b->on = false;
             }
             for (int k = 0; k < MAX_VEH && b->on; k++) {

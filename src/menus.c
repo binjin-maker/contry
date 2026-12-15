@@ -7,9 +7,12 @@ static const Color UI_DIM = {170, 150, 128, 255};
 static const Color UI_GOLD = {255, 214, 90, 255};
 
 enum { IK_LEAVE, IK_AMMO_P, IK_AMMO_R, IK_AMMO_S, IK_TONIC, IK_KNIVES, IK_DYN, IK_VIGOR, IK_EYE, IK_WEAPON, IK_HORSE, IK_HORSE_GET, IK_VEH, IK_VEH_GET, IK_REPAIR,
-       IK_TRAVEL, IK_ROOM, IK_DRINK, IK_HEAL, IK_DEPOSIT, IK_WITHDRAW, IK_TURNIN, IK_PAYBOUNTY, IK_BOARD, IK_NEXT, IK_SELLGOLD, IK_REST_MORN, IK_REST_NIGHT, IK_DUEL, IK_BRIBE };
+       IK_TRAVEL, IK_ROOM, IK_DRINK, IK_HEAL, IK_DEPOSIT, IK_WITHDRAW, IK_TURNIN, IK_PAYBOUNTY, IK_BOARD, IK_NEXT, IK_SELLGOLD, IK_REST_MORN, IK_REST_NIGHT, IK_DUEL, IK_BRIBE,
+       IK_GUNS, IK_BACK };
 typedef struct { char name[44], desc[100]; int price, kind, arg, spr; bool ok; } Item;
-static Item items[26];
+#define MAX_ITEMS 64
+#define SHOP_VIS 11
+static Item items[MAX_ITEMS];
 static int nitems;
 static char uiTitle[48], uiSub[80];
 static int uiRole;
@@ -18,7 +21,7 @@ static float dlgChars;
 bool ui_blocking(void) { return G.ui != UI_NONE || G.duel != 0 || G.state != ST_PLAY || G.paused || G.devOpen; }
 
 static Item *add(int kind, int arg, int price, const char *name, const char *desc, bool ok) {
-    if (nitems >= 26) return &items[25];
+    if (nitems >= MAX_ITEMS) return &items[MAX_ITEMS - 1];
     Item *it = &items[nitems++];
     memset(it, 0, sizeof *it);
     it->kind = kind; it->arg = arg; it->price = price; it->ok = ok; it->spr = -1;
@@ -29,13 +32,30 @@ static Item *add(int kind, int arg, int price, const char *name, const char *des
 
 static int pr(int base) { int p = (int)roundf(base * price_mul(G.uiTown)); return p < 1 ? 1 : p; }
 
+static void add_gun(int w, bool sell) {
+    const WeaponDef *d = &WDEF[w];
+    bool own = P.owned[w], eq = P.slot[d->slot] == w;
+    const char *extra = (d->flags & WF_PUNCH) ? "  Goes through." : (d->flags & WF_PIERCE) ? "  Goes through a kill." : (d->flags & WF_HEAVY) ? "  Slows you." : "";
+    Item *it = add(IK_WEAPON, w, own || !sell ? 0 : pr(d->price), d->name,
+                   TextFormat("%s  DMG %d%s  RATE %.1f  MAG %d%s", d->desc, d->dmg, d->pellets > 1 ? TextFormat("x%d", d->pellets) : "", d->rate, d->mag, extra), !eq);
+    it->spr = WSPR[d->ws];
+    const char *slot = d->slot == 0 ? "hip" : "back";
+    if (eq) snprintf(it->name, sizeof it->name, "%s  (in hand)", d->name);
+    else if (own) snprintf(it->name, sizeof it->name, "%s  (yours - %s)", d->name, slot);
+}
+
 static void build(void) {
+    bool noLeave = false;
     nitems = 0;
     int t = G.uiTown, tier = t >= 0 ? towns[t].tier : 1;
     uiSub[0] = 0;
     switch (uiRole) {
     case RO_STORE:
-        snprintf(uiTitle, sizeof uiTitle, t == TN_LAZARO ? "TIENDA" : "GENERAL STORE");
+        snprintf(uiTitle, sizeof uiTitle, t == TN_LAZARO ? "TIENDA" : t == TN_FORT ? "QUARTERMASTER" : "GENERAL STORE");
+        if (t == TN_FORT) {
+            snprintf(uiSub, sizeof uiSub, "Army surplus, sold as seen.");
+            for (int k = 0; k < GUN_ORDER_N; k++) if (WDEF[GUN_ORDER[k]].stock & ST_F) add_gun(GUN_ORDER[k], true);
+        }
         add(IK_AMMO_P, 0, pr(4), "Pistol rounds x12", TextFormat("You have %d.", P.ammo[AM_PISTOL]), true);
         add(IK_AMMO_R, 0, pr(5), "Rifle rounds x8", TextFormat("You have %d.", P.ammo[AM_RIFLE]), true);
         add(IK_AMMO_S, 0, pr(5), "Shotgun shells x6", TextFormat("You have %d.", P.ammo[AM_SHELL]), true);
@@ -47,15 +67,9 @@ static void build(void) {
         break;
     case RO_GUNS:
         snprintf(uiTitle, sizeof uiTitle, "GUNSMITH");
-        for (int w = 0; w < WP_KNIFE; w++) {
-            const WeaponDef *d = &WDEF[w];
-            if (!d->price || d->tier > tier + (t == TN_PERDITION) || (w == WP_MAUSER && t != TN_PERDITION && tier < 3)) continue;
-            bool own = P.owned[w], eq = P.slot[d->slot] == w;
-            Item *it = add(IK_WEAPON, w, own ? 0 : pr(d->price), d->name, TextFormat("%s  DMG %d%s  RATE %.1f  MAG %d", d->desc, d->dmg, d->pellets > 1 ? TextFormat("x%d", d->pellets) : "", d->rate, d->mag), !eq);
-            it->spr = WSPR[d->ws];
-            if (eq) snprintf(it->name, sizeof it->name, "%s  (equipped)", d->name);
-            else if (own) snprintf(it->name, sizeof it->name, "%s  (owned - equip)", d->name);
-        }
+        // what this town stocks, then anything else you already own so you can swap here
+        for (int k = 0; k < GUN_ORDER_N; k++) { int w = GUN_ORDER[k]; if (t >= 0 && (WDEF[w].stock & (1 << t))) add_gun(w, true); }
+        for (int k = 0; k < GUN_ORDER_N; k++) { int w = GUN_ORDER[k]; if (P.owned[w] && !(t >= 0 && (WDEF[w].stock & (1 << t)))) add_gun(w, false); }
         add(IK_AMMO_P, 0, pr(4), "Pistol rounds x12", TextFormat("You have %d.", P.ammo[AM_PISTOL]), true);
         add(IK_AMMO_R, 0, pr(5), "Rifle rounds x8", TextFormat("You have %d.", P.ammo[AM_RIFLE]), true);
         add(IK_AMMO_S, 0, pr(5), "Shotgun shells x6", TextFormat("You have %d.", P.ammo[AM_SHELL]), true);
@@ -139,14 +153,25 @@ static void build(void) {
         add(IK_BOARD, 0, 0, "Bounty board", "See who's wanted.", G.bounty < 1);
         add(IK_NEXT, 0, 0, "What's my next move?", "", true);
         break;
+    case -3:
+        snprintf(uiTitle, sizeof uiTitle, "YOUR GUNS");
+        snprintf(uiSub, sizeof uiSub, "One on the hip, one on your back.");
+        for (int k = 0; k < GUN_ORDER_N; k++) if (P.owned[GUN_ORDER[k]]) add_gun(GUN_ORDER[k], false);
+        add(IK_BACK, 0, 0, "Back", "", true);
+        noLeave = true;
+        break;
     case -2:
         snprintf(uiTitle, sizeof uiTitle, "CAMPFIRE");
         add(IK_REST_MORN, 0, 0, "Sleep until morning", "Full health. Saves your game.", true);
         add(IK_REST_NIGHT, 0, 0, "Wait until nightfall", "Fewer eyes after dark.", true);
+        add(IK_GUNS, 0, 0, "Your guns", "Unroll the bedroll and pick what you carry.", true);
         break;
     }
-    add(IK_LEAVE, 0, 0, "Leave", "", true);
+    if (!noLeave) add(IK_LEAVE, 0, 0, "Leave", "", true);
     if (G.uiSel >= nitems) G.uiSel = nitems - 1;
+    if (G.uiScroll > nitems - SHOP_VIS) G.uiScroll = nitems > SHOP_VIS ? nitems - SHOP_VIS : 0;
+    if (G.uiSel < G.uiScroll) G.uiScroll = G.uiSel;
+    if (G.uiSel >= G.uiScroll + SHOP_VIS) G.uiScroll = G.uiSel - SHOP_VIS + 1;
 }
 
 void ui_close(void) {
@@ -202,9 +227,12 @@ static void buy(int idx) {
     case IK_VIGOR: P.hpUp++; P.hpMax += 12; P.hp += 12; break;
     case IK_EYE: P.eyeUp++; P.eyeMax += 20; P.eye = P.eyeMax; break;
     case IK_WEAPON:
-        if (P.owned[it->arg]) { P.slot[WDEF[it->arg].slot] = it->arg; charge = false; sfx(SFX_swap, 0.5f, 1); }
-        else { give_weapon(it->arg); P.wcur = WDEF[it->arg].slot; }
+        if (P.owned[it->arg]) { charge = false; sfx(SFX_cock, 0.5f, 1.1f); }
+        give_gun(it->arg, true);
+        P.wcur = WDEF[it->arg].slot; P.reloadT = 0;
         break;
+    case IK_GUNS: uiRole = -3; G.uiSel = 0; G.uiScroll = 0; build(); return;
+    case IK_BACK: uiRole = -2; G.uiSel = 0; G.uiScroll = 0; build(); return;
     case IK_HORSE: {
         if (P.horse >= 0) player_dismount();
         if (P.myHorse >= 0 && horses[P.myHorse].on) horses[P.myHorse].on = false;
@@ -264,7 +292,7 @@ static void buy(int idx) {
     build();
 }
 
-bool ui_resting(void) { return G.ui == UI_SHOP && uiRole == -2; }
+bool ui_resting(void) { return G.ui == UI_SHOP && (uiRole == -2 || uiRole == -3); }
 
 void ui_open(int role, int bldi) {
     if (role == -2) {
@@ -309,6 +337,14 @@ void say1(const char *who, int ch, const char *line) {
     dialog(who, ch, one, 1, NULL);
 }
 
+static void shop_layout(float *px, float *py, float *ly, int *vis, int *pw) {
+    *pw = 290;
+    *px = VW / 2.f - *pw / 2.f;
+    *vis = nitems < SHOP_VIS ? nitems : SHOP_VIS;
+    *py = 10;
+    *ly = *py + 24 + (uiSub[0] ? 12 : 0);
+}
+
 static bool hover(float x, float y, float w, float h) { return mouseV.x >= x && mouseV.x < x + w && mouseV.y >= y && mouseV.y < y + h; }
 
 void ui_update(void) {
@@ -349,28 +385,49 @@ void ui_update(void) {
         if (ok && G.uiT > 0.2f) bounty_accept(1 + t * 3 + G.uiSel);
         return;
     }
-    int rows = nitems, pw = 290;
-    float px = VW / 2.f - pw / 2.f, py = 30 + (uiSub[0] ? 12 : 0);
-    if (kpress(KEY_W) || kpress(KEY_UP)) { G.uiSel = (G.uiSel + rows - 1) % rows; sfx(SFX_menu_move, 0.3f, 1); }
-    if (kpress(KEY_S) || kpress(KEY_DOWN)) { G.uiSel = (G.uiSel + 1) % rows; sfx(SFX_menu_move, 0.3f, 1); }
-    for (int i = 0; i < rows; i++)
-        if (hover(px, py + 22 + i * 13, (float)pw, 13) && (GetMouseDelta().x != 0 || GetMouseDelta().y != 0 || click)) { G.uiSel = i; if (click) { buy(i); return; } }
+    int rows = nitems, pw, vis;
+    float px, py, ly;
+    shop_layout(&px, &py, &ly, &vis, &pw);
+    bool moved = false;
+    if (kpress(KEY_W) || kpress(KEY_UP)) { G.uiSel = (G.uiSel + rows - 1) % rows; sfx(SFX_menu_move, 0.3f, 1); moved = true; }
+    if (kpress(KEY_S) || kpress(KEY_DOWN)) { G.uiSel = (G.uiSel + 1) % rows; sfx(SFX_menu_move, 0.3f, 1); moved = true; }
+    float wh = GetMouseWheelMove();
+    if (wh != 0 && rows > vis) {
+        G.uiScroll += wh > 0 ? -2 : 2;
+        G.uiScroll = G.uiScroll < 0 ? 0 : G.uiScroll > rows - vis ? rows - vis : G.uiScroll;
+        if (G.uiSel < G.uiScroll) G.uiSel = G.uiScroll;
+        if (G.uiSel >= G.uiScroll + vis) G.uiSel = G.uiScroll + vis - 1;
+    }
+    if (moved) { if (G.uiSel < G.uiScroll) G.uiScroll = G.uiSel; if (G.uiSel >= G.uiScroll + vis) G.uiScroll = G.uiSel - vis + 1; }
+    for (int r = 0; r < vis; r++) {
+        int i = G.uiScroll + r;
+        if (i < rows && hover(px, ly + r * 13 - 1, (float)pw, 13) && (GetMouseDelta().x != 0 || GetMouseDelta().y != 0 || click)) { G.uiSel = i; if (click) { buy(i); return; } }
+    }
     if (ok && G.uiT > 0.2f) buy(G.uiSel);
 }
 
 static void draw_shop(void) {
-    int pw = 290, ph = 40 + nitems * 13 + 28 + (uiSub[0] ? 12 : 0);
-    float px = VW / 2.f - pw / 2.f, py = 14;
+    int pw, vis;
+    float px, py, ly;
+    shop_layout(&px, &py, &ly, &vis, &pw);
+    int ph = 40 + vis * 13 + 28 + (uiSub[0] ? 12 : 0);
     DrawRectangle(0, 0, VW, VH, rgba(10, 6, 12, 120));
     panel(px, py, (float)pw, (float)ph, UI_BG, UI_BD);
     text_sh(uiTitle, px + 8, py + 6, 10, UI_GOLD);
     const char *m = TextFormat("$%d", P.money);
     text_sh(m, px + pw - 8 - text_w(m, 10), py + 6, 10, rgba(140, 240, 140, 255));
     DrawRectangle((int)px + 6, (int)py + 18, pw - 12, 1, UI_BD);
-    float y = py + 22;
-    if (uiSub[0]) { text(uiSub, px + 8, y, 10, UI_DIM); y += 12; }
-    y += 2;
-    for (int i = 0; i < nitems; i++) {
+    if (uiSub[0]) text(uiSub, px + 8, py + 22, 10, UI_DIM);
+    float y = ly;
+    if (nitems > vis) {
+        // scroll bar, and arrows where there is more to see
+        float th = vis * 13.f, bh = fmaxf(8, th * vis / nitems), by = ly + (th - bh) * G.uiScroll / (float)(nitems - vis);
+        DrawRectangle((int)(px + pw - 5), (int)ly - 1, 2, (int)th, rgba(70, 52, 40, 255));
+        DrawRectangle((int)(px + pw - 6), (int)by - 1, 4, (int)bh, UI_BD);
+        if (G.uiScroll > 0) text_c("^", px + pw / 2.f, ly - 9, 10, UI_GOLD);
+        if (G.uiScroll + vis < nitems) text_c("v", px + pw / 2.f, ly + th - 2, 10, UI_GOLD);
+    }
+    for (int i = G.uiScroll; i < nitems && i < G.uiScroll + vis; i++) {
         Item *it = &items[i];
         bool sel = i == G.uiSel, afford = it->price <= 0 || P.money >= it->price;
         if (sel) DrawRectangle((int)px + 4, (int)y - 1, pw - 8, 12, rgba(134, 98, 62, 110));
@@ -378,10 +435,11 @@ static void draw_shop(void) {
         float tx = px + 10;
         if (it->spr >= 0) { const SprRect *s = &SPR[it->spr]; spr_ui(it->spr, px + 9 + (22 - s->w) / 2.f, y + (10 - s->h) / 2.f, it->ok ? WHITE : rgba(140, 140, 140, 255)); tx += 26; }
         text(it->name, tx, y, 10, c);
-        if (it->price > 0) { const char *p = TextFormat("$%d", it->price); text(p, px + pw - 10 - text_w(p, 10), y, 10, !afford ? rgba(230, 90, 90, 255) : UI_GOLD); }
-        else if (it->price < 0) { const char *p = TextFormat("+$%d", -it->price); text(p, px + pw - 10 - text_w(p, 10), y, 10, rgba(140, 240, 140, 255)); }
+        if (it->price > 0) { const char *p = TextFormat("$%d", it->price); text(p, px + pw - 14 - text_w(p, 10), y, 10, !afford ? rgba(230, 90, 90, 255) : UI_GOLD); }
+        else if (it->price < 0) { const char *p = TextFormat("+$%d", -it->price); text(p, px + pw - 14 - text_w(p, 10), y, 10, rgba(140, 240, 140, 255)); }
         y += 13;
     }
+    y = ly + vis * 13 + (nitems > vis ? 6 : 0);
     DrawRectangle((int)px + 6, (int)y + 2, pw - 12, 1, UI_BD);
     text_wrap(items[G.uiSel].desc, px + 8, y + 6, pw - 16, 10, UI_DIM, true);
 }

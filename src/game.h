@@ -9,7 +9,7 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.1.1"
+#define GAME_VERSION "1.2.0"
 #define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
@@ -77,15 +77,32 @@ enum { AM_PISTOL, AM_RIFLE, AM_SHELL, AM_NONE };
 enum {
     WP_RUSTY, WP_CATTLEMAN, WP_SCHOFIELD, WP_PEACEMAKER, WP_MAUSER, WP_GOLDEN, WP_SAWED,
     WP_VARMINT, WP_REPEATER, WP_BOLT, WP_BUFFALO, WP_LONGTOM, WP_DOUBLE, WP_PUMP,
-    WP_KNIFE, WP_DYNAMITE, WP_LASSO, WP_GATLING, WP_COUNT
+    WP_KNIFE, WP_DYNAMITE, WP_LASSO, WP_GATLING,
+    // 1.2.0 - appended so that weapon numbers in old saves keep their meaning
+    WP_DERRINGER, WP_PEPPERBOX, WP_NAVY, WP_VOLCANIC, WP_DRAGOON, WP_MARESLEG, WP_LEMAT, WP_HANDCANNON, WP_TWIN, WP_LUGER,
+    WP_SQUIRREL, WP_TRAPDOOR, WP_CARBINE, WP_HENRY, WP_SHARPS, WP_EVANS, WP_AUTOLOADER, WP_ELEPHANT, WP_MG,
+    WP_BLUNDERBUSS, WP_LEVERSG, WP_GOOSE, WP_HUMPBACK,
+    WP_WEASEL, WP_TORMENTA, WP_HOWLER, WP_GOODWORD, WP_SWEEPER, WP_GEMELAS, WP_COLONEL,
+    WP_COUNT
 };
+// WF_PIERCE: carries on through a body it drops. WF_PUNCH: goes through bodies regardless. WF_DUAL: one in each hand.
+// WF_HEAVY: slows you while it is out. WF_UNIQUE: taken off a bounty, never sold.
+enum { WF_PIERCE = 1, WF_PUNCH = 2, WF_DUAL = 4, WF_HEAVY = 8, WF_UNIQUE = 16 };
+enum { ST_G = 1, ST_C = 2, ST_L = 4, ST_P = 8, ST_F = 16, ST_ALL = 15 };   // which towns stock it
 typedef struct {
     const char *name, *desc;
     unsigned char cls, ammo, mag, pellets, tier, ws, sfx, slot;
     short dmg, price;
     float rate, reload, spread, range, speed;
+    unsigned char flags, stock;
 } WeaponDef;
+static inline bool wpn_is_gun(int w);
 extern const WeaponDef WDEF[WP_COUNT];
+static inline bool wpn_is_gun(int w) { return w >= 0 && w < WP_COUNT && WDEF[w].cls <= WC_SHOTGUN; }
+void give_gun(int w, bool equip);
+extern const short STORY_GUN[];
+extern const short GUN_ORDER[];
+extern const int GUN_ORDER_N;
 
 typedef struct {
     const char *name;
@@ -144,6 +161,7 @@ typedef struct {
     Vector2 pos, vel, start;
     float dmg, life, z, vz, range, fuse, spin, ang;
     unsigned char faction, lethal;
+    short lastHit;
 } Bullet;
 enum { BU_BULLET, BU_DYNAMITE, BU_KNIFE };
 
@@ -223,6 +241,7 @@ typedef struct {
     int money;
     int wcur, wlast, slot[3];
     bool owned[WP_COUNT];
+    int dualSide;
     int mag[WP_COUNT], ammo[3], knives, dynamite, tonics, gold;
     float fireCd, reloadT, recoil, meleeT, meleeAng; float lmbBuf;
     int horse, myHorse, veh, myVeh, carry;

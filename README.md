@@ -38,7 +38,7 @@ Rename `Drygulch.ex_` to `Drygulch.exe` after downloading, then run it. It check
 - **Bounty hunter.** Sheriff Holt gives you the story: seven chapters, one name each, from Weasel Pete up to Colonel Crane's fortress. Every town also has a bounty board with three fresh posters. Alive pays full and dead pays half, so knock them down, hold E to hogtie, sling them over your horse and haul them to any sheriff. The lasso (5) takes them without a shot.
 - **Outlaw.** Aim at anyone and press F to rob them. Hold up shopkeepers and bank tellers, crack safes, blow vault doors with dynamite, shoot at a stagecoach to stop it and break open its strongbox, steal horses and parked motors. Five named heists pay a bonus the first time. Gold bars sell at the Trading Post in Perdition.
 - **Wanted.** Crimes seen by a witness put up to five stars on you and a price on your head. Get out of sight to lose the stars; the price stays until you pay it at a sheriff's desk, bribe it away in Perdition or die with it. Lawmen who look at you long enough will recognize you, and once the price is high, bounty hunters come looking. The bandana cuts what a crime adds to your price.
-- **Progression.** Tougher regions sell better gear: 14 guns from the Rusty Revolver to the scoped Long Tom, permanent health and Dead Eye tonics, eight breeds of horse and three motors. Lawman rank (Greenhorn to Legend of the Law) and outlaw rank (Drifter to Legend of the Badlands) both give discounts and bigger payouts. Honor moves prices in honest towns and in Perdition in opposite directions.
+- **Progression.** Tougher regions sell better gear: 44 guns (see the list below), permanent health and Dead Eye tonics, eight breeds of horse and three motors. Lawman rank (Greenhorn to Legend of the Law) and outlaw rank (Drifter to Legend of the Badlands) both give discounts and bigger payouts. Honor moves prices in honest towns and in Perdition in opposite directions.
 - **Horses.** Each breed has its own speed and health, and gallops for as long as you hold SHIFT. H whistles yours over. Wild ones in Mustang Valley can be broken: mount up and lean against the bucking with A and D. The Black Stallion can't be bought any other way.
 - **Motors.** Steam Buggy, Motor Wagon and Curved-Dash Runabout from the Motor Works in Copperhead and San Lazaro. Fast on roads and salt, slow in sand, and they soak bullets for you. Finish chapter 5 and Iron Ike's War Wagon is yours, Gatling and all.
 - **Getting around.** The stage line sells tickets to any town you've already visited. Sleep in a saloon, a hotel or at a campfire to heal and pass the time.
@@ -48,6 +48,60 @@ Rename `Drygulch.ex_` to `Drygulch.exe` after downloading, then run it. It check
 - **Dev menu:** type `232359` in game.
 
 The game saves on its own when you enter a town, sleep or turn in a bounty, and every so often when nobody's shooting. Saves live in `%APPDATA%\Drygulch\save.txt`.
+
+## Guns
+
+Forty-four of them. You carry one on the hip and one on your back. Each gunsmith stocks a different rack, the quartermaster at Fort Caldwell sells army surplus,
+and every story bounty carries a gun that is yours once you bring them in. Swap between the guns you own at any gunsmith or from your campfire (hold C, then *Your guns*).
+A few are special: the Buffalo Rifle, the Sharps, the Hand Cannon and The Good Word carry on through anyone they drop, the Elephant Gun goes through everybody in the line,
+the Twin Colts and Las Gemelas are a pistol in each hand, and the Potato Digger is a belt-fed machine gun that slows you down while it is out.
+
+| Gun | Carried | Shots | Where |
+| --- | --- | --- | --- |
+| **Rusty Revolver** - It shoots. Mostly. | hip | 6 | You start with it |
+| **Derringer** - Two shots from a vest pocket. | hip | 2 | Dry Gulch, Copperhead, Perdition ($25) |
+| **Pepperbox** - Five barrels. None of them aim. | hip | 5 | Dry Gulch, Perdition ($40) |
+| **Cattleman** - A working man's six-gun. | hip | 6 | Dry Gulch, Copperhead, San Lazaro, Perdition, Fort Caldwell ($45) |
+| **Navy Revolver** - Cap and ball. Slow to load, true. | hip | 6 | Dry Gulch, Copperhead, Fort Caldwell ($70) |
+| **Schofield** - Top-break. Reloads in a blink. | hip | 6 | Copperhead, San Lazaro, Fort Caldwell ($170) |
+| **Volcanic Pistol** - Lever pistol. Eight quick ones. | hip | 8 | Copperhead, San Lazaro ($190) |
+| **Dragoon** - A horse pistol. Kicks like one. | hip | 6 | Copperhead, Fort Caldwell ($260) |
+| **Mare's Leg** - A cut-down rifle on your hip. | hip | 6 | Copperhead, Perdition ($300) |
+| **LeMat** - Nine in the wheel. | hip | 9 | San Lazaro, Perdition ($400) |
+| **Peacemaker** - The gun that won the West. | hip | 6 | San Lazaro, Perdition ($430) |
+| **Hand Cannon** - Two bores you could lose a thumb in. | hip | 2 | San Lazaro, Perdition ($560) |
+| **Broomhandle** - Ten shots, fast as you can pull. | hip | 10 | San Lazaro, Perdition ($700) |
+| **Twin Colts** - One in each hand. | hip | 12 | San Lazaro, Perdition ($820) |
+| **Parabellum** - Straight off a ship from Hamburg. | hip | 8 | Perdition ($980) |
+| **Las Gemelas** - Rosa's twins. They never jam. | hip | 12 | Taken off Rosa |
+| **The Weasel** - Pete's four-barrel. Always one left. | hip | 4 | Taken off Weasel Pete |
+| **La Tormenta** - Dolores's dragoon. Loud as she was. | hip | 6 | Taken off Dynamite Dolores |
+| **Golden Peacemaker** - Tom Holt's own. It remembers. | hip | 6 | From Sheriff Holt, before the last chapter |
+| **Sawed-Off** - Two barrels of bad news. | hip, shotgun | 2 | Dry Gulch, Copperhead, Perdition ($110) |
+| **The Howler** - Mad Dog's three-barrel. | hip, shotgun | 3 | Taken off Mad Dog Mahoney |
+| **Squirrel Rifle** - Grandpa's muzzle-loader. | back | 1 | Dry Gulch ($40) |
+| **Varmint Rifle** - Light and quick. | back | 8 | Dry Gulch, Copperhead ($70) |
+| **Trapdoor** - Army single-shot. Honest work. | back | 1 | Dry Gulch, Copperhead, Fort Caldwell ($110) |
+| **Saddle Carbine** - Short, handy, ten rounds. | back | 10 | Copperhead, San Lazaro, Fort Caldwell ($190) |
+| **Lever Repeater** - Twelve rounds of rapid argument. | back | 12 | Copperhead, San Lazaro, Perdition ($260) |
+| **Henry** - Load on Sunday, shoot all week. | back | 16 | Copperhead, San Lazaro ($330) |
+| **Sharps** - Big fifty. Drops what it touches. | back | 1 | Copperhead, San Lazaro, Fort Caldwell ($400) |
+| **Bolt-Action** - Hits like a mule. | back | 5 | San Lazaro, Perdition, Fort Caldwell ($540) |
+| **Evans Repeater** - Twenty-eight in the stock. | back | 28 | San Lazaro, Perdition ($600) |
+| **Buffalo Rifle** - One shot. Make it count. | back | 1 | San Lazaro, Perdition ($820) |
+| **Long Tom** - Scoped. Reaches across the valley. | back | 5 | Perdition ($1150) |
+| **Autoloader** - Fires as fast as you can squeeze. | back | 5 | Perdition ($1350) |
+| **Elephant Gun** - Goes through two men and a door. | back | 2 | Perdition ($1700) |
+| **Potato Digger** - Belt-fed. Heavy as sin. | back | 40 | Perdition ($2600) |
+| **The Colonel** - Crane's own. Gold where it shows. | back | 8 | Taken off Colonel Crane |
+| **The Good Word** - The Preacher's rifle. Chapter and verse. | back | 5 | Taken off the Preacher |
+| **Blunderbuss** - Loads with anything. Hits everything. | back, shotgun | 1 | Dry Gulch, Perdition ($50) |
+| **Double-Barrel** - Clears a doorway. | back, shotgun | 2 | Dry Gulch, Copperhead, San Lazaro ($95) |
+| **Pump Shotgun** - Five shells, no waiting. | back, shotgun | 5 | Copperhead, San Lazaro, Perdition ($390) |
+| **Lever Shotgun** - Five shells on a lever. | back, shotgun | 5 | San Lazaro, Perdition ($500) |
+| **Goose Gun** - Ten gauge. Reaches out. | back, shotgun | 1 | San Lazaro ($650) |
+| **Humpback** - Self-loading. Five as fast as you like. | back, shotgun | 5 | Perdition ($920) |
+| **Street Sweeper** - Iron Ike's pump. Seven shells. | back, shotgun | 7 | Taken off Iron Ike |
 
 ## Building
 
