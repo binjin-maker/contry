@@ -106,6 +106,18 @@ bool walk_clear(Vector2 a, Vector2 b) {
     return true;
 }
 
+bool walk_clear_r(Vector2 a, Vector2 b, float r) {
+    float len = vdist(a, b);
+    int n = (int)(len / 4.f) + 1;
+    for (int i = 1; i <= n; i++) {
+        float t = (float)i / n;
+        if (blocked(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, r)) return false;
+    }
+    return true;
+}
+
+bool blocked_at(Vector2 p, float r) { return blocked(p.x, p.y, r); }
+
 float ray_wall(Vector2 a, float ang, float maxd) {
     float dx = cosf(ang), dy = sinf(ang);
     for (float d = 0; d < maxd; d += 4)
@@ -144,7 +156,7 @@ static float flowT;
 static bool fpass(int tx, int ty) {
     if (tsolid(tx, ty)) return false;
     int o = obj[ty][tx];
-    return !(o && (PROPDEF[o].col == 1 || PROPDEF[o].col == 2) && PROPDEF[o].rad >= 4);
+    return !(o && (PROPDEF[o].col == 1 || PROPDEF[o].col == 2));
 }
 
 void flow_update(float dt) {
@@ -172,8 +184,13 @@ void flow_update(float dt) {
     }
 }
 
-bool flow_dir(Vector2 from, Vector2 *out) {
-    int x = (int)floorf(from.x / TILE) - fox, y = (int)floorf(from.y / TILE) - foy;
+int flow_dist_at(int tx, int ty) {
+    int x = tx - fox, y = ty - foy;
+    return x < 0 || y < 0 || x >= FW || y >= FH ? -1 : fdist[y][x];
+}
+
+// one step down the field from a cell; diagonal steps never squeeze between two blocked cells
+static bool flow_next(int x, int y, int *ox, int *oy) {
     if (x < 1 || y < 1 || x >= FW - 1 || y >= FH - 1) return false;
     int best = fdist[y][x], bx = 0, by = 0;
     if (best > 20000) {
@@ -189,12 +206,37 @@ bool flow_dir(Vector2 from, Vector2 *out) {
             }
     }
     if (!bx && !by) return false;
-    Vector2 tgt = {(x + bx + fox) * TILE + 8.f, (y + by + foy) * TILE + 8.f};
+    *ox = x + bx; *oy = y + by;
+    return true;
+}
+
+// Which way a body of radius r should walk to reach the player round whatever is in between.
+bool flow_dir_r(Vector2 from, float r, Vector2 *out) {
+    int x = (int)floorf(from.x / TILE) - fox, y = (int)floorf(from.y / TILE) - foy;
+    int nx, ny;
+    if (!flow_next(x, y, &nx, &ny)) return false;
+    Vector2 tgt = {(nx + fox) * TILE + 8.f, (ny + foy) * TILE + 8.f};
+    if (fdist[y][x] < 20000 && !walk_clear_r(from, tgt, r)) {
+        // cutting the corner from here would snag: square up on this tile first
+        Vector2 own = {(x + fox) * TILE + 8.f, (y + foy) * TILE + 8.f};
+        if (vdist(from, own) > 1.2f) tgt = own;
+    } else {
+        // aim further along while the line stays open, so the walk is not a staircase
+        for (int k = 0; k < 4; k++) {
+            int fx, fy;
+            if (!flow_next(nx, ny, &fx, &fy)) break;
+            Vector2 far = {(fx + fox) * TILE + 8.f, (fy + foy) * TILE + 8.f};
+            if (!walk_clear_r(from, far, r)) break;
+            tgt = far; nx = fx; ny = fy;
+        }
+    }
     float len = vdist(from, tgt);
     if (len < 0.01f) return false;
     *out = (Vector2){(tgt.x - from.x) / len, (tgt.y - from.y) / len};
     return true;
 }
+
+bool flow_dir(Vector2 from, Vector2 *out) { return flow_dir_r(from, 4.3f, out); }
 
 // ---------------------------------------------------------------- props that react
 static void prop_break(int tx, int ty) {

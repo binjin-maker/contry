@@ -9,7 +9,8 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.1.0"
+#define GAME_VERSION "1.1.1"
+#define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
 #define MAP_W 560
@@ -107,6 +108,8 @@ typedef struct {
     int face, mag, cash, strafeDir, phase, tint;
     bool sees, koed, alive;
     bool introd;
+    signed char avoidSide;
+    float avoidT;
     char name[28];
     char bark[40];
 } Actor;
@@ -115,7 +118,7 @@ typedef struct {
     bool on;
     unsigned char coat, breed, owner, saddled;
     Vector2 pos, vel, home;
-    float hp, hpMax, stam, animT, t, spook, callT;
+    float hp, hpMax, stam, animT, t, spook, callT, callD, callChk;
     int face, rider;
     short town;
 } Horse;
@@ -368,10 +371,13 @@ bool move_circle(Vector2 *p, Vector2 d, float r);
 bool move_slide(Vector2 *p, Vector2 d, float r);
 bool line_clear(Vector2 a, Vector2 b);
 bool walk_clear(Vector2 a, Vector2 b);
+bool walk_clear_r(Vector2 a, Vector2 b, float r);
+bool blocked_at(Vector2 p, float r);
 Vector2 find_free(Vector2 p, float maxr);
 float ray_wall(Vector2 a, float ang, float maxd);
 void flow_update(float dt);
 bool flow_dir(Vector2 from, Vector2 *out);
+bool flow_dir_r(Vector2 from, float r, Vector2 *out);
 int town_at(Vector2 p);
 int nearest_town(Vector2 p, bool lawful);
 int region_tier(Vector2 p);

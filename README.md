@@ -28,7 +28,7 @@ Rename `Drygulch.ex_` to `Drygulch.exe` after downloading, then run it. It check
 | H | Whistle for your horse |
 | B | Bandana up or down |
 | C (hold) | Make camp out in the wild |
-| Tab | Territory map and journal |
+| M / Tab | Territory map and journal |
 | Esc | Pause, settings |
 | F11 | Fullscreen |
 
@@ -39,13 +39,13 @@ Rename `Drygulch.ex_` to `Drygulch.exe` after downloading, then run it. It check
 - **Outlaw.** Aim at anyone and press F to rob them. Hold up shopkeepers and bank tellers, crack safes, blow vault doors with dynamite, shoot at a stagecoach to stop it and break open its strongbox, steal horses and parked motors. Five named heists pay a bonus the first time. Gold bars sell at the Trading Post in Perdition.
 - **Wanted.** Crimes seen by a witness put up to five stars on you and a price on your head. Get out of sight to lose the stars; the price stays until you pay it at a sheriff's desk, bribe it away in Perdition or die with it. Lawmen who look at you long enough will recognize you, and once the price is high, bounty hunters come looking. The bandana cuts what a crime adds to your price.
 - **Progression.** Tougher regions sell better gear: 14 guns from the Rusty Revolver to the scoped Long Tom, permanent health and Dead Eye tonics, eight breeds of horse and three motors. Lawman rank (Greenhorn to Legend of the Law) and outlaw rank (Drifter to Legend of the Badlands) both give discounts and bigger payouts. Honor moves prices in honest towns and in Perdition in opposite directions.
-- **Horses.** Each breed has its own speed, stamina and health. Wild ones in Mustang Valley can be broken: mount up and lean against the bucking with A and D. The Black Stallion can't be bought any other way.
-- **Motors.** Steam Buggy, Motor Wagon and Curved-Dash Runabout from the Motor Works in Copperhead and San Lazaro. Fast on roads and salt, slow in sand, no stamina to run out, and they soak bullets for you. Finish chapter 5 and Iron Ike's War Wagon is yours, Gatling and all.
+- **Horses.** Each breed has its own speed and health, and gallops for as long as you hold SHIFT. H whistles yours over. Wild ones in Mustang Valley can be broken: mount up and lean against the bucking with A and D. The Black Stallion can't be bought any other way.
+- **Motors.** Steam Buggy, Motor Wagon and Curved-Dash Runabout from the Motor Works in Copperhead and San Lazaro. Fast on roads and salt, slow in sand, and they soak bullets for you. Finish chapter 5 and Iron Ike's War Wagon is yours, Gatling and all.
 - **Getting around.** The stage line sells tickets to any town you've already visited. Sleep in a saloon, a hotel or at a campfire to heal and pass the time.
 - **Duels.** Call out the house gunslinger in any saloon. Wait for DRAW, then click your opponent before they fire.
 - **Music.** Every region, town, saloon and landmark has its own tune, and so does trouble: gunfights, the law on your tail, hold-ups, duels and each boss.
 - **Dying** costs a tenth of what you're carrying (and the price on your head, if there is one) and wakes you at the nearest doctor. Money in the bank is safe.
-- **Dev menu:** type `2323` in game.
+- **Dev menu:** type `232359` in game.
 
 The game saves on its own when you enter a town, sleep or turn in a bounty, and every so often when nobody's shooting. Saves live in `%APPDATA%\Drygulch\save.txt`.
 
@@ -114,4 +114,13 @@ Everything is free to share: Creative Commons Attribution, CC0 or public domain.
 | Chapter complete | [Wild West Stinger 1](https://opengameart.org/content/wild-west-stinger-1) | Kresiek The Furry | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | Riding into Fort Caldwell | [First Call](https://incompetech.filmmusic.io/song/3761-first-call/) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
-Sound effects: *The Essential Retro Video Game Sound Effects Collection* by [Juhani Junkala (SubspaceAudio)](https://opengameart.org/users/subspaceaudio), CC0.
+## Sound effects
+
+Gunshots are real recordings, one set per gun: every shot, the reload clicks and the dynamite blast are cut from
+[The Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library) (CC0), layered near and far microphone takes of
+revolvers, lever and bolt rifles and shotguns. Handling sounds come from [Equipment Clicks II](https://opengameart.org/content/equipment-clicks-ii) and
+[III](https://opengameart.org/content/equipment-clicks-iii) by LFA, [Handgun Reload](https://opengameart.org/content/handgun-reload-sound-effect) by zer0_sol,
+[Gun reload sounds](https://opengameart.org/content/gun-reload-sounds) by SpringySpringo and [Gunshots](https://opengameart.org/content/gunshots) by kurt, all CC0.
+The scripts that cut them are in `tools/sounds/`. The horse whistle is synthesised.
+
+Everything else: *The Essential Retro Video Game Sound Effects Collection* by [Juhani Junkala (SubspaceAudio)](https://opengameart.org/users/subspaceaudio), CC0.

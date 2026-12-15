@@ -10,19 +10,19 @@ const WeaponDef WDEF[WP_COUNT] = {
     [WP_SCHOFIELD] = {"Schofield", "Top-break. Reloads in a blink.", WC_PISTOL, AM_PISTOL, 6, 1, 2, WS_REV3, SFX_shot_mid2, 0, 25, 170, 3.3f, 0.9f, 0.06f, 290, 560},
     [WP_PEACEMAKER] = {"Peacemaker", "The gun that won the West.", WC_PISTOL, AM_PISTOL, 6, 1, 3, WS_REV4, SFX_shot_heavy, 0, 34, 430, 3.4f, 1.2f, 0.05f, 300, 580},
     [WP_MAUSER] = {"Broomhandle", "Ten shots, fast as you can pull.", WC_PISTOL, AM_PISTOL, 10, 1, 3, WS_MAUSER, SFX_shot_smg, 0, 21, 700, 6.5f, 1.5f, 0.08f, 280, 600},
-    [WP_GOLDEN] = {"Golden Peacemaker", "Tom Holt's own. It remembers.", WC_PISTOL, AM_PISTOL, 6, 1, 4, WS_REVGOLD, SFX_shot_heavy, 0, 48, 0, 4.0f, 0.9f, 0.03f, 320, 620},
+    [WP_GOLDEN] = {"Golden Peacemaker", "Tom Holt's own. It remembers.", WC_PISTOL, AM_PISTOL, 6, 1, 4, WS_REVGOLD, SFX_shot_gold, 0, 48, 0, 4.0f, 0.9f, 0.03f, 320, 620},
     [WP_SAWED] = {"Sawed-Off", "Two barrels of bad news.", WC_SHOTGUN, AM_SHELL, 2, 6, 1, WS_SAWED, SFX_shotgun, 0, 10, 110, 2.2f, 1.5f, 0.30f, 130, 460},
     [WP_VARMINT] = {"Varmint Rifle", "Light and quick.", WC_RIFLE, AM_RIFLE, 8, 1, 1, WS_VARMINT, SFX_shot_light2, 1, 23, 70, 2.2f, 1.8f, 0.03f, 380, 640},
-    [WP_REPEATER] = {"Lever Repeater", "Twelve rounds of rapid argument.", WC_RIFLE, AM_RIFLE, 12, 1, 2, WS_REPEATER, SFX_shot_mid, 1, 30, 260, 2.8f, 2.0f, 0.03f, 400, 660},
-    [WP_BOLT] = {"Bolt-Action", "Hits like a mule.", WC_RIFLE, AM_RIFLE, 5, 1, 3, WS_BOLT, SFX_shot_heavy, 1, 64, 540, 1.15f, 2.0f, 0.012f, 470, 760},
+    [WP_REPEATER] = {"Lever Repeater", "Twelve rounds of rapid argument.", WC_RIFLE, AM_RIFLE, 12, 1, 2, WS_REPEATER, SFX_shot_lever, 1, 30, 260, 2.8f, 2.0f, 0.03f, 400, 660},
+    [WP_BOLT] = {"Bolt-Action", "Hits like a mule.", WC_RIFLE, AM_RIFLE, 5, 1, 3, WS_BOLT, SFX_shot_bolt, 1, 64, 540, 1.15f, 2.0f, 0.012f, 470, 760},
     [WP_BUFFALO] = {"Buffalo Rifle", "One shot. Make it count.", WC_RIFLE, AM_RIFLE, 1, 1, 3, WS_BUFFALO, SFX_cannon, 1, 130, 820, 0.7f, 1.2f, 0.008f, 520, 820},
-    [WP_LONGTOM] = {"Long Tom", "Scoped. Reaches across the valley.", WC_RIFLE, AM_RIFLE, 5, 1, 4, WS_SCOPED, SFX_shot_heavy, 1, 95, 1150, 0.95f, 2.2f, 0.003f, 640, 900},
-    [WP_DOUBLE] = {"Double-Barrel", "Clears a doorway.", WC_SHOTGUN, AM_SHELL, 2, 7, 1, WS_DOUBLE, SFX_shotgun, 1, 12, 95, 2.0f, 1.6f, 0.22f, 170, 480},
+    [WP_LONGTOM] = {"Long Tom", "Scoped. Reaches across the valley.", WC_RIFLE, AM_RIFLE, 5, 1, 4, WS_SCOPED, SFX_shot_sniper, 1, 95, 1150, 0.95f, 2.2f, 0.003f, 640, 900},
+    [WP_DOUBLE] = {"Double-Barrel", "Clears a doorway.", WC_SHOTGUN, AM_SHELL, 2, 7, 1, WS_DOUBLE, SFX_shotgun_dbl, 1, 12, 95, 2.0f, 1.6f, 0.22f, 170, 480},
     [WP_PUMP] = {"Pump Shotgun", "Five shells, no waiting.", WC_SHOTGUN, AM_SHELL, 5, 7, 2, WS_PUMP, SFX_shotgun2, 1, 12, 390, 1.5f, 2.3f, 0.19f, 185, 500},
     [WP_KNIFE] = {"Throwing Knives", "Quiet work.", WC_THROW, AM_NONE, 0, 1, 1, WS_KNIFE, SFX_swing, 2, 45, 4, 2, 0, 0.02f, 220, 330},
     [WP_DYNAMITE] = {"Dynamite", "Opens vaults. And everything else.", WC_THROW, AM_NONE, 0, 1, 2, WS_DYNAMITE, SFX_swing, 2, 130, 18, 1.4f, 0, 0, 200, 0},
     [WP_LASSO] = {"Lasso", "Bring 'em back alive.", WC_LASSO, AM_NONE, 0, 1, 0, WS_LASSO, SFX_swing2, 2, 0, 0, 1, 0, 0, 118, 0},
-    [WP_GATLING] = {"Gatling Gun", "", WC_GATLING, AM_NONE, 99, 1, 4, WS_GATLING, SFX_shot_smg, 0, 15, 0, 11, 0, 0.09f, 380, 620},
+    [WP_GATLING] = {"Gatling Gun", "", WC_GATLING, AM_NONE, 99, 1, 4, WS_GATLING, SFX_shot_gatling, 0, 15, 0, 11, 0, 0.09f, 380, 620},
 };
 
 Bullet *bullet_add(int owner, int wpn, Vector2 p, float ang, bool enemy) {
@@ -56,14 +56,17 @@ void fire_weapon(int wpn, Vector2 from, float ang, int owner, bool enemy, float 
         b->dmg *= dmgMul;
         if (d->pellets > 1) { float k = frange(0.85f, 1.1f); b->vel = Vector2Scale(b->vel, k); }
     }
-    sfx_at(d->sfx, from, enemy ? 0.4f : 0.6f, frange(0.94f, 1.06f) * (enemy ? 0.9f : 1));
+    bool far = enemy && vdist(from, P.pos) > 330 && d->cls != WC_GATLING;
+    sfx_at(far ? SFX_shot_enemy : d->sfx, from, far ? 0.9f : enemy ? 0.6f : 0.85f, frange(0.95f, 1.05f) * (enemy ? 0.96f : 1));
     muzzle_flash(from, ang, d->cls == WC_SHOTGUN || d->dmg > 60 ? 2 : d->cls == WC_RIFLE ? 1 : 0);
     part_add(PA_SMOKE, from, vpolar(ang, 20), 0.35f, 1.6f, rgba(230, 226, 220, 150));
 }
 
+int dbgEnemyDyn;
 void throw_dynamite(Vector2 from, Vector2 to, bool byPlayer) {
     Bullet *b = bullet_add(byPlayer ? -1 : -3, WP_DYNAMITE, from, 0, !byPlayer);
     if (!b) return;
+    if (!byPlayer) dbgEnemyDyn++;
     float dist = vdist(from, to);
     float maxd = byPlayer ? 190 : 210;
     if (dist > maxd) { to = Vector2Add(from, Vector2Scale(Vector2Subtract(to, from), maxd / dist)); dist = maxd; }
@@ -179,7 +182,7 @@ static void impact(Bullet *b, bool wall) {
     Vector2 back = Vector2Scale(Vector2Normalize(b->vel), -1);
     part_burst(b->pos, 3, 60, 0.2f, 1, rgba(255, 220, 150, 255), PA_SPARK);
     if (wall) part_add(PA_DUST, b->pos, Vector2Scale(back, 14), 0.3f, 1.6f, rgba(226, 198, 150, 255));
-    if (wall && on_screen(b->pos, 0)) sfx_at(SFX_wall, b->pos, 0.12f, frange(1.2f, 1.6f));
+    if (wall && on_screen(b->pos, 0)) sfx_at(SFX_wall, b->pos, 0.45f, frange(0.85f, 1.25f));
     b->on = false;
 }
 

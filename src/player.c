@@ -123,7 +123,7 @@ static void start_reload(void) {
     const WeaponDef *d = &WDEF[w];
     if (d->ammo == AM_NONE || P.reloadT > 0 || P.mag[w] >= d->mag || P.ammo[d->ammo] <= 0) return;
     P.reloadT = d->reload;
-    sfx(SFX_swap, 0.5f, 1);
+    sfx(SFX_reload, 0.7f, frange(0.96f, 1.04f));
 }
 
 static void lasso_throw(void) {
@@ -217,7 +217,7 @@ static void fire(float dt) {
         }
     }
     if (P.mag[w] <= 0) {
-        if (press) { if (P.ammo[d->ammo] > 0) start_reload(); else { sfx(SFX_noammo, 0.5f, 1); ui_msg("Out of ammo!"); } }
+        if (press) { if (P.ammo[d->ammo] > 0) start_reload(); else { sfx(SFX_noammo, 0.9f, 1); ui_msg("Out of ammo!"); } }
         P.fireCd = 0.2f;
         return;
     }
@@ -517,9 +517,9 @@ static void ride(float dt, Vector2 in, bool run) {
         h->animT += dt * 14;
         return;
     }
-    float top = b->speed;
-    if (run && h->stam > 0 && (in.x || in.y)) { top = b->gallop; h->stam -= dt * 100 / b->stam; if (h->stam <= 0) { h->stam = -12; sfx(SFX_error, 0.3f, 0.7f); } }
-    else h->stam = fminf(100, h->stam + dt * (in.x || in.y ? 9 : 22));
+    float top = run ? b->gallop : b->speed;
+    h->stam = 100;
+    P.stam = fminf(100, P.stam + dt * 16);
     top *= terrain_speed(h->pos, 1);
     if (P.carry >= 0) top *= 0.9f;
     Vector2 want = Vector2Scale(in, top);
@@ -613,7 +613,7 @@ void player_update(float dt) {
     if (wh != 0) { int s = P.wcur; for (int k = 0; k < 5; k++) { s = (s + (wh < 0 ? 1 : 4)) % 5; if (slot_ok(s)) break; } P.wcur = s; }
     if (kpress(KEY_Q) && slot_ok(P.wlast)) P.wcur = P.wlast;
     if (!slot_ok(P.wcur)) P.wcur = 0;
-    if (P.wcur != prev) { P.wlast = prev; P.reloadT = 0; P.fireCd = fmaxf(P.fireCd, 0.18f); P.lassoOut = false; sfx(SFX_swap, 0.35f, 1.2f); }
+    if (P.wcur != prev) { P.wlast = prev; P.reloadT = 0; P.fireCd = fmaxf(P.fireCd, 0.18f); P.lassoOut = false; sfx(SFX_cock, 0.4f, 1.25f); }
     int w = cur_wpn();
     if (kpress(KEY_R)) start_reload();
     if (P.reloadT > 0) {
@@ -623,7 +623,7 @@ void player_update(float dt) {
             int n = d->mag - P.mag[w];
             if (n > P.ammo[d->ammo]) n = P.ammo[d->ammo];
             P.mag[w] += n; P.ammo[d->ammo] -= n;
-            sfx(SFX_swap, 0.5f, 1.4f);
+            sfx(SFX_cock, 0.7f, frange(0.96f, 1.04f));
         }
     }
     // dead eye
@@ -648,7 +648,7 @@ void player_update(float dt) {
     if (kpress(KEY_G) && P.dynamite > 0 && P.fireCd <= 0) { P.dynamite--; throw_dynamite(player_hand(), mouseW, true); P.fireCd = 0.7f; }
     if (kpress(KEY_H) && P.whistleT <= 0) {
         P.whistleT = 2;
-        sfx(SFX_teleport, 0.35f, 1.9f);
+        sfx(SFX_whistle, 0.6f, frange(0.97f, 1.03f));
         if (P.myHorse >= 0 && horses[P.myHorse].on && P.horse < 0) {
             Horse *h = &horses[P.myHorse];
             if (P.inside) ui_msg("Your horse won't come indoors.");
@@ -659,7 +659,9 @@ void player_update(float dt) {
                         if (!solid_at(q.x, q.y) && walk_clear(q, (Vector2){q.x + 1, q.y})) { h->pos = q; break; }
                     }
                 }
-                h->callT = 9;
+                h->callT = 14;
+                h->callD = vdist(h->pos, P.pos);
+                h->callChk = 2.2f;
             }
         } else if (P.horse < 0) ui_msg("You have no horse. Buy, tame or steal one.");
     }

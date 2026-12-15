@@ -94,7 +94,7 @@ static void build(void) {
             if (!BREED[b].price || BREED[b].tier > tier + (t == TN_PERDITION) || BREED[b].tier < tier - 1) continue;
             bool mine = have && horses[P.myHorse].breed == b;
             Item *it = add(IK_HORSE, b, pr(BREED[b].price) - trade, mine ? TextFormat("%s  (yours)", BREED[b].name) : BREED[b].name,
-                           TextFormat("%s  Gallop %d  Stamina %d  Health %d", BREED[b].desc, (int)BREED[b].gallop, (int)BREED[b].stam, (int)BREED[b].hp), !mine);
+                           TextFormat("%s  Speed %d  Health %d", BREED[b].desc, (int)BREED[b].gallop, (int)BREED[b].hp), !mine);
             if (it->price < 0) it->price = 0;
         }
         add(IK_HORSE_GET, 0, pr(5), "Fetch my horse", "Bring your horse here, rested and healed.", have);
@@ -313,7 +313,7 @@ static bool hover(float x, float y, float w, float h) { return mouseV.x >= x && 
 
 void ui_update(void) {
     if (G.ui == UI_NONE) {
-        if (kpress(KEY_TAB) && G.state == ST_PLAY && !G.duel) { G.ui = UI_MAP; sfx(SFX_menu_sel, 0.3f, 1); }
+        if ((kpress(KEY_TAB) || kpress(KEY_M)) && G.state == ST_PLAY && !G.duel) { G.ui = UI_MAP; sfx(SFX_menu_sel, 0.3f, 1); }
         return;
     }
     G.uiT += frameDt;
@@ -337,7 +337,7 @@ void ui_update(void) {
         }
         return;
     }
-    if (G.ui == UI_MAP) { if (kpress(KEY_TAB) || click) ui_close(); return; }
+    if (G.ui == UI_MAP) { if (kpress(KEY_TAB) || kpress(KEY_M) || click) ui_close(); return; }
     if (G.ui == UI_BOARD) {
         int t = G.uiTown;
         for (int k = 0; k < 3; k++) {

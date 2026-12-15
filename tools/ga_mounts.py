@@ -159,7 +159,7 @@ def veh_coach(f):
     paste(o, outline(wheel(11, True, yl, f)), 27, 19)
     return o
 
-VEH = [("BUGGY", veh_buggy, (-1, -12)), ("MOTOR", veh_motor, (1, -12)), ("RUNABOUT", veh_runabout, (-2, -11)), ("WAR", veh_war, (2, -22)), ("COACH", veh_coach, (17, -18))]
+VEH = [("BUGGY", veh_buggy, (-1, -14)), ("MOTOR", veh_motor, (1, -14)), ("RUNABOUT", veh_runabout, (-2, -13)), ("WAR", veh_war, (2, -22)), ("COACH", veh_coach, (17, -18))]
 for key, fn, seat in VEH:
     group(f"V_{key}", [fn(0), fn(1)], "bc")
 defines.append("enum { " + ", ".join(f"VK_{k}" for k, _, _ in VEH) + ", VK_COUNT };")

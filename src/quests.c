@@ -276,7 +276,7 @@ void bounty_turn_in(int town) {
 static void brief_done(void) {
     story_post();
     ui_banner("CHAPTER 1", CHAPTER_NAME[0]);
-    ui_hint(3, "TAB opens the map. The red X marks your bounty. Your lasso (5) takes them alive.");
+    ui_hint(3, "M opens the map. The red X marks your bounty. Your lasso (5) takes them alive.");
     save_write();
 }
 

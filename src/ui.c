@@ -176,7 +176,7 @@ void bigmap_draw(void) {
     }
     const char *hn = G.honor >= 60 ? "Honor: Legend" : G.honor >= 25 ? "Honor: Respected" : G.honor > -25 ? "Honor: Drifter" : G.honor > -60 ? "Honor: Feared" : "Honor: Notorious";
     text(hn, tx, jy + mh - 9, 10, G.honor >= 25 ? rgba(160, 255, 160, 255) : G.honor > -25 ? UI_DIM : rgba(255, 120, 100, 255));
-    text_c("[Tab] Close", mx + mw / 2, my + mh + 6, 10, UI_DIM);
+    text_c("[M] Close", mx + mw / 2, my + mh + 6, 10, UI_DIM);
 }
 
 void ui_hud(void) {
@@ -203,8 +203,7 @@ void ui_hud(void) {
     panel(4, 4, 92, 40, UI_BG, UI_BD);
     stat_bar(8, 8, 0, P.hp, P.hpMax, rgba(230, 60, 70, 255), true);
     stat_bar(8, 20, 1, P.eye, P.eyeMax, rgba(255, 176, 48, 255), false);
-    float st = mounted ? horses[P.horse].stam : P.stam;
-    stat_bar(8, 32, 2, st < 0 ? 0 : st, 100, mounted ? rgba(200, 170, 110, 255) : rgba(110, 208, 112, 255), false);
+    stat_bar(8, 32, 2, P.stam < 0 ? 0 : P.stam, 100, rgba(110, 208, 112, 255), false);
     // money and law
     panel(4, 47, 92, G.heat > 0 || G.bounty >= 1 ? 30 : 16, UI_BG, G.heat > 0 ? rgba(230, 70, 60, 255) : UI_BD);
     spr_ui(SP_ICON + 3, 8, 51, WHITE);
@@ -227,6 +226,18 @@ void ui_hud(void) {
     bool night = G.clock < 6 || G.clock > 19;
     spr_ui(SP_SKY + (night ? 1 : 0), VW - ms - 5.f, ms + 12.f, WHITE);
     text(clock_text(), VW - ms + 6.f, ms + 13.f, 10, UI_TXT);
+    {
+        // key reminders under the clock
+        float kx = VW - ms - 8.f, ky = ms + 27.f;
+        panel(kx, ky, ms + 4.f, 13, UI_BG, UI_BD);
+        text_c("[M] Map", kx + (ms + 4) / 2.f, ky + 2, 10, UI_TXT);
+        bool canCall = P.horse < 0 && P.veh < 0 && !P.inside && P.myHorse >= 0 && horses[P.myHorse].on && vdist(horses[P.myHorse].pos, P.pos) > 70;
+        if (canCall) {
+            bool coming = horses[P.myHorse].callT > 0;
+            panel(kx, ky + 15, ms + 4.f, 13, UI_BG, coming ? rgba(120, 220, 120, 255) : UI_BD);
+            text_c(coming ? "Coming..." : "[H] Horse", kx + (ms + 4) / 2.f, ky + 17, 10, coming ? rgba(160, 255, 160, 255) : UI_TXT);
+        }
+    }
     // weapon
     int w = cur_wpn();
     if (P.veh >= 0 && veh[P.veh].kind == VK_WAR) w = WP_GATLING;
@@ -556,12 +567,12 @@ void ui_pause(void) {
     }
     if (kpress(KEY_ENTER) || kpress(KEY_SPACE)) go = G.menuSel;
     static const char *K[] = {"WASD  move / ride / steer", "SHIFT  sprint / gallop", "SPACE  dodge roll", "LMB  shoot    RMB  Dead Eye", "R  reload    1-5 / Q  weapons",
-                              "E  interact / mount / hogtie", "F  stick 'em up", "G  dynamite    T  tonic", "H  whistle    B  bandana", "C (hold)  make camp", "TAB  map and journal"};
+                              "E  interact / mount / hogtie", "F  stick 'em up", "G  dynamite    T  tonic", "H  whistle    B  bandana", "C (hold)  make camp", "M or TAB  map and journal"};
     for (int i = 0; i < 11; i++) text(K[i], px + 158, py + 36 + i * 12, 10, UI_DIM);
     text(TextFormat("%s / %s", law_rank(), outlaw_rank()), px + 14, py + 104, 10, UI_TXT);
     text(TextFormat("Bank $%d   Gold bars %d", G.bank, P.gold), px + 14, py + 116, 10, UI_DIM);
     text(TextFormat("Kills %d   Captures %d", G.kills, G.captures), px + 14, py + 128, 10, UI_DIM);
-    text("Type 2323 for the dev menu", px + 14, py + 190, 10, rgba(110, 96, 90, 255));
+    text("Type " DEV_CODE " for the dev menu", px + 14, py + 190, 10, rgba(110, 96, 90, 255));
     if (go == 0) G.paused = false;
     else if (go == 1) { G.menuPage = 1; G.menuSel = 0; }
     else if (go == 2) { save_write(); G.paused = false; G.state = ST_TITLE; G.menuSel = 0; G.fade = 1; G.fadeDir = -1; }
@@ -599,16 +610,17 @@ void ui_end(void) {
 }
 
 void actors_clear_far(void);
+_Static_assert(sizeof(DEV_CODE) <= sizeof(((Game *)0)->devBuf), "dev code too long");
 void ui_dev(void) {
     if (G.state != ST_PLAY) return;
     if (!G.devOpen) {
         int k = kchar();
         while (k > 0) {
             if (k >= '0' && k <= '9' && G.ui == UI_NONE) {
-                size_t n = strlen(G.devBuf);
-                if (n >= 4) { memmove(G.devBuf, G.devBuf + 1, 3); n = 3; }
+                size_t n = strlen(G.devBuf), L = sizeof(DEV_CODE) - 1;
+                if (n >= L) { memmove(G.devBuf, G.devBuf + 1, L - 1); n = L - 1; }
                 G.devBuf[n] = (char)k; G.devBuf[n + 1] = 0;
-                if (!strcmp(G.devBuf, "2323")) { G.devOpen = 1; G.devBuf[0] = 0; G.devSel = 0; }
+                if (!strcmp(G.devBuf, DEV_CODE)) { G.devOpen = 1; G.devBuf[0] = 0; G.devSel = 0; }
             }
             k = kchar();
         }

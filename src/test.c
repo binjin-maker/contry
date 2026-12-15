@@ -18,6 +18,9 @@ int kchar(void) {
     return 0;
 }
 static int tTrack = -1, tBal = 0;
+static int navN, navId[64];
+static Vector2 navFrom[64];
+static float navBest[64];
 static float balHist[16];
 void test_input_end(void) {
     if (tBal) {
@@ -27,6 +30,7 @@ void test_input_end(void) {
         tk[KEY_A] = P.horse >= 0 && horses[P.horse].spook > 0 && seen < 0 ? 1 : 0;
         tk[KEY_D] = P.horse >= 0 && horses[P.horse].spook > 0 && seen > 0 ? 1 : 0;
     }
+    for (int k = 0; k < navN; k++) if (act[navId[k]].on) navBest[k] = fminf(navBest[k], vdist(act[navId[k]].pos, P.pos));
     if (tTrack >= 0) { if (act[tTrack].on) { testAimOn = true; testAimW = (Vector2){act[tTrack].pos.x, act[tTrack].pos.y - 6}; } else tTrack = -1; }
     for (int i = 0; i < 400; i++) tk[i] = (tk[i] & 4) ? 0 : (tk[i] & 1);
     for (int i = 0; i < 3; i++) tm[i] = (tm[i] & 4) ? 0 : (tm[i] & 1);
@@ -195,6 +199,60 @@ void test_cmd(const char *c) {
             fprintf(stderr, "TPBLD %d kind %d role %d town %d\n", i, bld[i].kind, bld[i].role, bld[i].town);
             break;
         }
+    }
+    else if (!strncmp(c, "spawnat:", 8)) {
+        int ty = AT_BANDIT, dx = 80, dy = 0;
+        sscanf(c + 8, "%d,%d,%d", &ty, &dx, &dy);
+        int ai = actor_spawn(ty, find_free((Vector2){P.pos.x + dx, P.pos.y + dy}, 40));
+        if (ai >= 0) { actor_alert(&act[ai], P.pos); tTrack = ai; fprintf(stderr, "SPAWNAT %d %s hp %.0f\n", ai, ADEF[ty].name, act[ai].hp); }
+    }
+    else if (!strncmp(c, "ropefoe:", 8)) { if (tTrack >= 0) { act[tTrack].roped = act[tTrack].stun = (float)atof(c + 8); fprintf(stderr, "ROPED %s\n", ADEF[act[tTrack].type].name); } }
+    else if (!strncmp(c, "foehp:", 6)) { if (tTrack >= 0) act[tTrack].hp = act[tTrack].hpMax * (float)atof(c + 6); }
+    else if (!strcmp(c, "dyncount")) { extern int dbgEnemyDyn; fprintf(stderr, "DYNCOUNT %d t %.1f\n", dbgEnemyDyn, gtime); }
+    else if (!strncmp(c, "navtest:", 8)) {
+        // navtest:<count>,<actor type>,<min r>,<max r>: ring of chasers around the player, see navres
+        int cnt = 12, ty = AT_KNIFER, r0 = 120, r1 = 280;
+        sscanf(c + 8, "%d,%d,%d,%d", &cnt, &ty, &r0, &r1);
+        actors_clear_far();
+        G.devGod = 1;
+        navN = 0;
+        for (int k = 0; k < cnt && navN < 64; k++) {
+            float ang = k * 6.2832f / cnt + 0.2f, r = r0 + (r1 - r0) * ((k * 7) % cnt) / (float)cnt;
+            Vector2 q = find_free((Vector2){P.pos.x + cosf(ang) * r * 1.3f, P.pos.y + sinf(ang) * r}, 60);
+            int ai = actor_spawn(ty, q);
+            if (ai < 0) continue;
+            act[ai].flags |= AF_PURSUER;
+            actor_alert(&act[ai], P.pos);
+            navId[navN] = ai; navFrom[navN] = q; navBest[navN] = 1e9f; navN++;
+        }
+        fprintf(stderr, "NAVTEST spawned %d of type %d around tile %d,%d\n", navN, ty, (int)(P.pos.x / TILE), (int)(P.pos.y / TILE));
+    }
+    else if (!strcmp(c, "navres")) {
+        int ok = 0;
+        for (int k = 0; k < navN; k++) {
+            Actor *q = &act[navId[k]];
+            if (navBest[k] < 30) { ok++; continue; }
+            int tx = (int)(q->pos.x / TILE), ty = (int)(q->pos.y / TILE);
+            fprintf(stderr, "  NAVFAIL from tile %d,%d now %d,%d (%.0f,%.0f) on %d st %d dist %.0f best %.0f obj here %d around:", (int)(navFrom[k].x / TILE), (int)(navFrom[k].y / TILE), tx, ty, q->pos.x, q->pos.y, q->on, q->state, vdist(q->pos, P.pos), navBest[k], obj[ty][tx]);
+            for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) fprintf(stderr, " %d%s", obj[ty + dy][tx + dx], tsolid(tx + dx, ty + dy) ? "#" : "");
+            fprintf(stderr, "\n");
+            if (getenv("DG_NAVMAP")) {
+                extern int flow_dist_at(int tx, int ty);
+                extern void ai_debug(Actor *a, char *out, int n);
+                char dbg[400]; ai_debug(q, dbg, sizeof dbg); fprintf(stderr, "    %s\n", dbg);
+                int ptx = (int)(P.pos.x / TILE), pty = (int)(P.pos.y / TILE);
+                for (int yy = ty - 9; yy <= ty + 9; yy++) {
+                    fprintf(stderr, "    ");
+                    for (int xx = tx - 16; xx <= tx + 16; xx++) {
+                        int fd = flow_dist_at(xx, yy);
+                        char ch = xx == tx && yy == ty ? 'A' : xx == ptx && yy == pty ? 'P' : tsolid(xx, yy) ? (wal[yy][xx] ? '#' : 'o') : obj[yy][xx] && PROPDEF[obj[yy][xx]].col ? 'c' : fd > 20000 ? '?' : (tfl[yy][xx] & TF_DOOR) ? 'D' : bldAt[yy][xx] ? ',' : '.';
+                        fputc(ch, stderr);
+                    }
+                    fprintf(stderr, "\n");
+                }
+            }
+        }
+        fprintf(stderr, "NAVRES reached %d of %d\n", ok, navN);
     }
     else if (!strcmp(c, "info")) {
         int na = 0, nf = 0, nh = 0, nv = 0, np = 0;

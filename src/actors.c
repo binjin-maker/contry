@@ -63,7 +63,7 @@ const BreedDef BREED[NBREED] = {
     {"Old Nag", "Slow, tired and loyal.", HC_NAG, 30, 96, 140, 5, 80, 1},
     {"Quarter Horse", "A dependable ranch horse.", HC_BAY, 90, 104, 162, 7, 110, 1},
     {"Pinto Mustang", "Tough and sure-footed.", HC_PINTO, 220, 108, 174, 9, 130, 2},
-    {"Appaloosa", "Runs all day.", HC_APPA, 420, 108, 178, 15, 130, 2},
+    {"Appaloosa", "Hardy. Shrugs off a bullet.", HC_APPA, 420, 110, 184, 15, 165, 2},
     {"Palomino", "Fast and flashy.", HC_PALO, 750, 114, 194, 9, 120, 3},
     {"Thoroughbred", "Built for speed.", HC_CHEST, 1300, 118, 210, 10, 120, 3},
     {"Black Stallion", "Can't be bought. Only broken.", HC_BLACK, 0, 124, 224, 15, 170, 4},
@@ -202,7 +202,20 @@ void horses_update(float dt) {
             h->callT -= dt;
             Vector2 d;
             if (dp < 26 || P.horse >= 0) h->callT = 0;
-            else if (walk_clear(h->pos, P.pos) || !flow_dir(h->pos, &d)) want = Vector2Scale(Vector2Normalize(Vector2Subtract(P.pos, h->pos)), BREED[h->breed].gallop * 0.9f);
+            h->callChk -= dt;
+            if (h->callT > 0 && h->callChk <= 0) {
+                // not getting any closer: it is hung up on something, so bring it round to a spot with a clear run
+                if (dp > h->callD - 28 && dp > 60) {
+                    for (int k = 0; k < 24; k++) {
+                        float ang = k * 0.2618f + gtime, r = k < 12 ? 150 : 110;
+                        Vector2 q = {P.pos.x + cosf(ang) * r * 1.5f, P.pos.y + sinf(ang) * r};
+                        if (!solid_at(q.x, q.y) && walk_clear(q, (Vector2){q.x + 1, q.y}) && walk_clear(q, P.pos)) { h->pos = q; dp = vdist(q, P.pos); break; }
+                    }
+                }
+                h->callD = dp;
+                h->callChk = 1.6f;
+            }
+            else if (walk_clear_r(h->pos, P.pos, 6.3f) || !flow_dir_r(h->pos, 6.3f, &d)) want = Vector2Scale(Vector2Normalize(Vector2Subtract(P.pos, h->pos)), BREED[h->breed].gallop * 0.9f);
             else want = Vector2Scale(d, BREED[h->breed].gallop * 0.9f);
         } else if (h->spook > 0) {
             h->spook -= dt;
@@ -291,9 +304,10 @@ void veh_draw(Vehicle *v) {
         spr(HORSESPR[HC_CHEST] + hf, hx + v->face * 3, v->pos.y + 2, flip, WHITE);
     }
     int ch = v->driver == -2 ? (P.masked ? CH_PLAYERM : CH_PLAYER) : v->driver >= 0 ? ADEF[act[v->driver].type].ch : -1;
-    if (ch >= 0 && v->kind != VK_WAR) spr_crop(CHSPR[ch], v->pos.x + VEHSEAT[v->kind][0] * v->face, v->pos.y + VEHSEAT[v->kind][1] + 3, flip, 13, WHITE);
     Color tint = v->dieT > 0 && ((int)(gtime * 14) & 1) ? rgba(255, 140, 120, 255) : WHITE;
     spr(VEHSPR[v->kind] + fr, v->pos.x, v->pos.y, flip, tint);
+    // the driver sits on the seat in plain view, from the waist up
+    if (ch >= 0 && v->kind != VK_WAR) spr_crop(CHSPR[ch], v->pos.x + VEHSEAT[v->kind][0] * v->face, v->pos.y + VEHSEAT[v->kind][1] + 3, flip, v->kind == VK_COACH ? 13 : 12, WHITE);
     if (v->driver == -2 && v->kind != VK_WAR) player_weapon_draw();
     if (v->kind == VK_WAR && v->driver == -2) {
         Vector2 m = {v->pos.x, v->pos.y - 22};

@@ -88,10 +88,49 @@ void actor_die(Actor *a, bool byPlayer) {
     if (wasTarget) bounty_target_down(a, true);
 }
 
+static bool body_blocked(const Actor *a, Vector2 p) {
+    if (a->mount < 0) return blocked_at(p, 4);
+    return blocked_at(p, 6) || bldAt[(int)floorf(p.y / TILE)][(int)floorf(p.x / TILE)];
+}
+
+static bool way_open(const Actor *a, float ang) {
+    Vector2 d = {cosf(ang), sinf(ang)};
+    return !body_blocked(a, (Vector2){a->pos.x + d.x * 5, a->pos.y + d.y * 5}) && !body_blocked(a, (Vector2){a->pos.x + d.x * 10, a->pos.y + d.y * 10});
+}
+
+// Something in the way: swing round it on one side and stay on that side until past it.
+static Vector2 steer(Actor *a, Vector2 dir, float dt) {
+    if (!dir.x && !dir.y) return dir;
+    float base = atan2f(dir.y, dir.x);
+    if (a->avoidT > 0) a->avoidT -= dt;
+    if (a->avoidT <= 0) a->avoidSide = 0;
+    if (way_open(a, base)) return dir;
+    if (!a->avoidSide) {
+        int pick = 0;
+        for (int k = 1; k <= 5 && !pick; k++) {
+            bool l = way_open(a, base - k * 0.55f), r = way_open(a, base + k * 0.55f);
+            if (l && r) pick = a->strafeDir >= 0 ? 1 : -1;
+            else if (l) pick = -1;
+            else if (r) pick = 1;
+        }
+        if (!pick) return dir;
+        a->avoidSide = (signed char)pick;
+    }
+    for (int pass = 0; pass < 2; pass++) {
+        for (int k = 1; k <= 5; k++) {
+            float ang = base + a->avoidSide * k * 0.55f;
+            if (way_open(a, ang)) { a->avoidT = 0.6f; return (Vector2){cosf(ang), sinf(ang)}; }
+        }
+        a->avoidSide = (signed char)-a->avoidSide;
+    }
+    return dir;
+}
+
 static void move_actor(Actor *a, Vector2 dir, float spd, float dt) {
+    float r = a->mount >= 0 ? 6 : 4;
+    if (spd > 1) dir = steer(a, dir, dt);
     Vector2 want = Vector2Scale(dir, spd);
     a->vel = Vector2Lerp(a->vel, want, clampf(dt * (a->mount >= 0 ? 4 : 10), 0, 1));
-    float r = a->mount >= 0 ? 6 : 4;
     Vector2 before = a->pos;
     move_circle(&a->pos, Vector2Scale(a->vel, dt), r);
     if (a->mount >= 0 && bldAt[(int)floorf(a->pos.y / TILE)][(int)floorf(a->pos.x / TILE)]) a->pos = before;
@@ -100,10 +139,20 @@ static void move_actor(Actor *a, Vector2 dir, float spd, float dt) {
 
 static Vector2 path_to(Actor *a, Vector2 dst, bool toPlayer) {
     Vector2 d;
-    if (toPlayer && !walk_clear(a->pos, dst) && flow_dir(a->pos, &d)) return d;
+    float r = a->mount >= 0 ? 6.3f : 4.3f;
+    if (toPlayer && !walk_clear_r(a->pos, dst, r) && flow_dir_r(a->pos, r, &d)) return d;
     float len = vdist(a->pos, dst);
     if (len < 0.5f) return (Vector2){0, 0};
     return (Vector2){(dst.x - a->pos.x) / len, (dst.y - a->pos.y) / len};
+}
+
+void ai_debug(Actor *a, char *out, int n) {
+    extern int flow_dist_at(int tx, int ty);
+    Vector2 d = {0, 0};
+    bool wc = walk_clear_r(a->pos, P.pos, a->mount >= 0 ? 6.3f : 4.3f), fl = flow_dir(a->pos, &d);
+    Vector2 p = path_to(a, P.pos, true);
+    snprintf(out, n, "walkclear %d flow %d (%.2f,%.2f) path (%.2f,%.2f) fdist %d open %d avoid %d/%.2f vel %.1f,%.1f seeT %.1f stT %.1f lastSeen d %.0f los %d stun %.1f roped %.1f blockedHere %d", wc, fl, d.x, d.y, p.x, p.y,
+             flow_dist_at((int)(a->pos.x / TILE), (int)(a->pos.y / TILE)), way_open(a, atan2f(p.y, p.x)), a->avoidSide, a->avoidT, a->vel.x, a->vel.y, a->seeT, a->stT, vdist(a->pos, a->lastSeen), a->sees, a->stun, a->roped, body_blocked(a, a->pos));
 }
 
 static void ai_civ(Actor *a, float dt) {
@@ -192,6 +241,7 @@ static void boss_logic(Actor *a, float dt, float dist, bool los) {
         const Bounty *b = a->bounty >= 0 && a->bounty < MAX_BOUNTY ? &bounties[a->bounty] : NULL;
         if (b && b->crime) ui_banner(a->name, TextFormat("%s  -  $%d", b->crime, b->reward));
     }
+    if (a->stun > 0 || a->roped > 0) return; // no tricks while roped or reeling
     switch (a->type) {
     case AT_PETE:
         a->speedMul = hpf < 0.25f ? 0.85f : hpf < 0.55f ? 1.1f : 1;
@@ -277,6 +327,7 @@ static void ai_gun(Actor *a, float dt) {
     float mvs = 1;
     bool melee = d->wpn == WP_KNIFE;
     bool runner = (a->type == AT_PETE && a->phase == 1) || (a->type == AT_MADDOG && a->phase == 1 && mounted);
+    if (runner && mounted && P.horse >= 0) spd = fminf(spd, BREED[horses[P.horse].breed].gallop * terrain_speed(P.pos, 1) * 0.9f);
     if (runner) {
         Vector2 away = Vector2Normalize(Vector2Subtract(a->pos, P.pos));
         float ang = atan2f(away.y, away.x) + sinf(gtime * 0.7f + a->animT) * 0.5f;
@@ -304,8 +355,9 @@ static void ai_gun(Actor *a, float dt) {
         if (melee) mv = path_to(a, P.pos, true);
         else if (mounted) { float k = clampf((dist - R * 1.2f) / 60, -1, 1); mv = Vector2Normalize((Vector2){perp.x + to.x * k, perp.y + to.y * k}); }
         else if (dist > R * 1.3f) mv = path_to(a, P.pos, true);
-        else if (dist < R * 0.5f) { mv = (Vector2){-to.x, -to.y}; mvs = 0.8f; }
+        else if (dist < R * 0.5f) { mv = (Vector2){-to.x, -to.y}; mvs = 0.8f; if (body_blocked(a, (Vector2){a->pos.x + mv.x * 9, a->pos.y + mv.y * 9})) { mv = perp; mvs = 0.6f; } }
         else { mv = perp; mvs = 0.5f; }
+        if (mv.x == perp.x && mv.y == perp.y && !mounted && body_blocked(a, (Vector2){a->pos.x + perp.x * 9, a->pos.y + perp.y * 9})) { a->strafeDir = -a->strafeDir; a->strafeT = frange(1.1f, 2.6f); mv = (Vector2){-perp.x, -perp.y}; }
     }
     if (a->stun > 0 || a->roped > 0) mv = (Vector2){0, 0};
     Vector2 before = a->pos;
