@@ -164,9 +164,9 @@ void damage_actor(Actor *a, float dmg, Vector2 dir, bool lethal, bool byPlayer) 
             if (a->town == TN_PERDITION) a->flags |= AF_ANGRY;
             actor_alert(a, P.pos);
         } else if (a->type == AT_COW && kill && a->spawn >= 0) { crime(CR_VANDAL, a->pos); honor_add(-2); }
-        else if (a->faction == FA_ANIMAL) a->flags |= AF_ANGRY;
+        else if (a->faction == FA_ANIMAL && !animal_prey(a->type)) a->flags |= AF_ANGRY;
         noise_at(a->pos, 190, false);
-        G.combatT = 5;
+        if (!animal_prey(a->type)) G.combatT = 5;
     }
     if (a->hp > 0) return;
     a->hp = 0;
@@ -195,6 +195,7 @@ void explode(Vector2 p, float r, float dmg, bool byPlayer) {
         float d = vdist(a->pos, p);
         if (d > r + 6) continue;
         float f = 1 - 0.6f * clampf(d / r, 0, 1);
+        a->hitBy = 3;
         damage_actor(a, dmg * f, Vector2Normalize(Vector2Subtract(a->pos, p)), true, byPlayer);
         a->stun = fmaxf(a->stun, 0.8f);
     }
@@ -267,12 +268,13 @@ void bullets_update(float dt) {
                 Actor *a = &act[k];
                 if (!a->on || a->state == AS_DEAD || a->state == AS_CARRIED || a->state == AS_JAILED) continue;
                 float cy = a->pos.y - (a->mount >= 0 ? 12 : a->state == AS_TIED || a->koed ? 3 : 6);
-                float rr = a->type == AT_COW || a->mount >= 0 ? 8 : a->type == AT_SNAKE || a->type == AT_CHICKEN ? 4 : 6;
+                float rr = a->type == AT_BISON || a->type == AT_BEAR ? 9 : a->type == AT_COW || a->mount >= 0 ? 8 : a->type == AT_SNAKE || a->type == AT_CHICKEN || a->type == AT_RABBIT ? 4 : 6;
                 if (fabsf(a->pos.x - b->pos.x) > rr || fabsf(cy - b->pos.y) > rr + 1) continue;
                 float dmg = b->dmg;
                 float d0 = vdist(b->start, b->pos);
                 if (WDEF[b->wpn].cls == WC_SHOTGUN && d0 > b->range * 0.55f) dmg *= 0.6f;
                 if (b->lastHit == k + 1) continue;
+                a->hitBy = WDEF[b->wpn].cls == WC_SHOTGUN ? 2 : 1;
                 damage_actor(a, dmg, Vector2Normalize(b->vel), b->lethal, true);
                 int wf = WDEF[b->wpn].flags;
                 if ((wf & WF_PUNCH) || ((wf & WF_PIERCE) && a->hp <= 0)) { b->dmg *= 0.6f; b->lastHit = (short)(k + 1); if (b->dmg > 8) continue; }
@@ -352,6 +354,13 @@ void pickups_update(float dt) {
         float d = vdist(k->pos, P.pos);
         if (k->kind != PK_PROOF && (d > 1100 || k->t > 150)) { k->on = false; continue; }
         if (P.dead || k->t < 0.35f) continue;
+        if (k->kind == PK_ITEM) {
+            // something you put down stays down until you have walked off; nothing jumps into a full pack
+            if (k->val & 0x100) { if (d > 44) k->val &= 0xff; continue; }
+            int it = k->val & 0xff, room = 0;
+            for (int s = 0; s < inv_cap() && !room; s++) room = P.inv[s].item == IT_NONE || (P.inv[s].item == it && P.inv[s].n < ITEM[it].stack);
+            if (!room) continue;
+        }
         if (d < 30) k->pos = Vector2Add(k->pos, Vector2Scale(Vector2Normalize(Vector2Subtract(P.pos, k->pos)), 150 * dt));
         if (d > 9) continue;
         k->on = false;
@@ -367,6 +376,7 @@ void pickups_update(float dt) {
         case PK_AMMO_S: P.ammo[AM_SHELL] += 6; dnum_text(tp, "+6 shells", rgba(255, 226, 150, 255)); sfx(SFX_pickup, 0.4f, 1); break;
         case PK_TONIC: P.tonics++; dnum_text(tp, "+1 tonic [T]", rgba(255, 150, 160, 255)); sfx(SFX_pickup, 0.4f, 1.2f); break;
         case PK_GOLD: P.gold++; G.loot += 0; dnum_text(tp, "Gold bar", rgba(255, 226, 90, 255)); sfx(SFX_coins, 0.5f, 0.8f); ui_hint(7, "Gold bars sell at the Trading Post in Perdition."); break;
+        case PK_ITEM: inv_add(k->val & 0xff, 1); dnum_text(tp, TextFormat("+1 %s", ITEM[k->val & 0xff].name), rgba(255, 236, 170, 255)); sfx(SFX_pickup, 0.35f, 1.1f); break;
         case PK_DYN: P.dynamite++; dnum_text(tp, "+1 dynamite [G]", rgba(255, 150, 120, 255)); sfx(SFX_pickup, 0.4f, 0.9f); break;
         case PK_PROOF:
             if (k->val >= 0 && k->val < MAX_BOUNTY && bounties[k->val].state == BS_ACTIVE) { bounties[k->val].state = BS_DEAD; ui_msg("Proof of death collected. Any sheriff will pay out."); }
@@ -382,7 +392,7 @@ void pickups_draw(void) {
         if (!k->on || !on_screen(k->pos, 16)) continue;
         if (k->t > 140 && k->kind != PK_PROOF && ((int)(k->t * 8) & 1)) continue;
         spr(SP_SHADOW, k->pos.x, k->pos.y + 2, false, rgba(255, 255, 255, 60));
-        int id = k->kind == PK_COIN ? SP_COIN + ((int)(k->t * 8 + i)) % 4 : SP_PICK + k->kind - 1;
+        int id = k->kind == PK_COIN ? SP_COIN + ((int)(k->t * 8 + i)) % 4 : k->kind == PK_ITEM ? SP_ITEM + (k->val & 0xff) - 1 : SP_PICK + k->kind - 1;
         spr(id, k->pos.x, k->pos.y - k->z - (k->z <= 0 ? fabsf(sinf(k->t * 4 + i)) * 1.5f : 0), false, WHITE);
         if (k->kind == PK_GOLD || k->kind == PK_PROOF || k->kind == PK_BAG) glow_add(k->pos.x, k->pos.y, 7, rgba(255, 220, 120, 60));
     }

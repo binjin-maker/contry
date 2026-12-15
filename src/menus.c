@@ -8,7 +8,7 @@ static const Color UI_GOLD = {255, 214, 90, 255};
 
 enum { IK_LEAVE, IK_AMMO_P, IK_AMMO_R, IK_AMMO_S, IK_TONIC, IK_KNIVES, IK_DYN, IK_VIGOR, IK_EYE, IK_WEAPON, IK_HORSE, IK_HORSE_GET, IK_VEH, IK_VEH_GET, IK_REPAIR,
        IK_TRAVEL, IK_ROOM, IK_DRINK, IK_HEAL, IK_DEPOSIT, IK_WITHDRAW, IK_TURNIN, IK_PAYBOUNTY, IK_BOARD, IK_NEXT, IK_SELLGOLD, IK_REST_MORN, IK_REST_NIGHT, IK_DUEL, IK_BRIBE,
-       IK_GUNS, IK_BACK };
+       IK_GUNS, IK_BACK, IK_TOOL, IK_SACK, IK_SELL, IK_SELLALL, IK_COOK };
 typedef struct { char name[44], desc[100]; int price, kind, arg, spr; bool ok; } Item;
 #define MAX_ITEMS 64
 #define SHOP_VIS 11
@@ -64,6 +64,32 @@ static void build(void) {
         if (tier >= 2) add(IK_DYN, 0, pr(18), "Dynamite", TextFormat("Slot 3 or G. Opens vaults. You have %d.", P.dynamite), true);
         if (P.hpUp < 5) add(IK_VIGOR, 0, pr(60 * (P.hpUp + 1)), "Dr. Hale's Vigor Bitters", "Permanently +12 max health.", true);
         if (P.eyeUp < 4) add(IK_EYE, 0, pr(80 * (P.eyeUp + 1)), "Eagle-Eye Elixir", "Permanently +20 Dead Eye.", true);
+        if (!inv_count(IT_PICKAXE)) { Item *it = add(IK_TOOL, IT_PICKAXE, pr(40), "Pickaxe", "Hold E at an ore vein to dig it. Any general store buys ore.", true); it->spr = SP_ITEM + IT_PICKAXE - 1; }
+        if (!inv_count(IT_AXE)) { Item *it = add(IK_TOOL, IT_AXE, pr(32), "Axe", "Hold E at a tree or cactus out of town to cut it. Wood sells anywhere.", true); it->spr = SP_ITEM + IT_AXE - 1; }
+        if (!P.satchel) { Item *it = add(IK_SACK, 0, pr(60), "Satchel", "Three more places in your pack (press I).", true); it->spr = SP_ITEM + IT_SATCHEL - 1; }
+        if (!P.backpack) { Item *it = add(IK_SACK, 1, pr(220), "Backpack", "Five more places in your pack (press I).", true); it->spr = SP_ITEM + IT_BACKPACK - 1; }
+        {
+            // what you have to sell: hides, meat, ore, wood
+            int total = 0, kinds = 0, first = nitems;
+            for (int k = 1; k < IT_COUNT; k++) {
+                int n = ITEM[k].kind == IKD_TOOL ? 0 : inv_count(k);
+                if (!n) continue;
+                int each = item_price(k, t);
+                Item *it = add(IK_SELL, k, -each * n, TextFormat("Sell %s x%d", ITEM[k].name, n), TextFormat("$%d apiece here. %s", each, ITEM[k].desc), true);
+                it->spr = SP_ITEM + k - 1;
+                if (ITEM[k].kind != IKD_FOOD) { total += each * n; kinds++; }
+            }
+            if (kinds > 1 && nitems < MAX_ITEMS) {
+                // "everything" goes above the single rows
+                memmove(&items[first + 1], &items[first], sizeof(Item) * (size_t)(nitems - first));
+                nitems++;
+                Item *it = &items[first];
+                memset(it, 0, sizeof *it);
+                it->kind = IK_SELLALL; it->price = -total; it->ok = true; it->spr = -1;
+                snprintf(it->name, sizeof it->name, "Sell all your goods");
+                snprintf(it->desc, sizeof it->desc, "Hides, meat, bones, ore and wood. Your tools and anything you can eat stay in the pack.");
+            }
+        }
         break;
     case RO_GUNS:
         snprintf(uiTitle, sizeof uiTitle, "GUNSMITH");
@@ -165,6 +191,7 @@ static void build(void) {
         add(IK_REST_MORN, 0, 0, "Sleep until morning", "Full health. Saves your game.", true);
         add(IK_REST_NIGHT, 0, 0, "Wait until nightfall", "Fewer eyes after dark.", true);
         add(IK_GUNS, 0, 0, "Your guns", "Unroll the bedroll and pick what you carry.", true);
+        if (inv_count(IT_MEAT)) add(IK_COOK, 0, 0, TextFormat("Cook your meat (%d)", inv_count(IT_MEAT)), "Cooked meat mends 30 health apiece. Eat it from your pack (I).", true);
         break;
     }
     if (!noLeave) add(IK_LEAVE, 0, 0, "Leave", "", true);
@@ -231,6 +258,11 @@ static void buy(int idx) {
         give_gun(it->arg, true);
         P.wcur = WDEF[it->arg].slot; P.reloadT = 0;
         break;
+    case IK_TOOL: if (inv_add(it->arg, 1)) { sfx(SFX_error, 0.5f, 1); ui_msg("No room in your pack."); return; } break;
+    case IK_SACK: if (it->arg) P.backpack = true; else P.satchel = true; break;
+    case IK_SELL: inv_take(it->arg, inv_count(it->arg)); break;
+    case IK_SELLALL: for (int k = 1; k < IT_COUNT; k++) if (ITEM[k].kind != IKD_TOOL && ITEM[k].kind != IKD_FOOD) inv_take(k, inv_count(k)); break;
+    case IK_COOK: { int n = inv_count(IT_MEAT); inv_take(IT_MEAT, n); inv_add(IT_COOKED, n); sfx(SFX_heal, 0.4f, 0.8f); ui_msg(TextFormat("%d cooked. Eat it from your pack (I).", n)); } break;
     case IK_GUNS: uiRole = -3; G.uiSel = 0; G.uiScroll = 0; build(); return;
     case IK_BACK: uiRole = -2; G.uiSel = 0; G.uiScroll = 0; build(); return;
     case IK_HORSE: {
@@ -276,19 +308,12 @@ static void buy(int idx) {
         ui_close();
         // out into the street in front of the saloon, a good few paces apart with nothing between you
         Vector2 p = find_free((Vector2){P.pos.x + (P.face > 0 ? 70 : -70), P.pos.y}, 60);
-        if (G.uiBld >= 0 && G.uiBld < nbld && bld[G.uiBld].doorX >= 0) {
-            Building *sb = &bld[G.uiBld];
-            float fx = sb->doorX * TILE + 8.f;
-            for (int row = 3; row <= 6; row++) {
-                float fy = (sb->y + sb->h + row) * TILE + 8.f;
-                Vector2 me = {fx - 44, fy}, him = {fx + 44, fy};
-                if (blocked_at(me, 5) || blocked_at(him, 5) || !walk_clear(me, him)) continue;
-                if (P.horse >= 0) player_dismount();
-                P.pos = me; P.vel = (Vector2){0, 0}; P.face = 1; p = him;
-                G.fade = 1; G.fadeDir = -1;
-                update_camera(0, true);
-                break;
-            }
+        Vector2 me, him;
+        if (duel_street(G.uiBld, &me, &him)) {
+            if (P.horse >= 0) player_dismount();
+            P.pos = me; P.vel = (Vector2){0, 0}; P.face = 1; p = him;
+            G.fade = 1; G.fadeDir = -1;
+            update_camera(0, true);
         }
         int ai = actor_spawn(AT_BHUNTER, p);
         if (ai >= 0) {
@@ -365,12 +390,14 @@ static bool hover(float x, float y, float w, float h) { return mouseV.x >= x && 
 void ui_update(void) {
     if (G.ui == UI_NONE) {
         if ((kpress(KEY_TAB) || kpress(KEY_M)) && G.state == ST_PLAY && !G.duel) { G.ui = UI_MAP; sfx(SFX_menu_sel, 0.3f, 1); }
+        else if (kpress(KEY_I) && G.state == ST_PLAY && !G.duel && !P.dead) inv_open();
         return;
     }
     G.uiT += frameDt;
     bool ok = kpress(KEY_ENTER) || kpress(KEY_E) || kpress(KEY_SPACE);
     bool click = mpress(MOUSE_BUTTON_LEFT);
     if (G.ui == UI_TALK) { talk_update(); return; }
+    if (G.ui == UI_INV) { inv_update(); return; }
     if (G.ui == UI_DIALOG) {
         dlgChars += frameDt * 60;
         if ((ok || click) && G.uiT > 0.15f) {
@@ -522,7 +549,10 @@ void ui_draw(void) {
     case UI_DIALOG: draw_dialog(); break;
     case UI_MAP: bigmap_draw(); break;
     case UI_TALK: talk_draw(); break;
+    case UI_INV: inv_draw(); break;
     }
 }
 
 void ui_test_pick(int i) { if (G.ui == UI_SHOP && i >= 0 && i < nitems) { G.uiSel = i; buy(i); } }
+void ui_test_list(void) { if (G.ui != UI_SHOP) { fprintf(stderr, "SHOP (closed)\n"); return; } fprintf(stderr, "SHOP %s:", uiTitle); for (int i = 0; i < nitems; i++) fprintf(stderr, " [%d] %s %d;", i, items[i].name, items[i].price); fprintf(stderr, "\n"); }
+void ui_test_pick_name(const char *s) { if (G.ui != UI_SHOP) return; for (int i = 0; i < nitems; i++) if (!strncmp(items[i].name, s, strlen(s))) { G.uiSel = i; buy(i); return; } fprintf(stderr, "SHOP no row '%s'\n", s); }

@@ -75,6 +75,9 @@ void save_write(void) {
     Vector2 pp = P.pos;
     fprintf(f, "pos=%.1f,%.1f\nammo=%d,%d,%d\nknives=%d\ndynamite=%d\ntonics=%d\nslots=%d,%d\nmasked=%d\n", pp.x, pp.y, P.ammo[0], P.ammo[1], P.ammo[2], P.knives, P.dynamite, P.tonics, P.slot[0], P.slot[1], P.masked);
     for (int i = 0; i < WP_COUNT; i++) if (P.owned[i]) fprintf(f, "wpn=%d,%d\n", i, P.mag[i]);
+    fprintf(f, "bags=%d,%d\n", P.satchel, P.backpack);
+    for (int i = 0; i < MAX_INV; i++) if (P.inv[i].item) fprintf(f, "inv=%d,%d,%d\n", i, P.inv[i].item, P.inv[i].n);
+    resources_save(f);
     if (P.myHorse >= 0 && horses[P.myHorse].on) { Horse *h = &horses[P.myHorse]; fprintf(f, "horse=%d,%.1f,%.1f,%.1f\n", h->breed, h->pos.x, h->pos.y, h->hp); }
     if (P.myVeh >= 0 && veh[P.myVeh].on && veh[P.myVeh].dieT <= 0) { Vehicle *v = &veh[P.myVeh]; fprintf(f, "veh=%d,%.1f,%.1f,%.1f\n", v->kind, v->pos.x, v->pos.y, v->hp); }
     fprintf(f, "chapter=%d\nhonor=%d\nlawearned=%d\nloot=%d\nkills=%d\ncaptures=%d\nheists=%d\nprice=%.1f\nhints=%u\nplaytime=%.0f\ndeaths=%d\nwon=%d\nwarwagon=%d\n",
@@ -107,6 +110,8 @@ bool save_read(void) {
     Vector2 hp_ = {0, 0}, vp = {0, 0};
     float hhp = 0, vhp = 0;
     memset(P.owned, 0, sizeof P.owned);
+    memset(P.inv, 0, sizeof P.inv);
+    P.satchel = P.backpack = false;
     if (P.myHorse >= 0) { horses[P.myHorse].on = false; P.myHorse = -1; }
     while (fgets(line, sizeof line, f)) {
         line[strcspn(line, "\r\n")] = 0;
@@ -132,6 +137,9 @@ bool save_read(void) {
         else if (!strcmp(line, "tonics")) P.tonics = iv;
         else if (!strcmp(line, "slots")) sscanf(v, "%d,%d", &P.slot[0], &P.slot[1]);
         else if (!strcmp(line, "masked")) P.masked = iv != 0;
+        else if (!strcmp(line, "bags")) { int a = 0, b = 0; sscanf(v, "%d,%d", &a, &b); P.satchel = a != 0; P.backpack = b != 0; }
+        else if (!strcmp(line, "cut")) { int x = 0, y = 0; float d = 0; if (sscanf(v, "%d,%d,%f", &x, &y, &d) == 3) resources_restore(x, y, d); }
+        else if (!strcmp(line, "inv")) { int i = 0, it = 0, n = 0; sscanf(v, "%d,%d,%d", &i, &it, &n); if (i >= 0 && i < MAX_INV && it > 0 && it < IT_COUNT && n > 0) { P.inv[i].item = (unsigned char)it; P.inv[i].n = (unsigned char)(n > ITEM[it].stack ? ITEM[it].stack : n); } }
         else if (!strcmp(line, "wpn")) { int w = 0, m = 0; sscanf(v, "%d,%d", &w, &m); if (w >= 0 && w < WP_COUNT) { P.owned[w] = true; P.mag[w] = m; } }
         else if (!strcmp(line, "horse")) sscanf(v, "%d,%f,%f,%f", &hbreed, &hp_.x, &hp_.y, &hhp);
         else if (!strcmp(line, "veh")) sscanf(v, "%d,%f,%f,%f", &vkind, &vp.x, &vp.y, &vhp);
@@ -172,6 +180,7 @@ bool save_read(void) {
     }
     fclose(f);
     if (!end) return false;
+    inv_tidy();
     // guns off bounties already brought in before those guns existed
     for (int c = 0; c < G.chapter && c < NCHAPTER; c++) give_gun(STORY_GUN[c], false);
     if (P.slot[0] < 0 || P.slot[0] >= WP_COUNT || !P.owned[P.slot[0]]) { P.slot[0] = WP_RUSTY; P.owned[WP_RUSTY] = true; }

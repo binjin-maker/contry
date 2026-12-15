@@ -438,6 +438,27 @@ def minecart():
 prop("MINECART", minecart(), 3)
 prop("ANVIL", outline(ascii_img(["ssssssssss..", ".SSSSSSSSSss", "..sSSSSSs...", "...sSSs.....", "...sSSs.....", "..ssSSss....", ".wwwwwwww...", ".wdwwwwdw..."], {"s": hx("5a5a66"), "S": hx("7a7a88"), "w": WD, "d": WDD})), 1, 4)
 prop("ORE", outline(ascii_img(["....ss.gg...", "..ssSs.gGg..", ".sSssssggs..", "sSsgGssssSs.", "ssssggsSssss"], {"s": hx("76727e"), "S": hx("9a96a2"), "g": hx("d8a830"), "G": hx("ffe070")})), 1, 4)
+def ore_node(fleck, hi, rock="807c88", rock2="a4a0ac", dark="5c5864"):
+    # a knee-high outcrop with the mineral running through it in two seams
+    rows = ["......ss........",
+            "....ssSSs.ff....",
+            "...sSSsssfFFf...",
+            "..sSsssffsFfss..",
+            ".sSssfFfsssssSs.",
+            ".sssffFsssSSsss.",
+            "sSsssfsssSsssfs.",
+            "sdsssssSSssffFs.",
+            "ddSsssssssfFfsdd",
+            "dddsssddsssfdddd"]
+    return outline(ascii_img(rows, {"s": hx(rock), "S": hx(rock2), "d": hx(dark), "f": hx(fleck), "F": hx(hi)}))
+prop("ORE_COAL", ore_node("1c1a22", "3a3642", "6a6672", "86828e", "4c4854"), 1, 5)
+prop("ORE_COPPER", ore_node("d07a3a", "58c8a0"), 1, 5)
+prop("ORE_IRON", ore_node("a8442e", "d8765a"), 1, 5)
+prop("ORE_SILVER", ore_node("dfe8f6", "ffffff"), 1, 5)
+prop("ORE_GOLD", ore_node("e0aa28", "fff08a"), 1, 5)
+prop("RUBBLE", outline(ascii_img(["...s.......s..", ".sSs..ss..sSs.", "sssss.sSs.sss.", ".ddd..ddd..d.."], {"s": hx("807c88"), "S": hx("a4a0ac"), "d": hx("5c5864")})), 0, 0)
+prop("STUMP", outline(ascii_img([".rrrrr.", "rRrRrRr", "bbrrrbb", "bBbbbBb", "bbbbbbb"], {"b": hx("6e4a2e"), "B": hx("8a6240"), "r": hx("c8a070"), "R": hx("a88050")})), 1, 3)
+prop("CACTSTUMP", outline(ascii_img([".glg.", "gGgGg", "ggggg"], {"g": hx("4f9a3e"), "G": hx("3a7a2e"), "l": hx("9adc78")})), 0, 0)
 prop("PUMP", outline(ascii_img(["..sss...", ".sSssss.", ".sS..ss.", ".sS...s.", ".sS.....", "ssSs....", ".sS.....", ".sS.....", ".sS.....", ".sS.....", "ssSss..."], {"s": hx("4a6a5a"), "S": hx("6a9a80")})), 1, 2)
 
 def flagpole(f):

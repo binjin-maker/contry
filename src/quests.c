@@ -363,6 +363,21 @@ void game_win(void) {
 }
 
 // ---------------------------------------------------------------- high noon
+// Two places in the street in front of a building, a good few paces apart with nothing between them.
+bool duel_street(int bi, Vector2 *me, Vector2 *him) {
+    if (bi < 0 || bi >= nbld || bld[bi].doorX < 0) return false;
+    Building *sb = &bld[bi];
+    float fx = sb->doorX * TILE + 8.f;
+    for (int row = 3; row <= 6; row++) {
+        float fy = (sb->y + sb->h + row) * TILE + 8.f;
+        Vector2 a = {fx - 44, fy}, b = {fx + 44, fy};
+        if (blocked_at(a, 5) || blocked_at(b, 5) || !walk_clear(a, b)) continue;
+        *me = a; *him = b;
+        return true;
+    }
+    return false;
+}
+
 void duel_start(int ai) {
     G.duel = 1;
     G.duelFoe = ai;
@@ -492,7 +507,20 @@ void quests_update(float dt) {
         if (a->type == AT_ROSA && !(a->phase & 1) && a->state != AS_DEAD && a->state != AS_DOWN && a->state != AS_TIED) {
             if (!(a->flags & AF_ANGRY)) a->faction = FA_CIV;
             float d = vdist(a->pos, P.pos);
-            if (d < 62 && !G.duel && G.ui == UI_NONE && P.horse < 0 && P.veh < 0 && !(a->flags & AF_ANGRY) && line_clear((Vector2){a->pos.x, a->pos.y - 6}, (Vector2){P.pos.x, P.pos.y - 6})) duel_start(b->actor);
+            if (d < 62 && !G.duel && G.ui == UI_NONE && P.horse < 0 && P.veh < 0 && !(a->flags & AF_ANGRY) && line_clear((Vector2){a->pos.x, a->pos.y - 6}, (Vector2){P.pos.x, P.pos.y - 6})) {
+                // she is found indoors, and settles it outside: the two of you step into the street where you can see each other
+                int rtx = (int)floorf(a->pos.x / TILE), rty = (int)floorf(a->pos.y / TILE);
+                int ptx = (int)floorf(P.pos.x / TILE), pty = (int)floorf(P.pos.y / TILE);
+                int bi = (bldAt[rty][rtx] ? bldAt[rty][rtx] : bldAt[pty][ptx]) - 1;
+                Vector2 me, him;
+                if (duel_street(bi, &me, &him)) {
+                    P.pos = me; P.vel = (Vector2){0, 0}; P.face = 1;
+                    a->pos = him; a->vel = (Vector2){0, 0}; a->state = AS_IDLE; a->stT = 6;
+                    G.fade = 1; G.fadeDir = -1;
+                    update_camera(0, true);
+                }
+                duel_start(b->actor);
+            }
             if (a->flags & AF_ANGRY) { a->faction = FA_OUTLAW; a->phase |= 1; }
         }
         if (a->type == AT_CRANE && a->state == AS_DOWN && !(a->phase & 0x200)) { a->phase |= 0x200; actor_say(a, "Finish it, then."); }

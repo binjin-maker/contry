@@ -22,13 +22,14 @@ Rename `Drygulch.ex_` to `Drygulch.exe` after downloading, then run it. It check
 | Right click (hold) | Dead Eye: slows time while the meter lasts |
 | R | Reload |
 | 1-5 / Q / wheel | Sidearm, long gun, dynamite, knives, lasso |
-| E | Talk, mount, drive, loot. Hold it to hogtie, crack safes and break strongboxes |
+| E | Talk, mount, drive, loot. Hold it to hogtie, crack safes, break strongboxes, skin game, mine and chop |
 | F | Stick 'em up (aim at somebody first) |
 | G / T | Quick-throw dynamite / drink a tonic |
 | H | Whistle for your horse |
 | B | Bandana up or down |
 | C (hold) | Make camp out in the wild |
 | M / Tab | Territory map and journal |
+| I | Your pack |
 | Esc | Pause, settings |
 | F11 | Fullscreen |
 
@@ -42,6 +43,10 @@ Rename `Drygulch.ex_` to `Drygulch.exe` after downloading, then run it. It check
 - **Horses.** Each breed has its own speed and health, and gallops for as long as you hold SHIFT. H whistles yours over. Wild ones in Mustang Valley can be broken: mount up and lean against the bucking with A and D. The Black Stallion can't be bought any other way.
 - **Motors.** Steam Buggy, Motor Wagon and Curved-Dash Runabout from the Motor Works in Copperhead and San Lazaro. Fast on roads and salt, slow in sand, and they soak bullets for you. Finish chapter 5 and Iron Ike's War Wagon is yours, Gatling and all.
 - **Townsfolk.** Everyone in town has a name, a trade and somewhere to be: they walk to the shops, the well, the bounty board and the saloon, go home at night, and Perdition stays up late. Press E beside anyone to talk. They'll tell you the news (which often puts a camp, a ranch or a bounty's hide-out on your map), point you to any shop in town, or tell you about themselves. They clam up if you're masked or have robbed them, lawmen have their own advice, and people who think well of you sometimes hand you a tonic or cartridges.
+- **Hunting.** Game roams the open country in bunches: jackrabbits and pronghorn that bolt when you come close (faster if you ride up on them), javelina that charge, bison that leave you alone until you hurt one and then come as a herd, and bears that rear up and roar before they do. Coyotes, wolves, cougars and rattlers were already out there. Stand over a carcass and hold E to skin it for a pelt, meat and bones. A pistol, rifle or throwing knife leaves a clean pelt; buckshot and dynamite leave a ragged one worth next to nothing. Which animals you meet depends on the region.
+- **Mining and woodcutting.** Buy a pickaxe and an axe at any general store. Grey outcrops with a seam of colour are ore: coal, iron and copper nearly everywhere, silver and gold in the hills, the badlands and around the old mines. Hold E beside one to dig it; a vein gives two or three pieces and comes back in a few days. The axe takes down mesquite, joshua trees, palms, dead trees and every kind of cactus outside the towns. Mesquite is worth the most, and prickly pears can be eaten.
+- **Your pack.** Press I. It starts with six places, and each kind of thing stacks only so high. A satchel adds three places and a backpack five, both from the general store. E eats what can be eaten, X puts one down (Shift+X the whole stack). What won't fit stays on the ground where you got it. Raw meat cooks at any campfire (hold C, *Cook your meat*) and cooked meat heals 30.
+- **Selling.** Every general store buys hides, meat, bones, ore and wood, one kind at a time or the lot at once. Prices differ by town: Fort Caldwell pays the most for hides and firewood, Copperhead the least for ore (they dig their own) and well for timber, San Lazaro pays a premium for ore and food, and Perdition pays poorly for everything but ore.
 - **Getting around.** The stage line sells tickets to any town you've already visited. Sleep in a saloon, a hotel or at a campfire to heal and pass the time.
 - **Duels.** Call out the house gunslinger in any saloon and the two of you step out into the street. Rest your cursor on them, keep your finger off the button until the bell rings and DRAW flashes, then click. One nervous early click is forgiven; the second gets you shot.
 - **Music.** Every region, town, saloon and landmark has its own tune, and so does trouble: gunfights, the law on your tail, hold-ups, duels and each boss.

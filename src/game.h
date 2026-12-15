@@ -9,7 +9,7 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.3.1"
+#define GAME_VERSION "1.4.0"
 #define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
@@ -64,7 +64,8 @@ enum {
     AT_SHERIFF, AT_DEPUTY, AT_MARSHAL, AT_GUARD, AT_SOLDIER,
     AT_BANDIT, AT_RIFLEMAN, AT_SHOTGUNNER, AT_BRUTE, AT_KNIFER, AT_DYNAMITER, AT_SHARP, AT_BHUNTER, AT_GATLING,
     AT_PETE, AT_DOLORES, AT_MADDOG, AT_PREACHER, AT_IKE, AT_ROSA, AT_CRANE,
-    AT_SNAKE, AT_COYOTE, AT_COUGAR, AT_WOLF, AT_COW, AT_CHICKEN, AT_VULTURE, AT_COUNT
+    AT_SNAKE, AT_COYOTE, AT_COUGAR, AT_WOLF, AT_COW, AT_CHICKEN, AT_VULTURE,
+    AT_RABBIT, AT_PRONGHORN, AT_BOAR, AT_BISON, AT_BEAR, AT_COUNT
 };
 enum { AF_KEEPER = 1, AF_ARMED = 2, AF_BOSS = 4, AF_TARGET = 8, AF_PURSUER = 16, AF_ANGRY = 32, AF_ROBBED = 64, AF_STATIC = 128,
        AF_HEAVY = 256, AF_NOFLEE = 512, AF_AMBUSH = 1024, AF_TRAVELER = 2048, AF_NOLOOT = 4096, AF_ESCORT = 8192, AF_STORY = 16384 };
@@ -116,6 +117,12 @@ typedef struct {
 } ActorDef;
 extern const ActorDef ADEF[AT_COUNT];
 
+// items.c: what you carry
+typedef struct { const char *name, *desc; short value; unsigned char stack, kind, heal; } ItemDef;
+enum { IKD_GAME, IKD_ORE, IKD_WOOD, IKD_FOOD, IKD_TOOL };
+#define MAX_INV 14
+typedef struct { unsigned char item, n; } InvSlot;
+
 typedef struct {
     bool on;
     short type, spawn, mount, bounty, bld, town;
@@ -135,6 +142,7 @@ typedef struct {
     float pathT, lingerT, giftDay;
     short house, spot;
     unsigned seed;
+    unsigned char hitBy, skinned, wild;   // what last hit it (1 ball, 2 buckshot, 3 blast), carcass already skinned, came with the wild herds
     char name[28];
     char bark[40];
 } Actor;
@@ -250,6 +258,8 @@ typedef struct {
     int wcur, wlast, slot[3];
     bool owned[WP_COUNT];
     int dualSide;
+    InvSlot inv[MAX_INV];
+    bool satchel, backpack;
     int mag[WP_COUNT], ammo[3], knives, dynamite, tonics, gold;
     float fireCd, reloadT, recoil, meleeT, meleeAng; float lmbBuf;
     int horse, myHorse, veh, myVeh, carry;
@@ -303,7 +313,7 @@ typedef struct {
     bool newGame, warWagon;
     int bank;
 } Game;
-enum { UI_NONE, UI_SHOP, UI_BOARD, UI_DIALOG, UI_MAP, UI_STABLE, UI_TRAVEL, UI_CHOICE, UI_TALK };
+enum { UI_NONE, UI_SHOP, UI_BOARD, UI_DIALOG, UI_MAP, UI_STABLE, UI_TRAVEL, UI_CHOICE, UI_TALK, UI_INV };
 
 typedef struct {
     float volMusic, volSfx;
@@ -405,6 +415,28 @@ Vector2 find_free(Vector2 p, float maxr);
 float ray_wall(Vector2 a, float ang, float maxd);
 void flow_update(float dt);
 bool flow_dir(Vector2 from, Vector2 *out);
+// items.c
+extern const ItemDef ITEM[IT_COUNT];
+int inv_cap(void);
+int inv_count(int item);
+int inv_used(void);
+int inv_add(int item, int n);
+bool inv_take(int item, int n);
+void inv_tidy(void);
+void inv_gain(int item, int n, Vector2 at);
+int item_price(int item, int town);
+void inv_open(void);
+void inv_update(void);
+void inv_draw(void);
+void resources_place(void);
+void resources_update(float dt);
+void resources_save(FILE *f);
+void resources_restore(int x, int y, float day);
+int harvest_find(char *text, int n, int *tx, int *ty, int *actor);
+float harvest_time(int kind);
+void harvest_tick(int kind, int tx, int ty, float useT, float dt);
+void harvest_do(int kind, int tx, int ty, int actor);
+void wild_update(float dt);
 // nav.c
 extern int navBudget;
 bool nav_pass(int tx, int ty);
@@ -451,6 +483,8 @@ void actor_draw(Actor *a);
 void actor_overlay(Actor *a);
 void actors_clear(void);
 void spawns_update(void);
+// game that never fights back: shooting at it is not a gunfight
+#define animal_prey(t) ((t) == AT_RABBIT || (t) == AT_PRONGHORN || (t) == AT_COW || (t) == AT_CHICKEN || (t) == AT_VULTURE)
 bool actor_hostile(Actor *a);
 void actor_alert(Actor *a, Vector2 at);
 void actor_die(Actor *a, bool byPlayer);
@@ -534,6 +568,7 @@ extern const char *HEIST_NAME[NHEIST], *HEIST_DESC[NHEIST];
 extern const char *CHAPTER_NAME[NCHAPTER];
 void game_win(void);
 void duel_start(int actor);
+bool duel_street(int bi, Vector2 *me, Vector2 *him);
 void duel_update(float dt);
 void story_spawn_check(void);
 int story_poi(int ch);

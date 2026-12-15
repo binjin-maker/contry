@@ -4,6 +4,8 @@ extern Vector2 testMove;
 Vector2 testAimW;
 bool testAimOn;
 void ui_test_pick(int i);
+void ui_test_list(void);
+void ui_test_pick_name(const char *s);
 
 static unsigned char tk[400], tm[3];
 bool kdown(int k) { return IsKeyDown(k) || (k >= 0 && k < 400 && tk[k]); }
@@ -109,6 +111,10 @@ void test_cmd(const char *c) {
     else if (!strcmp(c, "dlg")) { if (G.ui == UI_DIALOG) { G.dlgI++; if (G.dlgI >= G.dlgN) { void (*f)(void) = G.dlgDone; G.dlgDone = NULL; G.ui = UI_NONE; if (f) f(); } } }
     else if (!strcmp(c, "close")) ui_close();
     else if (sscanf(c, "pick:%d", &n) == 1) ui_test_pick(n);
+    else if (!strcmp(c, "shoplist")) ui_test_list();
+    else if (!strncmp(c, "objat:", 6)) { int x = 0, y = 0; sscanf(c + 6, "%d,%d", &x, &y); fprintf(stderr, "OBJAT %d,%d = %d (rubble %d stump %d cactstump %d)\n", x, y, obj[y][x], PR_RUBBLE, PR_STUMP, PR_CACTSTUMP); }
+    else if (!strncmp(c, "days:", 5)) { G.day += (float)atof(c + 5); }
+    else if (!strncmp(c, "buy:", 4)) ui_test_pick_name(c + 4);
     else if (sscanf(c, "accept:%d", &n) == 1) bounty_accept(1 + (t < 0 ? 0 : t) * 3 + n);
     else if (!strcmp(c, "dyn")) throw_dynamite(player_hand(), mouseW, true);
     else if (!strcmp(c, "end")) game_win();
@@ -124,9 +130,12 @@ void test_cmd(const char *c) {
     else if (!strcmp(c, "sheriff")) story_talk_sheriff(TN_GULCH);
     else if (!strcmp(c, "save")) save_write();
     else if (!strcmp(c, "skip")) { G.devOpen = 1; G.devSel = 7; if (G.chapter < NCHAPTER) { if (bounties[0].spawn0 >= 0) spawns[bounties[0].spawn0].deadUntil = 2e9f; if (bounties[0].actor >= 0) act[bounties[0].actor].on = false; bounties[0].state = BS_DEAD; bounties[0].story = (unsigned char)G.chapter; G.devOpen = 0; bounty_turn_in(TN_GULCH); } }
+    else if (!strcmp(c, "prompt")) fprintf(stderr, "PROMPT '%s'\n", interact_prompt());
+    else if (!strncmp(c, "horseat:", 8)) { int dx = 0, dy = 0; sscanf(c + 8, "%d,%d", &dx, &dy); if (P.myHorse >= 0) { horses[P.myHorse].pos = (Vector2){P.pos.x + dx, P.pos.y + dy}; horses[P.myHorse].vel = (Vector2){0, 0}; } }
     else if (!strcmp(c, "mount")) { if (P.myHorse >= 0) { horses[P.myHorse].pos = P.pos; player_mount(P.myHorse); } }
     else if (!strcmp(c, "dismount")) player_dismount();
     else if (!strcmp(c, "car")) { int v = veh_spawn(VK_MOTOR, find_free((Vector2){P.pos.x + 30, P.pos.y}, 60), 1); if (v >= 0) player_enter_veh(v); }
+    else if (sscanf(c, "hp:%d", &n) == 1) P.hp = (float)n;
     else if (!strcmp(c, "hurt")) { G.devGod = 0; P.invT = 0; damage_player(40, P.pos); }
     else if (!strcmp(c, "nogod")) G.devGod = 0;
     else if (!strcmp(c, "tpobj")) { Vector2 o; if (objective_pos(&o)) { P.pos = find_free((Vector2){o.x, o.y + 70}, 120); update_camera(0, true); spawnNow = true; } }
@@ -200,6 +209,51 @@ void test_cmd(const char *c) {
             break;
         }
     }
+    else if (!strcmp(c, "quiet")) { actors_clear_far(); G.eventT = 1e9f; }
+    else if (!strcmp(c, "tracklast")) { for (int i = MAX_ACT - 1; i >= 0; i--) if (act[i].on && act[i].faction == FA_ANIMAL) { tTrack = i; break; } }
+    else if (!strncmp(c, "item:", 5)) { int it = 0, n = 1; sscanf(c + 5, "%d,%d", &it, &n); int left = inv_add(it, n); fprintf(stderr, "ITEM %s x%d left %d used %d/%d\n", ITEM[it].name, n, left, inv_used(), inv_cap()); }
+    else if (!strcmp(c, "inv")) { fprintf(stderr, "INV %d/%d:", inv_used(), inv_cap()); for (int i = 0; i < MAX_INV; i++) if (P.inv[i].item) fprintf(stderr, " %s x%d", ITEM[P.inv[i].item].name, P.inv[i].n); fprintf(stderr, " | money %d hp %.0f\n", P.money, P.hp); }
+    else if (!strcmp(c, "openinv")) inv_open();
+    else if (!strcmp(c, "bags")) P.satchel = P.backpack = true;
+    else if (!strncmp(c, "tpore", 5)) {
+        // nearest ore vein (or tree with tpore:t) to the player
+        int want = c[5] == ':' && c[6] == 't';
+        int px = (int)(P.pos.x / TILE), py = (int)(P.pos.y / TILE), bx = -1, by = -1; float bd = 1e9f;
+        for (int y = 4; y < MAP_H - 5; y++) for (int x = 4; x < MAP_W - 4; x++) {
+            int o = obj[y][x];
+            bool hit = want ? (o == PR_MESQUITE || o == PR_CACTUS1 || o == PR_JOSHUA) && !(tfl[y][x] & TF_TOWN) : (o >= PR_ORE_COAL && o <= PR_ORE_GOLD);
+            if (!hit) continue;
+            float d = hypotf((float)(x - px), (float)(y - py));
+            if (d < bd && !blocked_at((Vector2){(x - 1) * TILE + 6.f, y * TILE + 12.f}, 4)) { bd = d; bx = x; by = y; }
+        }
+        if (bx >= 0) { P.pos = (Vector2){(bx - 1) * TILE + 6.f, by * TILE + 12.f}; update_camera(0, true); fprintf(stderr, "TPORE prop %d at %d,%d dist %.0f\n", obj[by][bx], bx, by, bd); }
+    }
+    else if (!strcmp(c, "orecount")) { int n[8] = {0}; for (int y = 0; y < MAP_H; y++) for (int x = 0; x < MAP_W; x++) { int o = obj[y][x]; if (o >= PR_ORE_COAL && o <= PR_ORE_GOLD) n[o - PR_ORE_COAL]++; } fprintf(stderr, "ORECOUNT coal %d copper %d iron %d silver %d gold %d\n", n[0], n[1], n[2], n[3], n[4]); }
+    else if (sscanf(c, "tpreg:%d", &n) == 1) {
+        // open ground well inside a region
+        for (unsigned k = 0; k < 20000; k++) {
+            unsigned h = k * 7919u + (unsigned)n * 104729u; h ^= h >> 16; h *= 0x7feb352dU; h ^= h >> 15; h *= 0x846ca68bU; h ^= h >> 16;
+            int x = 8 + (int)(h % (MAP_W - 16)), y = 8 + (int)((h >> 12) % (MAP_H - 16));
+            Vector2 p = {x * TILE + 8.f, y * TILE + 8.f};
+            if (region_index(p) != n || town_at(p) >= 0 || !nav_pass(x, y) || ter[y][x] == T_WATER) continue;
+            bool ok = true;
+            for (int i = 0; i < NTOWN && ok; i++) ok = hypotf(towns[i].x - x, towns[i].y - y) > towns[i].r + 40;
+            for (int i = 0; i < npoi && ok; i++) ok = hypotf(pois[i].x - x, pois[i].y - y) > 30;
+            if (!ok) continue;
+            P.pos = find_free(p, 30); P.inside = false;
+            fprintf(stderr, "TPREG %d %s at %d,%d\n", n, region_name(P.pos), x, y);
+            break;
+        }
+    }
+    else if (!strcmp(c, "wildsum")) {
+        int cnt[AT_COUNT] = {0}, tot = 0;
+        for (int i = 0; i < MAX_ACT; i++) if (act[i].on && act[i].wild && act[i].state != AS_DEAD) { cnt[act[i].type]++; tot++; }
+        fprintf(stderr, "WILDSUM %s: %d =", region_name(P.pos), tot);
+        for (int k = 0; k < AT_COUNT; k++) if (cnt[k]) fprintf(stderr, " %s %d", ADEF[k].name, cnt[k]);
+        int used = 0; for (int i = 0; i < MAX_ACT; i++) used += act[i].on;
+        fprintf(stderr, " | actors in use %d\n", used);
+    }
+    else if (!strcmp(c, "wild")) { int n = 0; for (int i = 0; i < MAX_ACT; i++) if (act[i].on && act[i].wild) { n++; fprintf(stderr, "  WILD %s st %d d %.0f hp %.0f\n", ADEF[act[i].type].name, act[i].state, vdist(act[i].pos, P.pos), act[i].hp); } fprintf(stderr, "WILDCOUNT %d\n", n); }
     else if (!strcmp(c, "townstat")) {
         int n = 0, walking = 0, inside = 0, late = 0, noroute = 0;
         for (int i = 0; i < MAX_ACT; i++) {
@@ -305,6 +359,7 @@ void test_bot(void) {
         if (d < bd && line_clear((Vector2){P.pos.x, P.pos.y - 6}, (Vector2){a->pos.x, a->pos.y - 6})) { bd = d; best = a; }
     }
     testAimOn = true;
+    if (G.duel) { testAimW = (Vector2){act[G.duelFoe].pos.x, act[G.duelFoe].pos.y - 7}; testFire = false; testMove = (Vector2){0, 0}; return; }   // DG_DUELBOT does the clicking
     static int botDodgeCd;
     if (botDodgeCd > 0) botDodgeCd--;
     if (P.hp < P.hpMax * 0.4f && P.tonics > 0) tk[KEY_T] = 6;

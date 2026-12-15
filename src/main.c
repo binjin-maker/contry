@@ -236,6 +236,8 @@ int main(void) {
                     pickups_update(wdt);
                     law_update(wdt);
                     quests_update(wdt);
+                    resources_update(wdt);
+                    wild_update(wdt);
                     if (G.combatT > 0) G.combatT -= dt;
                     if (G.bossT > 0) G.bossT -= dt;
                     G.saveT += dt;

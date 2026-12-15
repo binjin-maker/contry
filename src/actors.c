@@ -55,9 +55,14 @@ const ActorDef ADEF[AT_COUNT] = {
     [AT_COW] = {"Cow", -5, 140, 30, FA_ANIMAL, 0, 1, 1, 0, 0, 0, 0},
     [AT_CHICKEN] = {"Chicken", -6, 4, 42, FA_ANIMAL, 0, 1, 1, 0, 0, 0, 0},
     [AT_VULTURE] = {"Vulture", -7, 10, 40, FA_ANIMAL, 0, 1, 1, 0, 0, 0, 0},
+    [AT_RABBIT] = {"Jackrabbit", -8, 8, 88, FA_ANIMAL, 0, 1, 1, 0, 0, 0, 0},
+    [AT_PRONGHORN] = {"Pronghorn", -9, 46, 112, FA_ANIMAL, 0, 1, 1, 0, 0, 0, 0},
+    [AT_BOAR] = {"Javelina", -10, 48, 98, FA_ANIMAL, 0, 1, 0.3f, 0, 0, AF_NOFLEE, 0},
+    [AT_BISON] = {"Bison", -11, 260, 118, FA_ANIMAL, 0, 3, 0.3f, 0, 0, AF_NOFLEE, 0},
+    [AT_BEAR] = {"Bear", -12, 220, 104, FA_ANIMAL, 0, 3, 0.3f, 0, 0, AF_NOFLEE, 0},
 };
-static const short ANSPR[7] = {SP_A_SNAKE, SP_A_COYOTE, SP_A_COUGAR, SP_A_WOLF, SP_A_COW, SP_A_CHICKEN, SP_A_VULTURE};
-static const unsigned char ANN[7] = {SP_A_SNAKE_N, SP_A_COYOTE_N, SP_A_COUGAR_N, SP_A_WOLF_N, SP_A_COW_N, SP_A_CHICKEN_N, SP_A_VULTURE_N};
+static const short ANSPR[12] = {SP_A_SNAKE, SP_A_COYOTE, SP_A_COUGAR, SP_A_WOLF, SP_A_COW, SP_A_CHICKEN, SP_A_VULTURE, SP_A_RABBIT, SP_A_PRONGHORN, SP_A_BOAR, SP_A_BISON, SP_A_BEAR};
+static const unsigned char ANN[12] = {SP_A_SNAKE_N, SP_A_COYOTE_N, SP_A_COUGAR_N, SP_A_WOLF_N, SP_A_COW_N, SP_A_CHICKEN_N, SP_A_VULTURE_N, SP_A_RABBIT_N, SP_A_PRONGHORN_N, SP_A_BOAR_N, SP_A_BISON_N, SP_A_BEAR_N};
 
 const BreedDef BREED[NBREED] = {
     {"Old Nag", "Slow, tired and loyal.", HC_NAG, 30, 96, 140, 5, 80, 1},
@@ -478,8 +483,8 @@ void actor_draw(Actor *a) {
             spr(ANSPR[k] + fr, a->pos.x, a->pos.y, flip, WHITE);
             return;
         }
-        if (a->state == AS_DEAD) { spr_rot_piv(ANSPR[k], a->pos.x, a->pos.y - 3, SPR[ANSPR[k]].w / 2.f, SPR[ANSPR[k]].h / 2.f, PI, flip, rgba(170, 170, 170, (int)(255 * clampf(a->t / 4, 0, 1)))); return; }
-        spr(SP_SHADOW + (a->type == AT_COW ? 2 : a->type == AT_SNAKE || a->type == AT_CHICKEN ? 0 : 1), a->pos.x, a->pos.y + 1, false, rgba(255, 255, 255, 80));
+        if (a->state == AS_DEAD) { int g_ = a->skinned ? 120 : 170; spr_rot_piv(ANSPR[k], a->pos.x, a->pos.y - 3, SPR[ANSPR[k]].w / 2.f, SPR[ANSPR[k]].h / 2.f, PI, flip, rgba(g_, a->skinned ? 96 : g_, a->skinned ? 96 : g_, (int)(255 * clampf(a->t / 4, 0, 1)))); return; }
+        spr(SP_SHADOW + (a->type == AT_COW || a->type == AT_BISON || a->type == AT_BEAR ? 2 : a->type == AT_SNAKE || a->type == AT_CHICKEN || a->type == AT_RABBIT ? 0 : 1), a->pos.x, a->pos.y + 1, false, rgba(255, 255, 255, 80));
         spr(ANSPR[k] + fr, a->pos.x, a->pos.y, flip, WHITE);
         if (a->flash > 0) spr_solid(ANSPR[k] + fr, a->pos.x, a->pos.y, flip, rgba(255, 255, 255, (int)(220 * a->flash / 0.12f)));
         return;

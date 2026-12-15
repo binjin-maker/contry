@@ -2,9 +2,9 @@
 
 Player P;
 extern Vector2 testMove;
-enum { IN_NONE, IN_TALK, IN_MOUNT, IN_VEH, IN_TIE, IN_PICKUP, IN_DROP, IN_LOOT, IN_BOARD, IN_REST, IN_EXIT, IN_COACH, IN_CHAT };
+enum { IN_NONE, IN_TALK, IN_MOUNT, IN_VEH, IN_TIE, IN_PICKUP, IN_DROP, IN_LOOT, IN_BOARD, IN_REST, IN_EXIT, IN_COACH, IN_CHAT, IN_HARVEST };
 void coach_loot(Vehicle *v);
-static struct { int kind, idx, tx, ty; char text[48]; } IT;
+static struct { int kind, idx, tx, ty, sub; char text[48]; } IT;
 
 int cur_wpn(void) {
     switch (P.wcur) {
@@ -154,7 +154,7 @@ static void lasso_update(float dt) {
         P.lassoHit = -2;
         Actor *a = actor_near(P.lassoPos, 15, roped_ok);
         if (a && line_clear(player_hand(), a->pos)) {
-            bool tough = (a->flags & (AF_BOSS | AF_TARGET)) && a->hp > a->hpMax * 0.4f && a->state != AS_DOWN;
+            bool tough = ((a->flags & (AF_BOSS | AF_TARGET)) && a->hp > a->hpMax * 0.4f && a->state != AS_DOWN) || a->type == AT_BISON || a->type == AT_BEAR;
             if (tough) { dnum_text(a->pos, "BREAKS FREE", rgba(255, 200, 120, 255)); a->stun = 0.5f; }
             else {
                 P.lassoHit = (int)(a - act);
@@ -164,7 +164,7 @@ static void lasso_update(float dt) {
                 sfx(SFX_stab, 0.5f, 0.7f);
                 if (a->faction == FA_CIV || a->faction == FA_LAW) crime(CR_ASSAULT, a->pos);
                 actor_alert(a, P.pos);
-                ui_hint(5, "Roped! Get close and hold E to hogtie.");
+                if (a->faction != FA_ANIMAL) ui_hint(5, "Roped! Get close and hold E to hogtie.");
             }
         } else {
             for (int i = 0; i < MAX_HORSE; i++) {
@@ -245,7 +245,7 @@ static void fire(float dt) {
 }
 
 static bool keeper_ok(Actor *a) { return a->role != RO_NONE && a->state != AS_DEAD && a->state != AS_FLEE && a->state != AS_COWER && a->state != AS_FIGHT; }
-static bool tie_ok(Actor *a) { return a->state == AS_DOWN || a->state == AS_SURRENDER || (a->roped > 0 && a->state != AS_DEAD && a->state != AS_TIED && a->state != AS_CARRIED); }
+static bool tie_ok(Actor *a) { if (a->faction == FA_ANIMAL) return false; return a->state == AS_DOWN || a->state == AS_SURRENDER || (a->roped > 0 && a->state != AS_DEAD && a->state != AS_TIED && a->state != AS_CARRIED); }
 static bool tied_ok(Actor *a) { return a->state == AS_TIED; }
 static bool holdup_ok(Actor *a) {
     return a->faction != FA_ANIMAL && a->faction != FA_OUTLAW && a->state != AS_DEAD && a->state != AS_TIED && a->state != AS_CARRIED && a->state != AS_FIGHT && a->state != AS_JAILED && !(a->flags & AF_ROBBED);
@@ -273,14 +273,19 @@ static void find_interact(void) {
         if (veh[i].on && veh[i].kind == VK_COACH && veh[i].fireCd > 0 && veh[i].smokeT <= 0 && vdist(veh[i].pos, P.pos) < 32) {
             IT.kind = IN_COACH; IT.idx = i; snprintf(IT.text, sizeof IT.text, "[Hold E] Break open the strongbox"); return;
         }
+    // A carcass to skin, a vein to dig, a tree to cut. Looked for now so that it can win over a horse or motor standing further off.
+    char htext[sizeof IT.text];
+    int htx = 0, hty = 0, hidx = -1;
+    int hk = P.carry >= 0 ? -1 : harvest_find(htext, sizeof htext, &htx, &hty, &hidx);
+    float hd = hk == 1 ? vdist(act[hidx].pos, P.pos) : hk > 1 ? vdist((Vector2){htx * TILE + 8.f, hty * TILE + 10.f}, P.pos) : 1e9f;
     for (int i = 0; i < MAX_VEH; i++)
-        if (veh[i].on && veh[i].driver == -1 && veh[i].dieT <= 0 && veh[i].kind != VK_COACH && vdist(veh[i].pos, P.pos) < 24) {
+        if (veh[i].on && veh[i].driver == -1 && veh[i].dieT <= 0 && veh[i].kind != VK_COACH && vdist(veh[i].pos, P.pos) < 24 && vdist(veh[i].pos, P.pos) <= hd) {
             IT.kind = IN_VEH; IT.idx = i; snprintf(IT.text, sizeof IT.text, veh[i].owner == 2 ? "[E] Steal %s" : "[E] Drive %s", VDEF[veh[i].kind].name); return;
         }
     float bd = 22; int bh = -1;
     for (int i = 0; i < MAX_HORSE; i++)
         if (horses[i].on && horses[i].rider == -1 && vdist(horses[i].pos, P.pos) < bd) { bd = vdist(horses[i].pos, P.pos); bh = i; }
-    if (bh >= 0) {
+    if (bh >= 0 && bd <= hd) {
         IT.kind = IN_MOUNT; IT.idx = bh;
         Horse *h = &horses[bh];
         snprintf(IT.text, sizeof IT.text, h->owner == HO_TOWN ? "[E] Steal horse" : h->owner == HO_SALE ? "%s - for sale" : "[E] Mount %s", BREED[h->breed].name);
@@ -309,6 +314,8 @@ static void find_interact(void) {
         }
     if (IT.kind != IN_NONE) return;
     if (P.carry >= 0) { IT.kind = IN_DROP; snprintf(IT.text, sizeof IT.text, "[E] Put down"); return; }
+    if (hk > 0) { IT.kind = IN_HARVEST; IT.sub = hk; IT.tx = htx; IT.ty = hty; IT.idx = hidx; snprintf(IT.text, sizeof IT.text, "%s", htext); return; }
+    if (hk == 0) { snprintf(IT.text, sizeof IT.text, "%s", htext); return; }
     // anybody close enough to pass the time of day with
     if (G.heat == 0 && P.holdupTgt < 0) {
         float cd = 26; int ci = -1;
@@ -368,8 +375,8 @@ static void loot_prop(int tx, int ty) {
 
 static void interact(float dt) {
     bool press = kpress(KEY_E), hold = kdown(KEY_E) && !inputLock;
-    if (IT.kind != IN_TIE && IT.kind != IN_LOOT && IT.kind != IN_COACH) P.useT = 0;
-    P.useNeed = IT.kind == IN_TIE ? 0.85f : IT.kind == IN_COACH ? 1.6f : IT.kind == IN_LOOT && obj[IT.ty][IT.tx] == PR_SAFE ? 1.8f : 0.7f;
+    if (IT.kind != IN_TIE && IT.kind != IN_LOOT && IT.kind != IN_COACH && IT.kind != IN_HARVEST) P.useT = 0;
+    P.useNeed = IT.kind == IN_TIE ? 0.85f : IT.kind == IN_COACH ? 1.6f : IT.kind == IN_HARVEST ? harvest_time(IT.sub) : IT.kind == IN_LOOT && obj[IT.ty][IT.tx] == PR_SAFE ? 1.8f : 0.7f;
     switch (IT.kind) {
     case IN_EXIT: if (press) { if (P.horse >= 0) player_dismount(); else player_exit_veh(); } break;
     case IN_TIE:
@@ -409,6 +416,14 @@ static void interact(float dt) {
         if (hold) {
             P.useT += dt;
             if (P.useT > P.useNeed) { P.useT = 0; coach_loot(&veh[IT.idx]); }
+        } else P.useT = 0;
+        break;
+    case IN_HARVEST:
+        if (hold) {
+            P.useT += dt;
+            P.vel = (Vector2){0, 0};
+            harvest_tick(IT.sub, IT.tx, IT.ty, P.useT, dt);
+            if (P.useT > P.useNeed) { P.useT = 0; harvest_do(IT.sub, IT.tx, IT.ty, IT.idx); }
         } else P.useT = 0;
         break;
     }

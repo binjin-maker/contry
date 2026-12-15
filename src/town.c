@@ -435,6 +435,13 @@ static void say_news(void) {
         "The stage will carry you to any town you've seen before. Your horse trots along behind.",
         "The doctor patches bullet holes for a few dollars. Cheaper than the undertaker.",
         "You can whistle a good horse to you from clear across a valley.",
+        "There's money walking around out there on four legs. The store buys hides, meat and bones. Mind you use a rifle: buckshot ruins a pelt.",
+        "Rock with colour in it is ore. The store sells a pickaxe. The silver and the gold are up in the hills and the badlands, and round the old mines.",
+        "The fort pays best for hides and firewood. Copperhead pays worst for ore. They dig their own.",
+        "Bison let you be until you shoot one. Then the whole herd has an opinion.",
+        "A bear stands up and roars before it comes. That's your one chance to be somewhere else.",
+        "Raw meat cooks on any campfire, and cooked meat mends you near as well as a tonic.",
+        "An axe will take down mesquite, joshua and cactus out in the open. Mesquite fetches the most.",
     };
     static const char *OUTLAW_TIPS[] = {
         "Whisper at the trading post buys gold bars and never asks where they came from.",

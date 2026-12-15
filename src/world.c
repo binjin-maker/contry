@@ -765,6 +765,7 @@ void world_gen(void) {
     }
     for (int i = 0; i < 26; i++) add_spawn(AT_VULTURE, wri(40, MAP_W - 40), wri(40, MAP_H - 40), -1, 255, 255, 0, SF_WANDER);
     gen_map_texture();
+    resources_place();
 }
 
 int town_at(Vector2 p) {

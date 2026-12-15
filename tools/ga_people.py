@@ -335,6 +335,91 @@ animal("CHICKEN", [[
     "owwwwo.",
     "..oyo.."]], dict(r="e0302a", y="e8a030"))
 
+# ---- 1.4.0: game to hunt
+RAB = [[
+    "......o.o..",
+    ".....ocoo..",
+    ".....ocoo..",
+    "....oocco..",
+    ".oooocccceo",
+    "occccccccco",
+    "owccccccoo.",
+    ".occoooco..",
+    ".oo...oo..."], [
+    "......o.o..",
+    ".....ocoo..",
+    ".....ocoo..",
+    "....oocco..",
+    ".oooocccceo",
+    "occccccccco",
+    "owcccccooo.",
+    "oco....oco.",
+    "oo......oo."]]
+animal("RABBIT", RAB, dict(c="b8a080"))
+LEG4 = [".oco.oco..oco.oco.."]
+PRONG_B = [
+    "..............o.o..",
+    "..............oko..",
+    ".............occo..",
+    ".............occeo.",
+    ".oo..........occcno",
+    "owcoooooooooooccoo.",
+    "oCccccccccccccco...",
+    ".occccccccccccco...",
+    ".occcCCCCCCCccco...",
+]
+animal("PRONGHORN", [PRONG_B + LEG4 + l for l in COY_L], dict(c="c8905a", C="f4ecd8", k="3a3040", n="2a2028"))
+BOAR_B = [
+    "............oo.oo..",
+    ".oooooooooooccocco.",
+    "occcccCcccccccccceo",
+    "occcCcccccCccccccno",
+    "occccccccccccccwwo.",
+    ".occccccccccccooo..",
+]
+animal("BOAR", [BOAR_B + l for l in COY_L], dict(c="5a4a44", C="766660", n="e0a8a0"))
+BISON_B = [
+    "................oooo......",
+    "..............oobbbboo....",
+    "............oobbbbbbbbo...",
+    ".....ooooooobbbbbbbbbbbo.w",
+    "...oobbbbbbbbbbbbbbbbbbbow",
+    "..obbbbbbbbbbbbbbbBBBBBBo.",
+    ".obbbbbbbbbbbbbbbBBBBeBBo.",
+    "tobbbbbbbbbbbbbbbBBBBBBBno",
+    "t.obbbbbbbbbbbbbBBBBBBBno.",
+    "..obbbbbbbbbbbbbBBBBBBo...",
+    "...obbbbbbbbbbbooBBBBo....",
+]
+BISON_L = [[
+    "...obo.obo....obo.obo.....",
+    "...obo.obo....obo.obo.....",
+    "...oko.oko....oko.oko....."], [
+    "...obo..obo..obo..obo.....",
+    "..obo...obo..obo...obo....",
+    "..oko...oko..oko...oko...."]]
+animal("BISON", [BISON_B + l for l in BISON_L], dict(b="5a3e2a", B="3a2618", n="2a2028", k="1a1420", t="3a2618"))
+BEAR_B = [
+    "................oo..oo",
+    "...............obbooboo",
+    "....oooooooooooobbbbbbo",
+    "..oobbbbbbbbbbbbbbbbebo",
+    ".obbbbbbbbbbbbbbbbbbbbno",
+    "obbbbbbbbbbbbbbbbbbbBBo",
+    "obbbbbbbbbbbbbbbbbbboo.",
+    "obbbbbbbbbbbbbbbbbbo...",
+    ".obbbbbbbbbbbbbbbbo....",
+]
+BEAR_B = [r.ljust(23, ".") for r in BEAR_B]
+BEAR_L = [[
+    "..obbo.obbo...obbo.obbo",
+    "..obbo.obbo...obbo.obbo",
+    "..oooo.oooo...oooo.oooo"], [
+    ".obbo..obbo..obbo..obbo",
+    ".obbo...obbo.obbo...obb",
+    ".oooo...oooo.oooo...ooo"]]
+animal("BEAR", [BEAR_B + l for l in BEAR_L], dict(b="4a3428", B="6a4a38", n="1a1420"))
+
 def tumble(f):
     im = new(13, 13); r = rng_for("tumble")
     c1, c2 = hx("b89a62"), hx("8a7042")

@@ -192,7 +192,7 @@ void ui_hud(void) {
             text_csh(G.duelT < 1.2f ? "HIGH NOON" : "STEADY...", VW / 2.f, bh / 2.f - 9, 20, UI_TXT);
             // where to rest your aim while you wait
             DrawCircleLines(ax, ay, 17, rgba(255, 236, 200, 90));
-            text_c("Put your cursor on him, but DON'T click until the bell rings", VW / 2.f, VH - bh / 2.f - 5, 10, UI_TXT);
+            text_c(TextFormat("Put your cursor on %s, but DON'T click until the bell rings", act[G.duelFoe].type == AT_ROSA ? "her" : "him"), VW / 2.f, VH - bh / 2.f - 5, 10, UI_TXT);
         } else if (G.duel == 2) {
             Color fl = ((int)(gtime * 16) & 1) ? rgba(255, 80, 60, 255) : UI_GOLD;
             text_csh("DRAW!", VW / 2.f, bh / 2.f - 9, 20, fl);
@@ -200,7 +200,8 @@ void ui_hud(void) {
             float r = 22 * (1 - G.duelT / G.duelFoeT) + 17;
             DrawCircleLines(ax, ay, r, rgba(255, 80, 60, 255));
             DrawCircleLines(ax, ay, 17, rgba(255, 236, 150, 255));
-            text_c(G.duelMissT > 0 ? "Missed! Click right on him!" : "NOW! Click him!", VW / 2.f, VH - bh / 2.f - 5, 10, UI_GOLD);
+            bool her = act[G.duelFoe].type == AT_ROSA;
+            text_c(G.duelMissT > 0 ? (her ? "Missed! Click right on her!" : "Missed! Click right on him!") : her ? "NOW! Click her!" : "NOW! Click him!", VW / 2.f, VH - bh / 2.f - 5, 10, UI_GOLD);
         } else if (G.duel == 4) text_csh("DEAD CENTER", VW / 2.f, bh / 2.f - 9, 20, UI_GOLD);
         else text_c("He was faster. Again...", VW / 2.f, VH - bh / 2.f - 5, 10, UI_DIM);
         return;
@@ -240,6 +241,10 @@ void ui_hud(void) {
         float kx = VW - ms - 8.f, ky = ms + 27.f;
         panel(kx, ky, ms + 4.f, 13, UI_BG, UI_BD);
         text_c("[M] Map", kx + (ms + 4) / 2.f, ky + 2, 10, UI_TXT);
+        ky += 15;
+        bool full = inv_used() >= inv_cap();
+        panel(kx, ky, ms + 4.f, 13, UI_BG, full ? rgba(230, 110, 90, 255) : UI_BD);
+        text_c(full ? "[I] Full" : "[I] Pack", kx + (ms + 4) / 2.f, ky + 2, 10, full ? rgba(255, 150, 130, 255) : UI_TXT);
         bool canCall = P.horse < 0 && P.veh < 0 && !P.inside && P.myHorse >= 0 && horses[P.myHorse].on && vdist(horses[P.myHorse].pos, P.pos) > 70;
         if (canCall) {
             bool coming = horses[P.myHorse].callT > 0;
@@ -293,6 +298,10 @@ void ui_hud(void) {
         if (has && !on_screen(o, -20)) {
             float a = angle_to(P.pos, o);
             float ex = VW / 2.f + cosf(a) * (VW / 2.f - 26), ey = VH / 2.f + sinf(a) * (VH / 2.f - 26);
+            // keep it off the panels in the corners
+            if (ex > VW - 78 && ey < 138) ex = VW - 78;
+            if (ex < 104 && ey < 68) ex = 104;
+            if (ex > VW - 118 && ey > VH - 46) ey = VH - 46;
             Vector2 t0 = {ex + cosf(a) * 6, ey + sinf(a) * 6}, t1 = {ex + cosf(a + 2.5f) * 5, ey + sinf(a + 2.5f) * 5}, t2 = {ex + cosf(a - 2.5f) * 5, ey + sinf(a - 2.5f) * 5};
             DrawTriangle(t0, t2, t1, rgba(255, 90, 70, 230));
             DrawTriangleLines(t0, t1, t2, rgba(20, 12, 28, 255));
@@ -576,7 +585,7 @@ void ui_pause(void) {
     }
     if (kpress(KEY_ENTER) || kpress(KEY_SPACE)) go = G.menuSel;
     static const char *K[] = {"WASD  move / ride / steer", "SHIFT  sprint / gallop", "SPACE  dodge roll", "LMB  shoot    RMB  Dead Eye", "R  reload    1-5 / Q  weapons",
-                              "E  talk / mount / hogtie", "F  stick 'em up", "G  dynamite    T  tonic", "H  whistle    B  bandana", "C (hold)  make camp", "M or TAB  map and journal"};
+                              "E  talk / mount / hogtie", "F  stick 'em up", "G  dynamite    T  tonic", "H  whistle    B  bandana", "C (hold)  make camp", "M  map and journal    I  pack"};
     for (int i = 0; i < 11; i++) text(K[i], px + 158, py + 36 + i * 12, 10, UI_DIM);
     text(TextFormat("%s / %s", law_rank(), outlaw_rank()), px + 14, py + 104, 10, UI_TXT);
     text(TextFormat("Bank $%d   Gold bars %d", G.bank, P.gold), px + 14, py + 116, 10, UI_DIM);

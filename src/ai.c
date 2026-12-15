@@ -29,7 +29,7 @@ void noise_at(Vector2 p, float r, bool gun) {
         float d = vdist(a->pos, p);
         if (d > r) continue;
         if (a->faction == FA_ANIMAL) {
-            if (gun && (a->type == AT_COW || a->type == AT_CHICKEN || a->type == AT_COYOTE) && d < r * 0.6f) { a->state = AS_FLEE; a->stT = 5; a->lastSeen = p; }
+            if (gun && (a->type == AT_COW || a->type == AT_CHICKEN || a->type == AT_COYOTE || a->type == AT_RABBIT || a->type == AT_PRONGHORN) && d < r * 0.6f) { a->state = AS_FLEE; a->stT = frange(5, 8); a->lastSeen = p; }
             continue;
         }
         if (actor_hostile(a)) {
@@ -67,7 +67,7 @@ void actor_die(Actor *a, bool byPlayer) {
     if (P.carry == idx) P.carry = -1;
     if (P.holdupTgt == idx) P.holdupTgt = -1;
     a->state = AS_DEAD;
-    a->t = 45;
+    a->t = a->faction == FA_ANIMAL ? 100 : 45;
     a->vel = (Vector2){0, 0};
     a->alive = false;
     a->roped = 0;
@@ -81,8 +81,8 @@ void actor_die(Actor *a, bool byPlayer) {
         if (a->type == AT_DYNAMITER && rand() % 2) pickup_add(PK_DYN, a->pos, 0);
     }
     if (byPlayer) {
-        G.kills++;
-        P.eye = fminf(P.eyeMax, P.eye + 12);
+        if (a->faction != FA_ANIMAL) G.kills++;   // the tally in the journal is men, not game
+        P.eye = fminf(P.eyeMax, P.eye + (a->faction != FA_ANIMAL ? 12 : animal_prey(a->type) ? 3 : 8));
         if (a->faction == FA_OUTLAW && a->town != TN_PERDITION) honor_add(1);
     }
     if (wasTarget) bounty_target_down(a, true);
@@ -128,6 +128,7 @@ static Vector2 steer(Actor *a, Vector2 dir, float dt) {
 
 static void move_actor(Actor *a, Vector2 dir, float spd, float dt) {
     float r = a->mount >= 0 ? 6 : 4;
+    if (a->roped > 0) { a->vel = (Vector2){0, 0}; return; }   // on the end of a rope: going nowhere
     if (spd > 1) dir = steer(a, dir, dt);
     Vector2 want = Vector2Scale(dir, spd);
     a->vel = Vector2Lerp(a->vel, want, clampf(dt * (a->mount >= 0 ? 4 : 10), 0, 1));
@@ -231,7 +232,7 @@ static void ai_civ(Actor *a, float dt) {
         move_actor(a, away, d->speed * 1.35f, dt);
         if (vdist(before, a->pos) < 4 * dt) { float ang = atan2f(away.y, away.x) + (a->strafeDir > 0 ? 1.3f : -1.3f); move_actor(a, vpolar(ang, 1), d->speed * 1.35f, dt); }
         if (fabsf(a->vel.x) > 4) a->face = a->vel.x > 0 ? 1 : -1;
-        if (a->stT <= 0) { a->state = a->type == AT_COW || a->type == AT_CHICKEN || a->type == AT_COYOTE ? AS_IDLE : AS_RETURN; a->stT = 0; if (a->faction == FA_ANIMAL) a->home = a->pos; }
+        if (a->stT <= 0) { a->state = a->faction == FA_ANIMAL ? AS_IDLE : AS_RETURN; a->stT = a->faction == FA_ANIMAL ? frange(1, 3) : 0; if (a->faction == FA_ANIMAL) a->home = a->pos; }
     } break;
     case AS_COWER:
         a->vel = (Vector2){0, 0};
@@ -463,6 +464,22 @@ static void ai_animal(Actor *a, float dt) {
         return;
     }
     if (a->type == AT_COW || a->type == AT_CHICKEN) { ai_civ(a, dt); return; }
+    if (a->type == AT_RABBIT || a->type == AT_PRONGHORN) {
+        // game: grazes until you come too close or one of them is hit, then the whole bunch runs
+        if (a->state != AS_FLEE && !P.dead) {
+            bool loud = Vector2Length(P.vel) > 90 || P.horse >= 0 || P.veh >= 0;
+            float scare = (a->type == AT_RABBIT ? 52 : 92) * (loud ? 1.5f : 1);
+            if (dist < scare || (a->hp < a->hpMax && dist < 300)) {
+                for (int i = 0; i < MAX_ACT; i++) {
+                    Actor *o = &act[i];
+                    if (!o->on || o->state == AS_DEAD || o->type != a->type || vdist(o->pos, a->pos) > 150) continue;
+                    o->state = AS_FLEE; o->stT = frange(5, 8); o->lastSeen = P.pos;
+                }
+            }
+        }
+        ai_civ(a, dt);
+        return;
+    }
     if (a->state == AS_FLEE) { ai_civ(a, dt); return; }
     if (a->type == AT_SNAKE) {
         a->vel = (Vector2){0, 0};
@@ -476,8 +493,23 @@ static void ai_animal(Actor *a, float dt) {
         return;
     }
     bool night = G.clock < 5.5f || G.clock > 19.5f;
-    bool hunt = (a->flags & AF_ANGRY) || a->type != AT_COYOTE || night || a->hp < a->hpMax;
-    if (!hunt || P.dead || dist > 320) { ai_civ(a, dt); return; }
+    bool hunt = true, hurt = a->hp < a->hpMax;
+    switch (a->type) {
+    case AT_COYOTE: hunt = (a->flags & AF_ANGRY) || night || hurt; break;
+    case AT_BOAR: hunt = (a->flags & AF_ANGRY) || dist < 76 || hurt; break;
+    case AT_BEAR: hunt = (a->flags & AF_ANGRY) || dist < 100 || hurt; break;
+    case AT_BISON:
+        hunt = (a->flags & AF_ANGRY) || hurt;
+        // hurt one and the herd comes for you
+        if (hurt && !(a->phase & 1)) { a->phase |= 1; for (int i = 0; i < MAX_ACT; i++) if (act[i].on && act[i].type == AT_BISON && vdist(act[i].pos, a->pos) < 170) act[i].flags |= AF_ANGRY; }
+        break;
+    }
+    if (hunt && a->type >= AT_BOAR) {
+        // a bear rears up and lets you know before it comes
+        if (!(a->flags & AF_ANGRY) && a->type == AT_BEAR && !hurt) { actor_say(a, "*ROAR*"); a->stun = 1.1f; a->face = P.pos.x >= a->pos.x ? 1 : -1; }
+        a->flags |= AF_ANGRY;
+    }
+    if (!hunt || P.dead || dist > (a->type == AT_BISON ? 420 : 320)) { if (dist > 420) a->flags &= ~AF_ANGRY; ai_civ(a, dt); return; }
     if (a->type == AT_COYOTE && a->hp < a->hpMax * 0.4f) { a->state = AS_FLEE; a->stT = 8; a->lastSeen = P.pos; return; }
     G.combatT = 3;
     a->fireCd -= dt;
@@ -490,9 +522,10 @@ static void ai_animal(Actor *a, float dt) {
     if (a->stun > 0 || a->roped > 0) mv = (Vector2){0, 0};
     move_actor(a, mv, spd, dt);
     if (fabsf(a->vel.x) > 4) a->face = a->vel.x > 0 ? 1 : -1;
-    if (dist < 14 && a->fireCd <= 0 && a->stun <= 0) {
-        a->fireCd = 0.9f;
-        damage_player(a->type == AT_COUGAR ? 18 : a->type == AT_WOLF ? 10 : 7, a->pos);
+    bool big = a->type == AT_BISON || a->type == AT_BEAR;
+    if (dist < (big ? 19 : 14) && a->fireCd <= 0 && a->stun <= 0) {
+        a->fireCd = big ? 1.2f : 0.9f;
+        damage_player(a->type == AT_BEAR ? 24 : a->type == AT_BISON ? 18 : a->type == AT_COUGAR ? 18 : a->type == AT_WOLF ? 10 : a->type == AT_BOAR ? 9 : 7, a->pos);
         sfx_at(SFX_stab, a->pos, 0.4f, 0.8f);
     }
 }

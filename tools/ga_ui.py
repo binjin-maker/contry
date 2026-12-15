@@ -90,7 +90,50 @@ group("PICK", [
     outline(ascii_img(["......f", "rrrrrrw", "rRrrRr.", "rrrrrr."], P(dict(r="c0302a", R="8a1e1a", w="d8c8a0", f="ffd84a")))),
     outline(ascii_img(["pppppp", "prrrrp", "pp..pp", "p.kk.p", "p.kk.p", "pprrpp", "pppppp"], P(dict(p="ead9b0", r="7a2e26", k="5a4a3a")))),
 ])
-defines.append("enum { PK_COIN, PK_CASH, PK_BAG, PK_AMMO_P, PK_AMMO_R, PK_AMMO_S, PK_TONIC, PK_GOLD, PK_DYN, PK_PROOF, PK_COUNT };")
+defines.append("enum { PK_COIN, PK_CASH, PK_BAG, PK_AMMO_P, PK_AMMO_R, PK_AMMO_S, PK_TONIC, PK_GOLD, PK_DYN, PK_PROOF, PK_ITEM, PK_COUNT };")
+# ---- 1.4.0: things you carry
+def pelt(c, C, spots=None):
+    rows = [".pp..pp.", "pppppppp", ".pPPPPp.", ".pPPPPp.", ".pPPPPp.", "pppppppp", ".pp..pp."]
+    pal = dict(p=c, P=C)
+    if spots: rows = [".pp..pp.", "ppsppppp", ".pPPsPp.", ".pPPPPp.", ".psPPPp.", "pppppspp", ".pp..pp."]; pal["s"] = spots
+    return outline(ascii_img(rows, P(pal)))
+def lump(s, S, f):
+    return outline(ascii_img(["..ssss..", ".sSsfss.", "ssfsssfs", "sSsssfss", ".ssfsss.", "..ssss.."], P(dict(s=s, S=S, f=f))))
+def log(b, B, r, R):
+    return outline(ascii_img([".bbbbbbb", "bBbbbbbr", "bbbbbbrR", "bBbbbbrR", "bbbbbbbr", ".bbbbbbb"], P(dict(b=b, B=B, r=r, R=R))))
+ITEMS = [
+    ("MEAT", outline(ascii_img(["..rrrr..", ".rRRrrr.", "rRRrrrrr", "rrrrrwwr", ".rrrrww.", "..rrr..."], P(dict(r="c0404a", R="e8787e", w="f4e4d4"))))),
+    ("COOKED", outline(ascii_img(["..rrrr..", ".rRRrrr.", "rRRrrrrr", "rrrrrwwr", ".rrrrww.", "..rrr..."], P(dict(r="8a4a2a", R="b8743e", w="f0e0c0"))))),
+    ("BONES", outline(ascii_img(["ww.....", "www....", ".wWw...", "..wWw..", "...wWw.", "....www", ".....ww"], P(dict(w="ece4d4", W="c8c0b0"))))),
+    ("FEATHER", outline(ascii_img(["....ww.", "...wWw.", "..wWww.", ".wWww..", "wWww...", "kww....", "k......"], P(dict(w="e8e8f0", W="b0b0c4", k="6a5a4a"))))),
+    ("SNAKESKIN", outline(ascii_img(["gg....gg", "gygg.gyg", ".gyggyg.", "..gyyg..", ".gyggyg.", "gyg..gyg"], P(dict(g="7a9a3a", y="d8c860"))))),
+    ("ANTLER", outline(ascii_img(["w..w..w", "w..w.w.", ".w.ww..", ".www...", "..w....", "..w...."], P(dict(w="e0d4b8"))))),
+    ("PELT_RABBIT", pelt("b8a080", "dccdb0")),
+    ("PELT_COYOTE", pelt("b08a5a", "d4b484")),
+    ("PELT_DEER", pelt("c8905a", "e4b47c", "f4ecd8")),
+    ("PELT_BOAR", pelt("5a4a44", "7a6a62")),
+    ("PELT_WOLF", pelt("7a7a80", "a8a8b0")),
+    ("PELT_COUGAR", pelt("c8a060", "e8c888")),
+    ("PELT_BEAR", pelt("4a3428", "6a4a38")),
+    ("PELT_BISON", pelt("3e2c20", "5a4030")),
+    ("HIDE", pelt("f0ece0", "f0ece0", "8a5a3a")),
+    ("PELT_POOR", outline(ascii_img([".pp..pp.", "pp.ppppp", ".pPP.Pp.", ".p.PPPp.", ".pPPP.p.", "ppp.pppp", ".pp..pp."], P(dict(p="8a7a6a", P="a89888"))))),
+    ("COAL", lump("2e2a34", "4a4654", "5e5a68")),
+    ("COPPER", lump("76727e", "9a96a2", "e0803a")),
+    ("IRON", lump("76727e", "9a96a2", "b0503a")),
+    ("SILVER", lump("8a8a96", "b0b0bc", "f4f8ff")),
+    ("GOLDNUG", lump("d8a830", "ffe070", "fff6c0")),
+    ("WOOD", log("8a5a3a", "a87850", "d8b888", "b89060")),
+    ("MESQUITE", log("6a3226", "8a4a36", "e0a878", "b87850")),
+    ("CACTUS", outline(ascii_img([".gggg.", "gGgwgg", "ggGggg", "gwggGg", ".gggg."], P(dict(g="4f9a3e", G="7cc75a", w="f4f0d8"))))),
+    ("PEAR", outline(ascii_img(["..g...", ".mmm..", "mMmmm.", "mmmwm.", ".mmm.."], P(dict(g="4f9a3e", m="c0306a", M="e8609a", w="f4c0d8"))))),
+    ("PICKAXE", outline(ascii_img(["..sssss.", ".s...bs.", "....b..s", "...b....", "..b.....", ".b......", "b......."], P(dict(s="9a9eaa", b="8a5a3a"))))),
+    ("AXE", outline(ascii_img(["...ss...", "..sSSb..", "..sSb...", "...b....", "..b.....", ".b......", "b......."], P(dict(s="9a9eaa", S="d0d4e0", b="8a5a3a"))))),
+    ("SATCHEL", outline(ascii_img(["..tttt..", ".t....t.", "bbbbbbbb", "bBbyybBb", "bbbbbbbb", ".bbbbbb."], P(dict(b="8a5a3a", B="a87850", t="5e3a22", y="d8a830"))))),
+    ("BACKPACK", outline(ascii_img([".tt..tt.", ".bbbbbb.", "bBbbbbBb", "bbyyyybb", "bBbbbbBb", "bbbbbbbb", ".bbbbbb."], P(dict(b="5a6a4a", B="7a8a62", t="3a4630", y="d8a830"))))),
+]
+group("ITEM", [im for _, im in ITEMS])
+defines.append("enum { IT_NONE, " + ", ".join(f"IT_{k}" for k, _ in ITEMS) + ", IT_COUNT };")
 group("PROJ", [
     ascii_img(["yyww"], P(dict(y="ffd84a", w="fffbe8"))),
     outline(ascii_img(["rrrrrw", "rRrrRf"], P(dict(r="c0302a", R="8a1e1a", w="d8c8a0", f="ffd84a")))),
