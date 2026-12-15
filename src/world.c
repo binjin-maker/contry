@@ -336,6 +336,12 @@ static void gen_town(int ti, const int *rowA, int nA, const int *rowB, int nB, i
     // people on the street
     int nciv = ti == TN_PERDITION ? 9 : 10;
     for (int i = 0; i < nciv; i++) add_spawn(civ_type(ti), cx + wri(-half, half), cy + wri(0, 2), -1, ti, 255, 0, SF_WANDER);
+    // a few more faces (placed without touching the world's dice, so the map stays as it was)
+    static const short MORE[NTOWN][4] = {{AT_MAN2, AT_WOMAN1, AT_MAN4, AT_WOMAN3}, {AT_MINER, AT_MAN1, AT_WOMAN2, AT_MINER}, {AT_VAQUERO, AT_SENORA, AT_MAN3, AT_SENORA}, {AT_MAN5, AT_MAN3, AT_MAN1, AT_WOMAN4}, {AT_MAN2, AT_WOMAN1, AT_MAN4, AT_MAN5}};
+    for (int i = 0; i < 4; i++) {
+        unsigned hv = (unsigned)(ti * 7919 + i * 104729 + 12345) * 2654435761u;
+        add_spawn(MORE[ti][i], cx - half + (int)((hv >> 8) % (unsigned)(2 * half + 1)), cy + (int)((hv >> 20) % 3), -1, ti, 255, 0, SF_WANDER);
+    }
     if (!t->lawless) {
         add_spawn(AT_DEPUTY, cx - 6, cy + 1, -1, ti, 255, 0, SF_WANDER);
         add_spawn(AT_DEPUTY, cx + 8, cy + 1, -1, ti, 255, 0, SF_WANDER);

@@ -355,6 +355,7 @@ void ui_update(void) {
     G.uiT += frameDt;
     bool ok = kpress(KEY_ENTER) || kpress(KEY_E) || kpress(KEY_SPACE);
     bool click = mpress(MOUSE_BUTTON_LEFT);
+    if (G.ui == UI_TALK) { talk_update(); return; }
     if (G.ui == UI_DIALOG) {
         dlgChars += frameDt * 60;
         if ((ok || click) && G.uiT > 0.15f) {
@@ -505,6 +506,7 @@ void ui_draw(void) {
     case UI_BOARD: draw_board(); break;
     case UI_DIALOG: draw_dialog(); break;
     case UI_MAP: bigmap_draw(); break;
+    case UI_TALK: talk_draw(); break;
     }
 }
 

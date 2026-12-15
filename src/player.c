@@ -2,7 +2,7 @@
 
 Player P;
 extern Vector2 testMove;
-enum { IN_NONE, IN_TALK, IN_MOUNT, IN_VEH, IN_TIE, IN_PICKUP, IN_DROP, IN_LOOT, IN_BOARD, IN_REST, IN_EXIT, IN_COACH };
+enum { IN_NONE, IN_TALK, IN_MOUNT, IN_VEH, IN_TIE, IN_PICKUP, IN_DROP, IN_LOOT, IN_BOARD, IN_REST, IN_EXIT, IN_COACH, IN_CHAT };
 void coach_loot(Vehicle *v);
 static struct { int kind, idx, tx, ty; char text[48]; } IT;
 
@@ -308,7 +308,21 @@ static void find_interact(void) {
             else if (o == PR_CAMPFIRE && d < 26) { best = d; IT.kind = IN_REST; IT.tx = tx; IT.ty = ty; snprintf(IT.text, sizeof IT.text, "[E] Rest by the fire"); }
         }
     if (IT.kind != IN_NONE) return;
-    if (P.carry >= 0) { IT.kind = IN_DROP; snprintf(IT.text, sizeof IT.text, "[E] Put down"); }
+    if (P.carry >= 0) { IT.kind = IN_DROP; snprintf(IT.text, sizeof IT.text, "[E] Put down"); return; }
+    // anybody close enough to pass the time of day with
+    if (G.heat == 0 && P.holdupTgt < 0) {
+        float cd = 26; int ci = -1;
+        for (int i = 0; i < MAX_ACT; i++) {
+            Actor *q = &act[i];
+            if (!q->on || !talk_ok(q)) continue;
+            float d = vdist(q->pos, P.pos);
+            if (d < cd && line_clear((Vector2){P.pos.x, P.pos.y - 6}, (Vector2){q->pos.x, q->pos.y - 6})) { cd = d; ci = i; }
+        }
+        if (ci >= 0) {
+            IT.kind = IN_CHAT; IT.idx = ci; snprintf(IT.text, sizeof IT.text, "[E] Talk to %s", act[ci].name[0] ? act[ci].name : ADEF[act[ci].type].name);
+            ui_hint(9, "Press E next to anyone to talk. Folks know where things are, and who is hiding where.");
+        }
+    }
 }
 
 const char *interact_prompt(void) {
@@ -380,6 +394,7 @@ static void interact(float dt) {
         if (press && P.carry >= 0) { Actor *a = &act[P.carry]; a->state = AS_TIED; a->pos = find_free((Vector2){P.pos.x + P.face * 10, P.pos.y + 2}, 30); P.carry = -1; }
         break;
     case IN_TALK: if (press) { Actor *a = &act[IT.idx]; ui_open(a->role, a->bld); } break;
+    case IN_CHAT: if (press) talk_start(IT.idx); break;
     case IN_MOUNT: if (press) player_mount(IT.idx); break;
     case IN_VEH: if (press) player_enter_veh(IT.idx); break;
     case IN_BOARD: if (press) { int t = town_at(P.pos); if (t >= 0) { G.uiTown = t; ui_open(-1, -1); } } break;

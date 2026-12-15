@@ -200,6 +200,24 @@ void test_cmd(const char *c) {
             break;
         }
     }
+    else if (!strcmp(c, "townstat")) {
+        int n = 0, walking = 0, inside = 0, late = 0, noroute = 0;
+        for (int i = 0; i < MAX_ACT; i++) {
+            Actor *q = &act[i];
+            if (!q->on || !town_stroller(q)) continue;
+            n++;
+            bool in = bldAt[(int)(q->pos.y / TILE)][(int)(q->pos.x / TILE)] != 0;
+            walking += q->state == AS_WANDER; inside += in; late += q->state == AS_WANDER && q->lingerT > 30; noroute += q->state == AS_WANDER && q->pathState == 2;
+            if (getenv("DG_TOWNV")) fprintf(stderr, "  STROLL %-20s %-18s st %d spot %3d path %d/%d ps %d at %d,%d -> %d,%d linger %.0f stT %.0f %s\n", q->name, actor_job(q), q->state, q->spot, q->pathI, q->pathN, q->pathState,
+                                            (int)(q->pos.x / TILE), (int)(q->pos.y / TILE), (int)(q->tgt.x / TILE), (int)(q->tgt.y / TILE), q->lingerT, q->stT, in ? "indoors" : "");
+        }
+        fprintf(stderr, "TOWNSTAT clock %.1f strollers %d walking %d indoors %d overdue %d noroute %d\n", G.clock, n, walking, inside, late, noroute);
+    }
+    else if (!strcmp(c, "talk")) {
+        float bd = 400; int bi = -1;
+        for (int i = 0; i < MAX_ACT; i++) if (act[i].on && talk_ok(&act[i]) && vdist(act[i].pos, P.pos) < bd && !bldAt[(int)(act[i].pos.y / TILE)][(int)(act[i].pos.x / TILE)]) { bd = vdist(act[i].pos, P.pos); bi = i; }
+        if (bi >= 0) { P.pos = find_free((Vector2){act[bi].pos.x - 18, act[bi].pos.y + 2}, 30); update_camera(0, true); talk_start(bi); fprintf(stderr, "TALK %s (%s)\n", act[bi].name, actor_job(&act[bi])); }
+    }
     else if (!strncmp(c, "gun:", 4)) {
         int w = atoi(c + 4);
         if (wpn_is_gun(w)) { give_gun(w, true); P.wcur = WDEF[w].slot; P.mag[w] = WDEF[w].mag; P.ammo[0] = P.ammo[1] = P.ammo[2] = 500; P.reloadT = 0; P.fireCd = 0; fprintf(stderr, "GUN %d %s\n", w, WDEF[w].name); }

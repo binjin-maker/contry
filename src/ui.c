@@ -567,7 +567,7 @@ void ui_pause(void) {
     }
     if (kpress(KEY_ENTER) || kpress(KEY_SPACE)) go = G.menuSel;
     static const char *K[] = {"WASD  move / ride / steer", "SHIFT  sprint / gallop", "SPACE  dodge roll", "LMB  shoot    RMB  Dead Eye", "R  reload    1-5 / Q  weapons",
-                              "E  interact / mount / hogtie", "F  stick 'em up", "G  dynamite    T  tonic", "H  whistle    B  bandana", "C (hold)  make camp", "M or TAB  map and journal"};
+                              "E  talk / mount / hogtie", "F  stick 'em up", "G  dynamite    T  tonic", "H  whistle    B  bandana", "C (hold)  make camp", "M or TAB  map and journal"};
     for (int i = 0; i < 11; i++) text(K[i], px + 158, py + 36 + i * 12, 10, UI_DIM);
     text(TextFormat("%s / %s", law_rank(), outlaw_rank()), px + 14, py + 104, 10, UI_TXT);
     text(TextFormat("Bank $%d   Gold bars %d", G.bank, P.gold), px + 14, py + 116, 10, UI_DIM);

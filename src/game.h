@@ -9,10 +9,11 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.2.0"
+#define GAME_VERSION "1.3.0"
 #define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
+#define NAV_MAX 20
 #define MAP_W 560
 #define MAP_H 400
 #define WORLD_W (MAP_W * TILE)
@@ -127,6 +128,13 @@ typedef struct {
     bool introd;
     signed char avoidSide;
     float avoidT;
+    // getting about town: a planned route, the errand in hand, and who this person is
+    unsigned char pathN, pathI, pathState, told;
+    short pathX[NAV_MAX], pathY[NAV_MAX];
+    Vector2 pathDst;
+    float pathT, lingerT, giftDay;
+    short house, spot;
+    unsigned seed;
     char name[28];
     char bark[40];
 } Actor;
@@ -294,7 +302,7 @@ typedef struct {
     bool newGame, warWagon;
     int bank;
 } Game;
-enum { UI_NONE, UI_SHOP, UI_BOARD, UI_DIALOG, UI_MAP, UI_STABLE, UI_TRAVEL, UI_CHOICE };
+enum { UI_NONE, UI_SHOP, UI_BOARD, UI_DIALOG, UI_MAP, UI_STABLE, UI_TRAVEL, UI_CHOICE, UI_TALK };
 
 typedef struct {
     float volMusic, volSfx;
@@ -396,6 +404,21 @@ Vector2 find_free(Vector2 p, float maxr);
 float ray_wall(Vector2 a, float ang, float maxd);
 void flow_update(float dt);
 bool flow_dir(Vector2 from, Vector2 *out);
+// nav.c
+extern int navBudget;
+bool nav_pass(int tx, int ty);
+int nav_find(Vector2 a, Vector2 b, short *px, short *py, int max);
+// town.c
+void town_life_reset(void);
+bool town_stroller(const Actor *a);
+void town_routine(Actor *a, float dt);
+void town_on_spawn(Actor *a, int spawnIdx);
+bool talk_ok(const Actor *a);
+void talk_start(int actorIdx);
+void talk_update(void);
+void talk_draw(void);
+const char *actor_job(const Actor *a);
+bool ai_walk_to(Actor *a, Vector2 dst, float spd, float dt);
 bool flow_dir_r(Vector2 from, float r, Vector2 *out);
 int town_at(Vector2 p);
 int nearest_town(Vector2 p, bool lawful);

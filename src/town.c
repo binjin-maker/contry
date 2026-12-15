@@ -1,0 +1,587 @@
+// Town life: where townsfolk go through the day, who they are, and what they say when you stop to talk.
+#include "game.h"
+
+static const Color UI_BG = {30, 22, 26, 236};
+static const Color UI_BD = {134, 98, 62, 255};
+static const Color UI_TXT = {244, 232, 208, 255};
+static const Color UI_DIM = {170, 150, 128, 255};
+static const Color UI_GOLD = {255, 214, 90, 255};
+
+static unsigned hash32(unsigned x) { x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16; return x; }
+#define PICK(arr, h) ((arr)[(h) % (sizeof(arr) / sizeof((arr)[0]))])
+
+// ---------------------------------------------------------------- places to go
+enum { SK_STREET, SK_DOOR, SK_SHOP, SK_WELL, SK_BOARD, SK_POST, SK_GRAVE, SK_SALOON, SK_CHURCH };
+typedef struct { short x, y, bld; unsigned char kind; } Spot;
+#define MAX_SPOT 60
+static Spot spot[NTOWN][MAX_SPOT];
+static int nspot[NTOWN];
+static short house[NTOWN][12];
+static int nhouse[NTOWN];
+static bool built;
+
+void town_life_reset(void) { built = false; }
+
+static void add_spot(int t, int x, int y, int kind, int b) {
+    if (nspot[t] >= MAX_SPOT || !nav_pass(x, y)) return;
+    spot[t][nspot[t]++] = (Spot){(short)x, (short)y, (short)b, (unsigned char)kind};
+}
+
+// a free tile to stand on beside something, in front of it for choice
+static bool beside(int x, int y, int *ox, int *oy) {
+    static const int DX[6] = {0, -1, 1, 0, -1, 1}, DY[6] = {1, 1, 1, 2, 0, 0};
+    for (int k = 0; k < 6; k++) if (nav_pass(x + DX[k], y + DY[k]) && !bldAt[y + DY[k]][x + DX[k]]) { *ox = x + DX[k]; *oy = y + DY[k]; return true; }
+    return false;
+}
+
+static bool is_house(int kind) { return kind == BK_HOUSEA || kind == BK_HOUSEB || kind == BK_HOUSEC || kind == BK_ADOBEA || kind == BK_ADOBEB || kind == BK_CABIN; }
+
+static void build_spots(void) {
+    built = true;
+    memset(nspot, 0, sizeof nspot);
+    memset(nhouse, 0, sizeof nhouse);
+    for (int i = 0; i < nbld; i++) {
+        Building *b = &bld[i];
+        int t = b->town;
+        if (t >= NTOWN || b->doorX < 0) continue;
+        int fx = b->doorX, fy = b->y + b->h;
+        if (is_house(b->kind)) { if (nhouse[t] < 12) house[t][nhouse[t]++] = (short)i; continue; }
+        switch (b->role) {
+        case RO_STORE: case RO_GUNS: case RO_DOC: case RO_BANK: case RO_HOTEL: case RO_STAGE: case RO_STATION:
+            add_spot(t, fx, fy, SK_DOOR, i);
+            add_spot(t, fx, fy - 2, SK_SHOP, i);
+            if (b->role == RO_STORE) add_spot(t, fx + 1, fy - 3, SK_SHOP, i);
+            break;
+        case RO_SALOON:
+            add_spot(t, fx, fy, SK_DOOR, i);
+            for (int k = 0, n = 0; k < 40 && n < 4; k++) {
+                unsigned h = hash32((unsigned)(i * 131 + k * 7919));
+                int x = b->x + 1 + (int)(h % (unsigned)(b->w - 2)), y = b->y + 1 + (int)((h >> 8) % (unsigned)(b->h - 2));
+                if (nav_pass(x, y) && nav_pass(x, y + 1)) { add_spot(t, x, y, SK_SALOON, i); n++; }
+            }
+            break;
+        case RO_SHERIFF: case RO_STABLE: case RO_GARAGE: add_spot(t, fx + 1, fy, SK_DOOR, i); break;
+        default: if (b->kind == BK_CHURCH) { add_spot(t, fx, fy, SK_CHURCH, i); add_spot(t, fx - 1, fy + 1, SK_CHURCH, i); } break;
+        }
+    }
+    for (int t = 0; t < NTOWN; t++) {
+        Town *tw = &towns[t];
+        int graves = 0, posts = 0, sx, sy;
+        for (int y = tw->y - tw->r; y <= tw->y + tw->r; y++)
+            for (int x = tw->x - tw->r; x <= tw->x + tw->r; x++) {
+                if (x < 2 || y < 2 || x >= MAP_W - 2 || y >= MAP_H - 3) continue;
+                int o = obj[y][x];
+                if (!o || bldAt[y][x] || !beside(x, y, &sx, &sy)) continue;
+                if (o == PR_WELL) add_spot(t, sx, sy, SK_WELL, -1);
+                else if (o == PR_BOARD) add_spot(t, sx, sy, SK_BOARD, -1);
+                else if ((o == PR_TOMB1 || o == PR_TOMB2) && graves < 3 && (x + y) % 2 == 0) { add_spot(t, sx, sy, SK_GRAVE, -1); graves++; }
+                else if ((o == PR_TROUGH || o == PR_HITCH || o == PR_SIGNPOST || o == PR_GALLOWS || o == PR_PUMP) && posts < 6 && (x * 7 + y * 3) % 3 == 0) { add_spot(t, sx, sy, SK_POST, -1); posts++; }
+            }
+        // along the main street
+        int half = tw->r - 12;
+        for (int k = 0; k < 9; k++) {
+            int x = tw->x - half + (2 * half * k) / 8, y = tw->y + (k % 3);
+            if (!bldAt[y][x]) add_spot(t, x, y, SK_STREET, -1);
+        }
+    }
+}
+
+bool town_stroller(const Actor *a) {
+    if (a->town >= NTOWN || a->role != RO_NONE || a->spawn < 0 || a->mount >= 0) return false;
+    if (!(spawns[a->spawn].flags & SF_WANDER) || (spawns[a->spawn].flags & (SF_GANG | SF_SIT | SF_INSIDE))) return false;
+    if (a->type == AT_DEPUTY) return a->faction == FA_LAW;
+    return a->faction == FA_CIV && a->type >= AT_MAN1 && a->type <= AT_SENORA;
+}
+
+static Vector2 tile_c(int x, int y, unsigned h) { return (Vector2){x * TILE + 8.f + (float)((int)(h % 7) - 3), y * TILE + 8.f + (float)((int)((h >> 4) % 5) - 2)}; }
+
+static bool home_spot(Actor *a, Vector2 *out) {
+    if (a->house < 0 || a->house >= nbld) return false;
+    Building *b = &bld[a->house];
+    int x = b->doorX, y = b->y + b->h - 2;
+    if (!nav_pass(x, y)) { y = b->y + b->h - 3; if (!nav_pass(x, y)) return false; }
+    *out = tile_c(x + (int)(a->seed % 2), y, a->seed);
+    if (!nav_pass((int)(out->x / TILE), (int)(out->y / TILE))) *out = tile_c(x, y, 0);
+    return true;
+}
+
+// Where next? Depends on the hour and on who is asking.
+static bool choose_errand(Actor *a, Vector2 *out, int *outSpot) {
+    int t = a->town;
+    if (!built) build_spots();
+    float h = G.clock;
+    bool lawless = towns[t].lawless, deputy = a->type == AT_DEPUTY;
+    bool night = (h >= 22 || h < 6) && !lawless, evening = h >= 18 && h < 22, late = lawless && (h >= 2 && h < 7);
+    int r = rand() % 100, want;
+    if (deputy) want = r < 70 ? SK_STREET : SK_DOOR;
+    else if (night || late) want = r < 88 ? -1 : SK_SALOON;
+    else if (evening) want = r < 40 ? SK_SALOON : r < 62 ? -1 : r < 85 ? SK_STREET : SK_DOOR;
+    else want = r < 26 ? SK_STREET : r < 44 ? SK_DOOR : r < 62 ? SK_SHOP : r < 70 ? SK_WELL : r < 77 ? SK_BOARD : r < 84 ? SK_POST : r < 88 ? SK_GRAVE : r < 92 ? SK_CHURCH : r < 96 ? SK_SALOON : -1;
+    *outSpot = -1;
+    if (want < 0) { if (home_spot(a, out)) { *outSpot = -2; return true; } want = SK_STREET; }
+    for (int pass = 0; pass < 2; pass++) {
+        int n = 0, pick = -1;
+        for (int i = 0; i < nspot[t]; i++)
+            if (spot[t][i].kind == want && i != a->spot && rand() % ++n == 0) pick = i;
+        if (pick >= 0) { *out = tile_c(spot[t][pick].x, spot[t][pick].y, hash32(a->seed + (unsigned)pick)); *outSpot = pick; return true; }
+        want = SK_STREET;
+    }
+    return false;
+}
+
+static float linger_for(const Actor *a, int sp) {
+    if (sp == -2) return (G.clock >= 22 || G.clock < 6) ? 20 : frange(10, 24);
+    if (sp < 0) return frange(2, 5);
+    switch (spot[a->town][sp].kind) {
+    case SK_SHOP: return frange(8, 18);
+    case SK_SALOON: return frange(16, 40);
+    case SK_GRAVE: return frange(8, 14);
+    case SK_WELL: case SK_BOARD: case SK_POST: case SK_CHURCH: return frange(6, 13);
+    case SK_DOOR: return frange(5, 10);
+    }
+    return a->type == AT_DEPUTY ? frange(3, 8) : frange(4, 10);
+}
+
+void town_routine(Actor *a, float dt) {
+    const ActorDef *d = &ADEF[a->type];
+    switch (a->state) {
+    case AS_WANDER: {
+        a->lingerT += dt;
+        bool there = ai_walk_to(a, a->tgt, d->speed * (a->type == AT_DEPUTY ? 0.62f : 0.7f), dt);
+        if (fabsf(a->vel.x) > 4) a->face = a->vel.x > 0 ? 1 : -1;
+        if (there || a->lingerT > 50) {
+            a->state = AS_IDLE; a->stT = there ? linger_for(a, a->spot) : 1; a->vel = (Vector2){0, 0};
+            if (there && a->spot >= 0 && spot[a->town][a->spot].kind != SK_STREET) a->face = (a->seed >> 3) & 1 ? 1 : -1;
+        }
+    } break;
+    case AS_RETURN:   // done running from trouble: pick life back up
+        a->state = AS_IDLE; a->stT = frange(1, 3);
+        break;
+    default: {
+        a->state = AS_IDLE;
+        a->vel = (Vector2){0, 0};
+        if (a->stT > 0) break;
+        // asleep at home: stay in till morning
+        if (a->spot == -2 && (G.clock >= 22 || G.clock < 6) && !towns[a->town].lawless && rand() % 12) { a->stT = frange(8, 16); break; }
+        Vector2 to; int sp;
+        if (choose_errand(a, &to, &sp)) { a->tgt = to; a->spot = (short)sp; a->state = AS_WANDER; a->lingerT = 0; a->pathState = 0; }
+        else a->stT = 3;
+    } break;
+    }
+}
+
+// ---------------------------------------------------------------- who they are
+static const char *M_FIRST[] = {"Amos", "Silas", "Jeb", "Hank", "Wyatt", "Virgil", "Clay", "Ezra", "Otis", "Abel", "Josiah", "Luther", "Cole", "Rufus", "Eli", "Jasper", "Cyrus", "Gideon", "Enoch", "Tobias", "Zeke", "Walt", "Buck", "Morgan"};
+static const char *F_FIRST[] = {"Clara", "Ada", "Mabel", "Hattie", "Josephine", "Abigail", "Ruth", "Pearl", "Nell", "Cora", "Esther", "Lottie", "Ida", "Martha", "Sadie", "Etta", "Winnie", "Belle", "Flora", "Lucinda"};
+static const char *LAST[] = {"Tucker", "Mayfield", "Hollis", "Braddock", "Calloway", "Dunn", "Pruitt", "Whitlock", "Boone", "Garrity", "Harlan", "Stokes", "Thorne", "McAllister", "Ridley", "Cobb", "Larkin", "Yates", "Bishop", "Colter", "Marsh", "Sutter", "Vance", "Kincaid"};
+static const char *LM_FIRST[] = {"Mateo", "Joaquin", "Esteban", "Rafael", "Tomas", "Ignacio", "Diego", "Santiago", "Emilio", "Vicente"};
+static const char *LF_FIRST[] = {"Luz", "Carmen", "Ines", "Rosalia", "Esperanza", "Pilar", "Catalina", "Marisol", "Elena", "Paloma"};
+static const char *L_LAST[] = {"Vega", "Morales", "Salazar", "Navarro", "Ortega", "Castillo", "Fuentes", "Robles", "Aguilar", "Montoya"};
+
+static bool is_woman(int type) { return (type >= AT_WOMAN1 && type <= AT_WOMAN4) || type == AT_SENORA; }
+static bool is_latin(int type) { return type == AT_VAQUERO || type == AT_SENORA; }
+
+typedef struct { const char *job, *line; } Job;
+static const Job J_MAN[] = {
+    {"ranch hand", "I ride for an outfit north of here. When there's cattle left to ride for."},
+    {"teamster", "I haul freight between the towns. Road agents take a third of it."},
+    {"carpenter", "I build what the wind knocks down. Coffins, lately."},
+    {"farrier", "I shoe horses. A good horse here is worth more than a good man."},
+    {"drover", "Pushed three herds up this trail. Lost half of the last one to rustlers."},
+    {"store clerk", "I count beans and weigh nails. It beats getting shot at."},
+    {"telegraph man", "I work the wire. You'd be surprised what comes down it."},
+    {"well digger", "I dig wells. Deeper every year."},
+    {"barber", "Shave, haircut, pull a tooth. I hear everything in that chair."},
+    {"gravedigger", "Business is steady. I wish it wasn't."},
+};
+static const Job J_WOMAN[] = {
+    {"seamstress", "I mend what the desert tears. There's always work."},
+    {"schoolteacher", "Eleven children in one room. Half of them can already shoot."},
+    {"laundress", "I wash the dust out of this town. It comes right back."},
+    {"boarding-house keeper", "I keep rooms. Mostly for men who don't give their right names."},
+    {"baker", "Bread before sunup, every day. Folks have to eat, bandits or no."},
+    {"rancher's wife", "We run forty head, when we can keep them."},
+    {"midwife", "I've brought half this town into the world."},
+};
+static const Job J_MINER[] = {
+    {"miner", "Twelve hours a day under the rock. Lungs full of it."},
+    {"powder man", "I set the charges. Still got nine fingers."},
+    {"mule skinner", "I drive the ore wagons. The mules have more sense than the boss."},
+    {"assayer's helper", "I weigh the dust. Most of it's dirt."},
+};
+static const Job J_RICH[] = {
+    {"cattle buyer", "I buy low and ship east. The railroad takes its cut. So does Crane."},
+    {"railroad man", "The line goes where the money is. Lately that means paying for guards."},
+    {"land agent", "I sell parcels. Water rights cost extra. Everything out here does."},
+    {"mine owner", "I own two shafts and a great deal of debt."},
+};
+static const Job J_VAQ[] = {
+    {"vaquero", "I work cattle, same as my father. He taught the gringos how."},
+    {"horse breaker", "I gentle horses. The wild ones in the valley, sometimes."},
+    {"muleteer", "I pack goods over the hills, where no wagon goes."},
+    {"leather worker", "Saddles, holsters, belts. A good holster saves a life."},
+};
+static const Job J_SEN[] = {
+    {"weaver", "My blankets go north on the stage. My sons went north too."},
+    {"cook at the cantina", "I feed half of San Lazaro. Come hungry."},
+    {"candle maker", "For the church, mostly. There are many to light this year."},
+    {"tortilla seller", "Every morning before the heat. Ask anyone for mine."},
+};
+static const Job J_BAD[] = {
+    {"gambler", "Cards, mostly. Dice when I'm desperate."},
+    {"drifter", "I'm from wherever I was last. Ask no more than that."},
+    {"claim jumper", "Found a claim somebody wasn't using. He objected. Briefly."},
+    {"hired gun, retired", "I rode for Crane once. Don't ask what for."},
+    {"whiskey peddler", "I sell what the saloon waters down. Mine's the real poison."},
+    {"fence's runner", "I carry things for Whisper at the trading post. I don't look inside."},
+};
+
+static const Job *job_of(const Actor *a) {
+    unsigned h = hash32(a->seed ^ 0x51ed27u);
+    if (a->town == TN_PERDITION && a->type <= AT_SENORA) return &PICK(J_BAD, h);
+    switch (a->type) {
+    case AT_MINER: return &PICK(J_MINER, h);
+    case AT_RICH: return &PICK(J_RICH, h);
+    case AT_VAQUERO: return &PICK(J_VAQ, h);
+    case AT_SENORA: return &PICK(J_SEN, h);
+    }
+    if (is_woman(a->type)) return &PICK(J_WOMAN, h);
+    return &PICK(J_MAN, h);
+}
+
+const char *actor_job(const Actor *a) {
+    if (a->type == AT_DEPUTY) return "deputy";
+    if (a->type == AT_SOLDIER) return "trooper";
+    if (a->type >= AT_MAN1 && a->type <= AT_SENORA) return job_of(a)->job;
+    return "";
+}
+
+void town_on_spawn(Actor *a, int si) {
+    a->house = -1; a->spot = -1; a->pathN = 0; a->pathState = 0; a->told = 0; a->giftDay = -10;
+    a->seed = hash32((unsigned)si * 2654435761u + 977u);
+    bool human = a->type >= AT_MAN1 && a->type <= AT_SENORA;
+    if (human && !a->name[0]) {
+        unsigned h = a->seed;
+        bool w = is_woman(a->type), l = is_latin(a->type) || (a->town == TN_LAZARO && (h >> 20) % 3 == 0);
+        const char *f = l ? (w ? PICK(LF_FIRST, h) : PICK(LM_FIRST, h)) : (w ? PICK(F_FIRST, h) : PICK(M_FIRST, h));
+        snprintf(a->name, sizeof a->name, "%s %s", f, l ? PICK(L_LAST, h >> 8) : PICK(LAST, h >> 8));
+    }
+    if (!town_stroller(a)) return;
+    if (!built) build_spots();
+    int t = a->town;
+    if (nhouse[t] > 0 && a->type != AT_DEPUTY) a->house = house[t][a->seed % (unsigned)nhouse[t]];
+    // start them off wherever the hour would have them, not all lined up on the street
+    for (int tries = 0; tries < 8; tries++) {
+        Vector2 to; int sp;
+        if (!choose_errand(a, &to, &sp) || blocked_at(to, 4)) continue;
+        // never pop into view: out of sight, or under a roof
+        int b = bldAt[(int)(to.y / TILE)][(int)(to.x / TILE)];
+        if (on_screen(to, 12) && !(b && bld[b - 1].alpha > 0.5f)) continue;
+        a->pos = to; a->home = to; a->spot = (short)sp;
+        a->state = AS_IDLE; a->stT = frange(0.5f, linger_for(a, sp));
+        a->face = (a->seed >> 5) & 1 ? 1 : -1;
+        break;
+    }
+}
+
+// ---------------------------------------------------------------- talk
+enum { TO_NEWS, TO_WHERE, TO_SELF, TO_BYE, TO_PLACE, TO_BACK };
+static struct {
+    int actor, ch, nopt, sel, page, asked;
+    char who[40], sub[40], line[260], note[60];
+    char opt[8][34];
+    int kind[8], arg[8];
+    float chars, t;
+} TK;
+
+static const char *dir_word(float dx, float dy) {
+    static const char *D[8] = {"east", "southeast", "south", "southwest", "west", "northwest", "north", "northeast"};
+    float a = atan2f(dy, dx);
+    int k = (int)floorf((a + PI / 8) / (PI / 4));
+    return D[((k % 8) + 8) % 8];
+}
+
+bool talk_ok(const Actor *a) {
+    if (!a->on || !a->alive || a->mount >= 0 || a->role != RO_NONE) return false;
+    if (a->state != AS_IDLE && a->state != AS_WANDER && a->state != AS_SIT && a->state != AS_RETURN) return false;
+    if (a->faction == FA_CIV) return a->type >= AT_MAN1 && a->type <= AT_SENORA;
+    if (a->faction == FA_LAW) return G.heat == 0 && (a->type == AT_DEPUTY || a->type == AT_SOLDIER || a->type == AT_GUARD);
+    return false;
+}
+
+static void set_line(const char *s) { snprintf(TK.line, sizeof TK.line, "%s", s); TK.chars = 0; TK.note[0] = 0; }
+static void add_opt(int kind, int arg, const char *s) { if (TK.nopt < 8) { TK.kind[TK.nopt] = kind; TK.arg[TK.nopt] = arg; snprintf(TK.opt[TK.nopt], sizeof TK.opt[0], "%s", s); TK.nopt++; } }
+
+static void main_opts(bool full) {
+    TK.nopt = 0; TK.sel = 0; TK.page = 0;
+    if (full) {
+        add_opt(TO_NEWS, 0, TK.asked ? "Anything else going on?" : "What's the word around here?");
+        if (act[TK.actor].town < NTOWN) add_opt(TO_WHERE, 0, "I'm looking for a place.");
+        add_opt(TO_SELF, 0, "Tell me about yourself.");
+    }
+    add_opt(TO_BYE, 0, "So long.");
+}
+
+static const char *PLACE[] = {"", "general store", "gunsmith", "saloon", "doctor", "bank", "stable", "sheriff", "stage office", "motor works", "trading post", "hotel", "railroad station"};
+
+static void where_opts(void) {
+    int t = act[TK.actor].town;
+    TK.nopt = 0; TK.sel = 0; TK.page = 1;
+    static const int ORDER[] = {RO_SHERIFF, RO_STORE, RO_GUNS, RO_SALOON, RO_DOC, RO_STABLE, RO_BANK, RO_STAGE};
+    for (int k = 0; k < 8; k++) {
+        bool have = false;
+        for (int i = 0; i < nbld && !have; i++) have = bld[i].town == t && bld[i].role == ORDER[k];
+        if (have && TK.nopt < 7) { char b[34]; snprintf(b, sizeof b, "The %s.", t == TN_LAZARO && ORDER[k] == RO_SALOON ? "cantina" : t == TN_FORT && ORDER[k] == RO_STORE ? "quartermaster" : PLACE[ORDER[k]]); add_opt(TO_PLACE, ORDER[k], b); }
+    }
+    add_opt(TO_BACK, 0, "Never mind.");
+}
+
+static void say_place(int role) {
+    Actor *a = &act[TK.actor];
+    int best = -1; float bd = 1e9f;
+    for (int i = 0; i < nbld; i++) {
+        if (bld[i].town != a->town || bld[i].role != role || bld[i].doorX < 0) continue;
+        float d = vdist(a->pos, (Vector2){bld[i].doorX * TILE + 8.f, (bld[i].y + bld[i].h) * TILE + 8.f});
+        if (d < bd) { bd = d; best = i; }
+    }
+    if (best < 0) { set_line("Not in this town. Try the next one over."); return; }
+    float dx = bld[best].doorX * TILE + 8.f - a->pos.x, dy = (bld[best].y + bld[best].h) * TILE + 8.f - a->pos.y;
+    const char *dw = dir_word(dx, dy);
+    static const char *SIGN[] = {"", "barrels out front", "a rifle on the sign", "the swinging doors", "the white door", "bars on the windows", "the corral beside it", "a star on the door", "the stage timetable outside", "", "", "", ""};
+    char b[200];
+    if (bd < 9 * TILE) snprintf(b, sizeof b, "You're near standing on it. Right there, %s of us. Look for %s.", dw, SIGN[role]);
+    else if (bd < 24 * TILE) snprintf(b, sizeof b, "A short walk %s. Look for %s.", dw, SIGN[role]);
+    else snprintf(b, sizeof b, "Clear across town, %s of here. Look for %s.", dw, SIGN[role]);
+    set_line(b);
+}
+
+static const char *far_word(float tiles) { return tiles < 45 ? "not far" : tiles < 110 ? "a fair ride" : "a long ride"; }
+
+// One piece of news. Useful ones first: a place you have not found, a face off the board, then advice and gossip.
+static void say_news(void) {
+    Actor *a = &act[TK.actor];
+    unsigned h = hash32(a->seed + (unsigned)TK.asked * 7717u + (unsigned)(G.day * 3));
+    char b[240];
+    TK.asked++; a->told++;
+    bool cold = G.honor <= -30 || G.bounty > 100, bad = a->town == TN_PERDITION;
+    if (a->told > 3) { set_line(PICK(((const char *[]){"That's all I know, and more than I ought to say.", "I've talked myself dry. Buy me a drink sometime.", "Nothing else worth the breath."}), h)); return; }
+    if (a->faction == FA_LAW) {
+        static const char *LAWNEWS[] = {
+            "Bring them in breathing and the judge pays in full. Dead is half. Paperwork's the same either way.",
+            "Any sheriff's office will take a bounty off your hands. Doesn't have to be the town that posted it.",
+            "If your own name's on paper, you can settle it at the desk. Cheaper than a rope.",
+            "Colonel Crane's riders have been on every road this month. We don't have the men to stop them.",
+            "Folks who pull a mask up in town get watched. Folks who don't get remembered. Your choice.",
+        };
+        set_line(G.bounty > 0 && (h & 1) ? "I've seen a face like yours on paper. Settle it at the sheriff's desk before somebody settles it for you." : PICK(LAWNEWS, h >> 3));
+        return;
+    }
+    if (cold && !bad) { set_line(PICK(((const char *[]){"I've got nothing to tell the likes of you.", "Ask the sheriff. He's been wanting a word with you anyway.", "You want news? There's a rope with your name on it. That's the news."}), h)); return; }
+    Vector2 here = a->pos;
+    int kind = (int)(h % 100);
+    // somewhere you have not been
+    if (kind < 45) {
+        int best = -1; float bd = 260;
+        for (int i = 0; i < npoi; i++) {
+            if (pois[i].found || pois[i].kind == PO_ROOST) continue;
+            float d = hypotf(pois[i].x - here.x / TILE, pois[i].y - here.y / TILE) * (0.7f + (hash32(h + (unsigned)i) % 60) / 100.f);
+            if (d < bd) { bd = d; best = i; }
+        }
+        if (best >= 0) {
+            Poi *p = &pois[best];
+            float dx = p->x - here.x / TILE, dy = p->y - here.y / TILE, dist = hypotf(dx, dy);
+            const char *dw = dir_word(dx, dy), *fw = far_word(dist);
+            switch (p->kind) {
+            case PO_CAMP: case PO_BIGCAMP: snprintf(b, sizeof b, "There's a nest of no-goods %s of here, %s. %s, they call it. The sheriff would pay for some of those faces.", dw, fw, p->name); break;
+            case PO_RANCH: snprintf(b, sizeof b, "%s lies %s, %s. Decent people. They'll let you water your horse.", p->name, dw, fw); break;
+            case PO_GHOST: snprintf(b, sizeof b, "%s is %s of here, %s. Dried up when the silver did. Folks say it isn't as empty as it looks.", p->name, dw, fw); break;
+            case PO_MISSION: snprintf(b, sizeof b, "The old mission, %s, is %s, %s. The padres take in anybody. Lately that's been a mistake.", p->name, dw, fw); break;
+            case PO_DEPOT: snprintf(b, sizeof b, "%s is a rail stop %s of here, %s. The trains carry payroll, if you take my meaning.", p->name, dw, fw); break;
+            case PO_MINE: snprintf(b, sizeof b, "%s is %s, %s. They pulled a fortune out of that hole once. Now it's all squatters with guns.", p->name, dw, fw); break;
+            case PO_SALT: snprintf(b, sizeof b, "Out %s on the salt there's a camp, %s. Iron Ike's men. I'd ride wide around it.", dw, p->name); break;
+            case PO_OASIS: snprintf(b, sizeof b, "If you're ever dying of thirst %s of here, look for %s. Sweet water and shade.", dw, p->name); break;
+            case PO_HORSES: snprintf(b, sizeof b, "Wild horses run in %s, %s, %s. There's a black stallion with them nobody has ever broke.", p->name, dw, fw); break;
+            default: snprintf(b, sizeof b, "There's a good place to make camp %s of here, %s. %s. Travelers leave a fire laid.", dw, fw, p->name); break;
+            }
+            p->found = true;
+            set_line(b);
+            snprintf(TK.note, sizeof TK.note, "%s is on your map now.", p->name);
+            return;
+        }
+    }
+    // somebody off the board
+    if (kind < 65) {
+        for (int k = 0; k < MAX_BOUNTY; k++) {
+            Bounty *q = &bounties[(k + h) % MAX_BOUNTY];
+            if ((q->state != BS_ACTIVE && q->state != BS_POSTED) || q->poi >= npoi || !q->name[0]) continue;
+            Poi *p = &pois[q->poi];
+            float dx = p->x - here.x / TILE, dy = p->y - here.y / TILE;
+            snprintf(b, sizeof b, "%s? There's $%d on that head. Last anyone heard, holed up at %s, %s of here.", q->name, q->reward, p->name, dir_word(dx, dy));
+            bool isNew = !p->found;
+            p->found = true;
+            set_line(b);
+            if (isNew) snprintf(TK.note, sizeof TK.note, "%s is on your map now.", p->name);
+            return;
+        }
+    }
+    static const char *TIPS[] = {
+        "Bring a man in alive and he's worth double. A rope, or a knock on the head, and hold him down while you tie him.",
+        "Every gunsmith keeps a different rack. What you can't find here, look for a town over.",
+        "The quartermaster up at Fort Caldwell sells army rifles cheap, no questions about who's buying.",
+        "Money in the bank stays yours. Money in your pocket goes to whoever buries you.",
+        "If the law's on you, get out of their sight and stay out a while. They lose interest. Mostly.",
+        "A campfire in the wild is as good as a bed. You can sit there till dark, if dark suits your business.",
+        "Wild horses can be broke, if you can stay on. Lean against the bucking.",
+        "The stage will carry you to any town you've seen before. Your horse trots along behind.",
+        "The doctor patches bullet holes for a few dollars. Cheaper than the undertaker.",
+        "You can whistle a good horse to you from clear across a valley.",
+    };
+    static const char *OUTLAW_TIPS[] = {
+        "Whisper at the trading post buys gold bars and never asks where they came from.",
+        "Pull your bandana up before you draw on a bank. A face they can't see is a face they can't post.",
+        "Shoot at the stage and it stops. The strongbox is on the back. You didn't hear that from me.",
+        "The big bank in San Lazaro keeps its vault behind iron. Dynamite opens iron.",
+        "Sheriff here can be reasoned with. By reasoned I mean paid.",
+        "Folks out here sell guns no honest town would stock. Bring money.",
+    };
+    static const char *GOSSIP[NTOWN][4] = {
+        {"Creek's been dry three summers now. Hence the name, I suppose.", "Sheriff Holt buried a brother last spring. Crane's men, they say. He hasn't smiled since.", "Weasel Pete used to sweep the saloon here, before he found out stealing paid better.", "Stage is late again. It's always late when there's a strongbox aboard."},
+        {"The mine whistle runs this town, and the company runs the whistle.", "They found silver under Copperhead and it has been bad luck ever since.", "Company guards shot two men last month and called them claim jumpers.", "The motor works will sell you a machine that never gets tired. It gets shot just the same."},
+        {"The river is all that keeps San Lazaro alive. Crane wants a dam on it.", "The mission bells stopped ringing a month ago. Nobody rides out to ask why.", "Rosa was born three streets from here. Her mother still lights candles for her.", "The cantina has the only music for a hundred miles. Go and hear it."},
+        {"No sheriff in Perdition. We like it that way. Mostly.", "Half the men in this saloon have a price on them. The other half are thinking of collecting.", "Crane's fort is up on the mesa. His riders buy their whiskey here and pay in other people's money.", "A lawman rode in last winter. His horse rode out."},
+        {"The army watches the road and nothing else. Orders.", "The colonel in charge here went to school with Crane. Draw your own conclusions.", "Troopers haven't been paid since spring. Some of them have started to listen to offers.", "They fire the morning gun at six. You'll hear it in Dry Gulch."},
+    };
+    if (bad && kind < 85) set_line(PICK(OUTLAW_TIPS, h >> 5));
+    else if (kind < 82) set_line(PICK(TIPS, h >> 5));
+    else if (a->town < NTOWN) set_line(GOSSIP[a->town][(h >> 5) % 4]);
+    else set_line(PICK(TIPS, h >> 7));
+}
+
+static void say_self(void) {
+    Actor *a = &act[TK.actor];
+    unsigned h = hash32(a->seed ^ 0x9e3779b9u);
+    char b[240];
+    if (a->faction == FA_LAW) {
+        snprintf(b, sizeof b, a->type == AT_SOLDIER ? "Trooper, Fort Caldwell. Three years on this post and I have yet to see the Colonel leave his office." : "I wear the badge and walk the street. Thirty dollars a month to get shot at. I must like the town.");
+        set_line(b); return;
+    }
+    static const char *FROM[] = {"Came out from Missouri in '81.", "Born in a house you can see from here.", "Got off the train to stretch my legs and never got back on.", "Followed a silver rumor west. It was only a rumor.", "My people have been here since before there was a town."};
+    static const char *LFROM[] = {"My family was here before the border was.", "I came up from Sonora with nothing but a mule.", "Born in San Lazaro. I will be buried in San Lazaro."};
+    static const char *WORRY[] = {"Crane's riders come through like they own the place. One day they will.", "If the well goes, we all go.", "It was a good town once. It could be again.", "I keep a shotgun by the door now. Never used to.", "My boy talks about riding with the outlaws. I'd sooner he rode with you."};
+    const Job *j = job_of(a);
+    snprintf(b, sizeof b, "%s %s %s", is_latin(a->type) ? PICK(LFROM, h) : PICK(FROM, h), j->line, a->town == TN_PERDITION ? "" : PICK(WORRY, h >> 9));
+    set_line(b);
+}
+
+void talk_start(int ai) {
+    Actor *a = &act[ai];
+    memset(&TK, 0, sizeof TK);
+    TK.actor = ai; TK.ch = ADEF[a->type].ch;
+    snprintf(TK.who, sizeof TK.who, "%s", a->name[0] ? a->name : ADEF[a->type].name);
+    snprintf(TK.sub, sizeof TK.sub, "%s", actor_job(a));
+    unsigned h = hash32(a->seed + (unsigned)(gtime * 3));
+    bool law = a->faction == FA_LAW, lawful = a->town < NTOWN && !towns[a->town].lawless, bad = a->town == TN_PERDITION;
+    bool full = true;
+    static const char *NEUTRAL[] = {"Howdy. Something I can do for you?", "Afternoon. You look like you've come a ways.", "You're new. Folks notice new.", "Hot enough for you?", "Mind the dust. What do you need?", "Stranger. Help you with something?"};
+    static const char *WARM[] = {"Well, if it isn't the one who's been cleaning up the territory!", "Good to see you. The town sleeps easier these days.", "Anything you need, friend. Just ask.", "My wife says a prayer for you every Sunday. What can I do?"};
+    static const char *COLD[] = {"I know who you are. Say your piece and go.", "I don't want any trouble, mister.", "...What do you want?"};
+    static const char *BADHI[] = {"You lost, or just stupid?", "Haven't seen you before. Let's keep it friendly.", "Talk's cheap here. So is everything else.", "You a lawman? ...No. You'd be dead by now."};
+    static const char *LATIN[] = {"Buenas. What do you need, amigo?", "Hola, senor. You have come far?", "Dios te bendiga. How can I help?"};
+    static const char *LAWHI[] = {"Citizen.", "Keep your irons holstered in town and we'll get along.", "Something to report?"};
+    static const char *NIGHT[] = {"Late to be wandering. What is it?", "You startled me. Decent folks are abed."};
+    if ((a->flags & AF_ROBBED) || P.holdupTgt == ai) { set_line("You already took everything I had. Leave me be!"); full = false; }
+    else if (P.masked && lawful) { set_line("Take that rag off your face and maybe we'll talk."); full = false; }
+    else if (law) set_line(G.bounty > 60 ? "You match a poster I've seen. Walk careful." : PICK(LAWHI, h));
+    else if (bad) set_line(PICK(BADHI, h));
+    else if (G.honor <= -30 || G.bounty > 100) set_line(PICK(COLD, h));
+    else if (G.honor >= 35 && (h & 1)) {
+        set_line(PICK(WARM, h >> 2));
+        // a thank-you from grateful folk, once a day each
+        if (a->giftDay < floorf(G.day) && (h >> 6) % 3 == 0) {
+            a->giftDay = floorf(G.day);
+            if ((h >> 9) & 1) { P.tonics++; set_line("Here, take this tonic. It's little enough, for what you've done for us."); }
+            else { P.ammo[AM_PISTOL] += 12; set_line("Take these cartridges. Put them where they'll do some good."); }
+            sfx(SFX_pickup, 0.5f, 1);
+        }
+    }
+    else if ((G.clock >= 22 || G.clock < 5) && (h & 3) == 0) set_line(PICK(NIGHT, h >> 2));
+    else if (is_latin(a->type) && (h & 1)) set_line(PICK(LATIN, h >> 2));
+    else set_line(PICK(NEUTRAL, h >> 2));
+    main_opts(full);
+    // stop and face you
+    a->vel = (Vector2){0, 0};
+    a->face = P.pos.x >= a->pos.x ? 1 : -1;
+    if (a->state == AS_WANDER) { a->state = AS_IDLE; a->stT = 2.5f; a->spot = -1; } else a->stT = fmaxf(a->stT, 2.5f);
+    P.face = a->pos.x >= P.pos.x ? 1 : -1;
+    G.ui = UI_TALK; G.uiT = 0;
+    sfx(SFX_blip, 0.3f, 1.1f);
+}
+
+static void choose(int i) {
+    if (i < 0 || i >= TK.nopt) return;
+    sfx(SFX_menu_sel, 0.35f, 1);
+    switch (TK.kind[i]) {
+    case TO_NEWS: say_news(); main_opts(true); break;
+    case TO_SELF: say_self(); main_opts(true); TK.sel = 2 < TK.nopt ? 2 : 0; break;
+    case TO_WHERE: set_line("Which place?"); where_opts(); break;
+    case TO_PLACE: say_place(TK.arg[i]); where_opts(); TK.sel = i; break;
+    case TO_BACK: set_line("Anything else?"); main_opts(true); TK.sel = 1; break;
+    default: ui_close(); break;
+    }
+}
+
+#define TALK_W 372
+#define TALK_H 112
+static void talk_layout(float *px, float *py, float *ox, float *oy) {
+    *px = VW / 2.f - fminf(TALK_W, VW - 12) / 2; *py = VH - TALK_H - 8;
+    *ox = *px + 64; *oy = *py + TALK_H - 6 - 11.f * (TK.nopt > 4 ? 4 : TK.nopt);
+}
+
+void talk_update(void) {
+    if (TK.actor < 0 || !act[TK.actor].on || !act[TK.actor].alive) { ui_close(); return; }
+    TK.chars += frameDt * 75;
+    TK.t += frameDt;
+    int len = (int)strlen(TK.line);
+    bool typing = TK.chars < len;
+    if (kpress(KEY_ESCAPE) || kpress(KEY_Q)) { ui_close(); return; }
+    bool ok = kpress(KEY_ENTER) || kpress(KEY_E) || kpress(KEY_SPACE), click = mpress(MOUSE_BUTTON_LEFT);
+    if (TK.t < 0.15f) return;
+    if (typing) { if (ok || click) TK.chars = (float)len; return; }
+    if (kpress(KEY_W) || kpress(KEY_UP)) { TK.sel = (TK.sel + TK.nopt - 1) % TK.nopt; sfx(SFX_menu_move, 0.3f, 1); }
+    if (kpress(KEY_S) || kpress(KEY_DOWN)) { TK.sel = (TK.sel + 1) % TK.nopt; sfx(SFX_menu_move, 0.3f, 1); }
+    for (int i = 0; i < TK.nopt && i < 9; i++) if (kpress(KEY_ONE + i)) { choose(i); return; }
+    float px, py, ox, oy;
+    talk_layout(&px, &py, &ox, &oy);
+    int cols = TK.nopt > 4 ? 2 : 1;
+    for (int i = 0; i < TK.nopt; i++) {
+        float x = ox + (cols == 2 ? (i / 4) * 150.f : 0), y = oy + (cols == 2 ? i % 4 : i) * 11.f;
+        if (mouseV.x >= x && mouseV.x < x + (cols == 2 ? 148 : 290) && mouseV.y >= y - 1 && mouseV.y < y + 10 && (GetMouseDelta().x != 0 || GetMouseDelta().y != 0 || click)) { TK.sel = i; if (click) { choose(i); return; } }
+    }
+    if (ok) choose(TK.sel);
+}
+
+void talk_draw(void) {
+    float px, py, ox, oy, pw = fminf(TALK_W, VW - 12);
+    talk_layout(&px, &py, &ox, &oy);
+    panel(px, py, pw, TALK_H, UI_BG, UI_BD);
+    panel(px + 6, py + 6, 50, 50, rgba(60, 44, 40, 255), UI_BD);
+    spr_ui_scaled(CHSPR[TK.ch], px + 7, py + 5, 3, WHITE);
+    text_sh(TK.who, px + 64, py + 5, 10, UI_GOLD);
+    if (TK.sub[0]) text(TK.sub, px + 64 + text_w(TK.who, 10) + 8, py + 5, 10, UI_DIM);
+    char buf[260];
+    int n = (int)TK.chars, len = (int)strlen(TK.line);
+    if (n > len) n = len;
+    memcpy(buf, TK.line, (size_t)n); buf[n] = 0;
+    text_wrap(buf, px + 64, py + 17, (int)(pw - 72), 10, UI_TXT, true);
+    if (n < len) return;
+    if (TK.note[0]) text(TK.note, px + pw - 8 - text_w(TK.note, 10), py + TALK_H - 13, 10, rgba(140, 240, 140, 255));
+    int cols = TK.nopt > 4 ? 2 : 1;
+    for (int i = 0; i < TK.nopt; i++) {
+        float x = ox + (cols == 2 ? (i / 4) * 150.f : 0), y = oy + (cols == 2 ? i % 4 : i) * 11.f;
+        bool sel = i == TK.sel;
+        if (sel) DrawRectangle((int)x - 3, (int)y - 1, cols == 2 ? 148 : 296, 11, rgba(134, 98, 62, 110));
+        text(TextFormat("%d. %s", i + 1, TK.opt[i]), x, y, 10, sel ? WHITE : UI_TXT);
+    }
+    text("[E] pick", px + 8, py + TALK_H - 24, 10, rgba(120, 104, 96, 255));
+    text("[Esc] bye", px + 8, py + TALK_H - 13, 10, rgba(120, 104, 96, 255));
+}

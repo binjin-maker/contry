@@ -146,6 +146,34 @@ static Vector2 path_to(Actor *a, Vector2 dst, bool toPlayer) {
     return (Vector2){(dst.x - a->pos.x) / len, (dst.y - a->pos.y) / len};
 }
 
+// Walk to a spot by a planned route, re-planning now and then and when the way turns out shut. True once there.
+bool ai_walk_to(Actor *a, Vector2 dst, float spd, float dt) {
+    if (vdist(a->pos, dst) < 6) { a->pathState = 0; return true; }
+    a->pathT -= dt;
+    bool stale = a->pathState == 0 || vdist(a->pathDst, dst) > 10 || a->pathT <= 0;
+    if (stale && navBudget > 0) {
+        navBudget--;
+        a->pathN = (unsigned char)nav_find(a->pos, dst, a->pathX, a->pathY, NAV_MAX);
+        a->pathI = 0; a->pathDst = dst;
+        a->pathState = a->pathN ? 1 : 2;
+        a->pathT = a->pathN ? frange(7, 11) : frange(2, 4);
+    }
+    Vector2 tgt = dst;
+    if (a->pathState == 1 && a->pathI < a->pathN) {
+        tgt = (Vector2){a->pathX[a->pathI] * TILE + 8.f, a->pathY[a->pathI] * TILE + 8.f};
+        if (vdist(a->pos, tgt) < 5) {
+            a->pathI++;
+            if (a->pathI >= a->pathN) { a->pathState = 0; tgt = dst; }   // end of what was planned: plan the rest, or it is the last few steps
+            else tgt = (Vector2){a->pathX[a->pathI] * TILE + 8.f, a->pathY[a->pathI] * TILE + 8.f};
+        }
+    }
+    float len = vdist(a->pos, tgt);
+    Vector2 before = a->pos;
+    move_actor(a, len > 0.5f ? (Vector2){(tgt.x - a->pos.x) / len, (tgt.y - a->pos.y) / len} : (Vector2){0, 0}, spd, dt);
+    if (vdist(before, a->pos) < spd * dt * 0.25f) { a->pathT -= dt * 4; }   // leaning on something: look again sooner
+    return false;
+}
+
 void ai_debug(Actor *a, char *out, int n) {
     extern int flow_dist_at(int tx, int ty);
     Vector2 d = {0, 0};
@@ -172,6 +200,7 @@ static void ai_civ(Actor *a, float dt) {
             else actor_say(a, HOWDY[rand() % 8]);
             a->barkT = 9;
         }
+        if (town_stroller(a)) { town_routine(a, dt); break; }
         if (a->stT <= 0) {
             if (stay) {
                 a->stT = frange(2, 5);
@@ -186,6 +215,7 @@ static void ai_civ(Actor *a, float dt) {
         }
     } break;
     case AS_WANDER: {
+        if (town_stroller(a)) { town_routine(a, dt); break; }
         a->stT -= dt;
         Vector2 before = a->pos;
         move_actor(a, path_to(a, a->tgt, false), d->speed * 0.45f, dt);
@@ -209,8 +239,10 @@ static void ai_civ(Actor *a, float dt) {
         if (a->stT <= 0) { a->state = AS_IDLE; a->stT = 2; }
         break;
     case AS_RETURN: {
+        if (town_stroller(a)) { town_routine(a, dt); break; }
         a->stT += dt;
-        move_actor(a, path_to(a, a->home, false), d->speed * 0.7f, dt);
+        if (ai_walk_to(a, a->home, d->speed * 0.7f, dt)) { a->state = AS_IDLE; a->stT = 2; break; }
+        if (0) move_actor(a, path_to(a, a->home, false), d->speed * 0.7f, dt);
         if (fabsf(a->vel.x) > 4) a->face = a->vel.x > 0 ? 1 : -1;
         if (vdist(a->pos, a->home) < 6) { a->state = AS_IDLE; a->stT = 2; }
         else if (a->stT > 9 && !on_screen(a->pos, 10) && !on_screen(a->home, 10)) { a->pos = a->home; a->state = AS_IDLE; a->stT = 1; }
@@ -466,6 +498,7 @@ static void ai_animal(Actor *a, float dt) {
 }
 
 void actors_update(float dt) {
+    navBudget = 3;
     for (int i = 0; i < MAX_ACT; i++) {
         Actor *a = &act[i];
         if (!a->on) continue;
@@ -611,6 +644,7 @@ void spawns_update(void) {
             int h = horse_spawn(1 + rand() % 3, sp, HO_NPC);
             if (h >= 0) { a->mount = (short)h; horses[h].rider = ai; }
         }
+        town_on_spawn(a, i);
     }
     for (int i = 0; i < NTOWN; i++) {
         float d = hypotf(P.pos.x / TILE - towns[i].x, P.pos.y / TILE - towns[i].y);
@@ -653,6 +687,7 @@ void spawns_update(void) {
 
 void ai_reset(void) {
     spawnNow = true;
+    town_life_reset();
     memset(townHorses, 0, sizeof townHorses);
     memset(poiOn, 0, sizeof poiOn);
 }
