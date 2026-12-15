@@ -1,0 +1,812 @@
+#include "game.h"
+
+Player P;
+extern Vector2 testMove;
+enum { IN_NONE, IN_TALK, IN_MOUNT, IN_VEH, IN_TIE, IN_PICKUP, IN_DROP, IN_LOOT, IN_BOARD, IN_REST, IN_EXIT, IN_COACH };
+void coach_loot(Vehicle *v);
+static struct { int kind, idx, tx, ty; char text[48]; } IT;
+
+int cur_wpn(void) {
+    switch (P.wcur) {
+    case 0: return P.slot[0];
+    case 1: return P.slot[1] >= 0 ? P.slot[1] : P.slot[0];
+    case 2: return WP_DYNAMITE;
+    case 3: return WP_KNIFE;
+    default: return WP_LASSO;
+    }
+}
+
+static bool slot_ok(int s) {
+    return s == 0 || s == 4 || (s == 1 && P.slot[1] >= 0) || (s == 2 && P.dynamite > 0) || (s == 3 && P.knives > 0);
+}
+
+void give_weapon(int w) {
+    if (w == WP_KNIFE) { P.knives += 3; return; }
+    if (w == WP_DYNAMITE) { P.dynamite += 2; return; }
+    if (w == WP_LASSO || w == WP_GATLING) return;
+    P.owned[w] = true;
+    P.mag[w] = WDEF[w].mag;
+    P.slot[WDEF[w].slot] = w;
+}
+
+bool has_ammo(int w) { return WDEF[w].ammo == AM_NONE || P.mag[w] > 0 || P.ammo[WDEF[w].ammo] > 0; }
+
+void player_new(void) {
+    memset(&P, 0, sizeof P);
+    P.hpMax = P.hp = 100;
+    P.eyeMax = P.eye = 100;
+    P.stam = 100;
+    P.money = 12;
+    P.slot[0] = WP_RUSTY; P.slot[1] = -1;
+    P.owned[WP_RUSTY] = true;
+    P.mag[WP_RUSTY] = 6;
+    P.ammo[AM_PISTOL] = 48;
+    P.tonics = 1;
+    P.face = 1;
+    P.horse = P.veh = P.myVeh = P.carry = -1;
+    P.holdupTgt = P.tieTgt = -1;
+    P.curBld = -1;
+    P.pos = (Vector2){(towns[TN_GULCH].x - 40) * TILE, (towns[TN_GULCH].y + 1) * TILE + 8};
+    P.myHorse = horse_spawn(0, (Vector2){P.pos.x - 26, P.pos.y + 4}, HO_PLAYER);
+}
+
+Vector2 player_hand(void) {
+    float oy = P.horse >= 0 ? -15 : P.veh >= 0 ? VEHSEAT[veh[P.veh].kind][1] - 3 : -5;
+    float ox = P.veh >= 0 ? VEHSEAT[veh[P.veh].kind][0] * veh[P.veh].face : 0;
+    return (Vector2){P.pos.x + ox + cosf(P.aim) * 4, P.pos.y + oy + sinf(P.aim) * 3};
+}
+
+float player_speed(void) {
+    float s = P.sprint ? 106 : 76;
+    if (P.carry >= 0) s *= 0.68f;
+    return s * terrain_speed(P.pos, 0);
+}
+
+void player_mount(int hi) {
+    Horse *h = &horses[hi];
+    if (h->rider != -1) return;
+    if (h->owner == HO_SALE) { ui_msg("That one's for sale. Talk to the stablemaster."); return; }
+    if (h->owner == HO_TOWN) crime(CR_HORSE, h->pos);
+    if (hi != P.myHorse) {
+        if (P.myHorse >= 0 && horses[P.myHorse].on) horses[P.myHorse].owner = HO_WILD;
+        if (h->owner == HO_WILD && h->breed != BREED[0].coat) { h->spook = 4.2f; P.bal = 1; P.balT = 0.7f; P.balPush = 0; ui_msg("Hold on! Lean the way the arrow shows - A or D!"); }
+        else if (h->owner != HO_PLAYER) ui_msg(TextFormat("%s is yours now.", BREED[h->breed].name));
+        P.myHorse = hi;
+    }
+    h->owner = HO_PLAYER;
+    h->saddled = 1;
+    h->rider = -2;
+    P.horse = hi;
+    P.pos = h->pos;
+    P.dodgeT = 0;
+    sfx(SFX_swap, 0.4f, 0.8f);
+    if (h->spook <= 0) ui_hint(1, "Hold SHIFT to gallop. E to dismount. H whistles for your horse.");
+}
+
+void player_dismount(void) {
+    if (P.horse < 0) return;
+    Horse *h = &horses[P.horse];
+    h->rider = -1;
+    h->vel = (Vector2){0, 0};
+    if (h->spook > 0) { h->owner = HO_WILD; if (P.myHorse == P.horse) P.myHorse = -1; }
+    P.horse = -1;
+    P.pos = find_free((Vector2){h->pos.x + (P.face > 0 ? -12 : 12), h->pos.y + 2}, 40);
+}
+
+void player_enter_veh(int vi) {
+    Vehicle *v = &veh[vi];
+    if (v->driver != -1 || v->dieT > 0) return;
+    if (v->owner == 2) { crime(CR_MOTOR, v->pos); honor_add(-4); }
+    if (P.myVeh != vi) {
+        if (P.myVeh >= 0 && veh[P.myVeh].on) veh[P.myVeh].owner = 0;
+        if (v->owner != 1) ui_msg(TextFormat("The %s is yours now.", VDEF[v->kind].name));
+    }
+    v->owner = 1;
+    P.myVeh = vi;
+    v->driver = -2;
+    P.veh = vi;
+    P.pos = v->pos;
+    sfx(SFX_door, 0.5f, 1);
+    ui_hint(2, "WASD steers. Motors fly on roads and salt, and crawl through sand.");
+}
+
+void player_exit_veh(void) {
+    if (P.veh < 0) return;
+    Vehicle *v = &veh[P.veh];
+    v->driver = -1;
+    P.veh = -1;
+    P.pos = find_free((Vector2){v->pos.x, v->pos.y + 14}, 50);
+}
+
+static void start_reload(void) {
+    int w = cur_wpn();
+    const WeaponDef *d = &WDEF[w];
+    if (d->ammo == AM_NONE || P.reloadT > 0 || P.mag[w] >= d->mag || P.ammo[d->ammo] <= 0) return;
+    P.reloadT = d->reload;
+    sfx(SFX_swap, 0.5f, 1);
+}
+
+static void lasso_throw(void) {
+    Vector2 h = player_hand();
+    Vector2 d = Vector2Subtract(mouseW, h);
+    float len = Vector2Length(d);
+    if (len > 118) d = Vector2Scale(d, 118 / len);
+    P.lassoOut = true;
+    P.lassoT = 0;
+    P.lassoHit = -1;
+    P.lassoPos = Vector2Add(h, d);
+    P.fireCd = 0.9f;
+    sfx(SFX_swing2, 0.5f, 0.8f);
+}
+
+static bool roped_ok(Actor *a) { return a->state != AS_DEAD && a->state != AS_TIED && a->state != AS_CARRIED && a->type != AT_GATLING && a->type != AT_VULTURE; }
+
+static void lasso_update(float dt) {
+    if (!P.lassoOut) return;
+    P.lassoT += dt;
+    if (P.lassoT >= 0.2f && P.lassoHit == -1) {
+        P.lassoHit = -2;
+        Actor *a = actor_near(P.lassoPos, 15, roped_ok);
+        if (a && line_clear(player_hand(), a->pos)) {
+            bool tough = (a->flags & (AF_BOSS | AF_TARGET)) && a->hp > a->hpMax * 0.4f && a->state != AS_DOWN;
+            if (tough) { dnum_text(a->pos, "BREAKS FREE", rgba(255, 200, 120, 255)); a->stun = 0.5f; }
+            else {
+                P.lassoHit = (int)(a - act);
+                if (a->mount >= 0) rider_dismount(a);
+                a->roped = 3.2f;
+                a->stun = 3.2f;
+                sfx(SFX_stab, 0.5f, 0.7f);
+                if (a->faction == FA_CIV || a->faction == FA_LAW) crime(CR_ASSAULT, a->pos);
+                actor_alert(a, P.pos);
+                ui_hint(5, "Roped! Get close and hold E to hogtie.");
+            }
+        } else {
+            for (int i = 0; i < MAX_HORSE; i++) {
+                Horse *h = &horses[i];
+                if (!h->on || h->rider != -1 || h->owner != HO_WILD || vdist(h->pos, P.lassoPos) > 18) continue;
+                h->spook = 0; h->vel = (Vector2){0, 0}; h->owner = HO_NPC;
+                dnum_text(h->pos, "CALMED", rgba(160, 255, 160, 255));
+                P.lassoHit = -3;
+                break;
+            }
+        }
+    }
+    bool hold = P.lassoHit >= 0 && act[P.lassoHit].on && act[P.lassoHit].roped > 0 && vdist(P.pos, act[P.lassoHit].pos) < 170;
+    if (hold) P.lassoPos = (Vector2){act[P.lassoHit].pos.x, act[P.lassoHit].pos.y - 7};
+    if (P.lassoT > 0.5f && !hold) P.lassoOut = false;
+}
+
+static void fire(float dt) {
+    (void)dt;
+    int w = cur_wpn();
+    const WeaponDef *d = &WDEF[w];
+    bool down = mdown(MOUSE_BUTTON_LEFT) || testFire || P.lmbBuf > 0, press = mpress(MOUSE_BUTTON_LEFT) || testFire || P.lmbBuf > 0;
+    if (inputLock && !testFire) return;
+    if (!down || P.fireCd > 0) return;
+    P.lmbBuf = 0;
+    Vector2 hand = player_hand();
+    if (d->cls == WC_LASSO) { if (press && !P.lassoOut) lasso_throw(); return; }
+    if (d->cls == WC_THROW) {
+        if (!press) return;
+        if (w == WP_DYNAMITE) {
+            if (P.dynamite <= 0) return;
+            P.dynamite--;
+            throw_dynamite(hand, mouseW, true);
+            P.fireCd = 0.7f;
+        } else {
+            if (P.knives <= 0) return;
+            P.knives--;
+            Bullet *b = bullet_add(-1, WP_KNIFE, hand, P.aim, false);
+            if (b) b->kind = BU_KNIFE;
+            P.fireCd = 0.45f;
+            sfx(SFX_swing, 0.5f, 1.3f);
+        }
+        if (!slot_ok(P.wcur)) P.wcur = 0;
+        return;
+    }
+    // pistol whip when someone is in your face
+    if (press && P.horse < 0 && P.veh < 0) {
+        Actor *a = actor_near((Vector2){P.pos.x + cosf(P.aim) * 9, P.pos.y - 4 + sinf(P.aim) * 9}, 13, roped_ok);
+        if (a && a->state != AS_DOWN && a->faction != FA_ANIMAL) {
+            P.meleeT = 0.22f; P.meleeAng = P.aim; P.fireCd = 0.34f;
+            damage_actor(a, 24, vpolar(P.aim, 1), false, true);
+            a->stun = fmaxf(a->stun, 0.7f);
+            sfx(SFX_bonk, 0.6f, frange(0.9f, 1.1f));
+            shake_add(2);
+            return;
+        }
+    }
+    if (P.mag[w] <= 0) {
+        if (press) { if (P.ammo[d->ammo] > 0) start_reload(); else { sfx(SFX_noammo, 0.5f, 1); ui_msg("Out of ammo!"); } }
+        P.fireCd = 0.2f;
+        return;
+    }
+    P.reloadT = 0;
+    P.mag[w]--;
+    Vector2 muz = {hand.x + cosf(P.aim) * (WMUZ[d->ws][0] + 1), hand.y + sinf(P.aim) * (WMUZ[d->ws][0] + 1)};
+    if (!line_clear((Vector2){P.pos.x, P.pos.y - 5}, muz)) muz = hand;
+    fire_weapon(w, muz, P.aim, -1, false, 1);
+    P.fireCd = 1.f / (d->rate * (P.deadeye ? 1.3f : 1));
+    P.recoil = 1;
+    shake_add(d->cls == WC_SHOTGUN ? 3.5f : d->dmg > 50 ? 3 : 1.4f);
+    noise_at(P.pos, 460, true);
+    if (P.mag[w] <= 0 && SV.autoReload) start_reload();
+}
+
+static bool keeper_ok(Actor *a) { return a->role != RO_NONE && a->state != AS_DEAD && a->state != AS_FLEE && a->state != AS_COWER && a->state != AS_FIGHT; }
+static bool tie_ok(Actor *a) { return a->state == AS_DOWN || a->state == AS_SURRENDER || (a->roped > 0 && a->state != AS_DEAD && a->state != AS_TIED && a->state != AS_CARRIED); }
+static bool tied_ok(Actor *a) { return a->state == AS_TIED; }
+static bool holdup_ok(Actor *a) {
+    return a->faction != FA_ANIMAL && a->faction != FA_OUTLAW && a->state != AS_DEAD && a->state != AS_TIED && a->state != AS_CARRIED && a->state != AS_FIGHT && a->state != AS_JAILED && !(a->flags & AF_ROBBED);
+}
+
+static void find_interact(void) {
+    IT.kind = IN_NONE;
+    IT.text[0] = 0;
+    if (P.horse >= 0) { IT.kind = IN_EXIT; snprintf(IT.text, sizeof IT.text, "[E] Dismount"); return; }
+    if (P.veh >= 0) { IT.kind = IN_EXIT; snprintf(IT.text, sizeof IT.text, "[E] Get out"); return; }
+    Actor *a = actor_near(P.pos, 17, tie_ok);
+    if (a && P.carry < 0) { IT.kind = IN_TIE; IT.idx = (int)(a - act); snprintf(IT.text, sizeof IT.text, "[Hold E] Hogtie"); return; }
+    a = actor_near(P.pos, 16, tied_ok);
+    if (a && P.carry < 0) { IT.kind = IN_PICKUP; IT.idx = (int)(a - act); snprintf(IT.text, sizeof IT.text, "[E] Pick up %s", a->name[0] ? a->name : "outlaw"); return; }
+    a = actor_near(P.pos, 40, keeper_ok);
+    if (P.carry >= 0 && P.curBld >= 0 && bld[P.curBld].role == RO_SHERIFF && bld[P.curBld].keeper >= 0 && spawns[bld[P.curBld].keeper].actor >= 0 && keeper_ok(&act[spawns[bld[P.curBld].keeper].actor]))
+        a = &act[spawns[bld[P.curBld].keeper].actor];
+    if (a && (a->role == RO_SHERIFF || vdist(a->pos, P.pos) < 24 || line_clear((Vector2){P.pos.x, P.pos.y - 6}, (Vector2){a->pos.x, a->pos.y - 6}))) {
+        static const char *RN[] = {"", "Shop", "Gunsmith", "Bartender", "Doctor", "Teller", "Stablemaster", "Sheriff", "Stage line", "Mechanic", "Fence", "Hotel", "Ticket clerk"};
+        IT.kind = IN_TALK; IT.idx = (int)(a - act);
+        snprintf(IT.text, sizeof IT.text, "[E] %s", a->role == RO_SHERIFF && bounty_can_turn_in() ? "Turn in bounty" : RN[a->role]);
+        return;
+    }
+    for (int i = 0; i < MAX_VEH; i++)
+        if (veh[i].on && veh[i].kind == VK_COACH && veh[i].fireCd > 0 && veh[i].smokeT <= 0 && vdist(veh[i].pos, P.pos) < 32) {
+            IT.kind = IN_COACH; IT.idx = i; snprintf(IT.text, sizeof IT.text, "[Hold E] Break open the strongbox"); return;
+        }
+    for (int i = 0; i < MAX_VEH; i++)
+        if (veh[i].on && veh[i].driver == -1 && veh[i].dieT <= 0 && veh[i].kind != VK_COACH && vdist(veh[i].pos, P.pos) < 24) {
+            IT.kind = IN_VEH; IT.idx = i; snprintf(IT.text, sizeof IT.text, veh[i].owner == 2 ? "[E] Steal %s" : "[E] Drive %s", VDEF[veh[i].kind].name); return;
+        }
+    float bd = 22; int bh = -1;
+    for (int i = 0; i < MAX_HORSE; i++)
+        if (horses[i].on && horses[i].rider == -1 && vdist(horses[i].pos, P.pos) < bd) { bd = vdist(horses[i].pos, P.pos); bh = i; }
+    if (bh >= 0) {
+        IT.kind = IN_MOUNT; IT.idx = bh;
+        Horse *h = &horses[bh];
+        snprintf(IT.text, sizeof IT.text, h->owner == HO_TOWN ? "[E] Steal horse" : h->owner == HO_SALE ? "%s - for sale" : "[E] Mount %s", BREED[h->breed].name);
+        return;
+    }
+    int ptx = (int)floorf(P.pos.x / TILE), pty = (int)floorf(P.pos.y / TILE);
+    float best = 30;
+    for (int ty = pty - 2; ty <= pty + 1; ty++)
+        for (int tx = ptx - 2; tx <= ptx + 2; tx++) {
+            if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) continue;
+            int o = obj[ty][tx];
+            if (!o) continue;
+            int fl = PROPDEF[o].flags;
+            Vector2 c = {tx * TILE + PROPDEF[o].wt * 8.f, ty * TILE + 8.f};
+            float d = vdist(c, P.pos);
+            if (d > best) continue;
+            if ((fl & PF_LOOT) && !ost[ty][tx]) {
+                if (o == PR_REGISTER || o == PR_TELLER) {
+                    Building *b = bldAt[ty][tx] ? &bld[bldAt[ty][tx] - 1] : NULL;
+                    if (!b || (b->keeper >= 0 && spawns[b->keeper].actor >= 0 && act[spawns[b->keeper].actor].state != AS_DEAD && act[spawns[b->keeper].actor].state != AS_COWER && act[spawns[b->keeper].actor].state != AS_FLEE)) continue;
+                }
+                best = d; IT.kind = IN_LOOT; IT.tx = tx; IT.ty = ty;
+                snprintf(IT.text, sizeof IT.text, o == PR_SAFE ? "[Hold E] Crack safe" : o == PR_DRAWERS ? "[Hold E] Search" : "[Hold E] Loot");
+            } else if (o == PR_BOARD) { best = d; IT.kind = IN_BOARD; IT.tx = tx; IT.ty = ty; snprintf(IT.text, sizeof IT.text, "[E] Bounty board"); }
+            else if (o == PR_CAMPFIRE && d < 26) { best = d; IT.kind = IN_REST; IT.tx = tx; IT.ty = ty; snprintf(IT.text, sizeof IT.text, "[E] Rest by the fire"); }
+        }
+    if (IT.kind != IN_NONE) return;
+    if (P.carry >= 0) { IT.kind = IN_DROP; snprintf(IT.text, sizeof IT.text, "[E] Put down"); }
+}
+
+const char *interact_prompt(void) {
+    if (P.dead || ui_blocking()) return "";
+    if (P.horse >= 0 && Vector2Length(horses[P.horse].vel) > 12) return "";
+    if (P.veh >= 0 && fabsf(veh[P.veh].spd) > 12) return "";
+    if (IT.kind == IN_NONE && P.holdupTgt < 0 && cur_wpn() != WP_LASSO && P.horse < 0 && P.veh < 0) {
+        Actor *a = actor_near(mouseW, 20, holdup_ok);
+        if (a && vdist(a->pos, P.pos) < 110 && a->faction == FA_CIV && a->type != AT_COW) return "[F] Stick 'em up";
+    }
+    return IT.text;
+}
+
+static void loot_prop(int tx, int ty) {
+    int o = obj[ty][tx];
+    Vector2 c = {tx * TILE + 8.f, ty * TILE + 14.f};
+    ost[ty][tx] = 1;
+    int tier = region_tier(c), amt = 0;
+    Building *b = bldAt[ty][tx] ? &bld[bldAt[ty][tx] - 1] : NULL;
+    int town = b ? b->town : 255;
+    if (b && b->town < NTOWN) tier = towns[b->town].tier;
+    float lm = 1 + 0.05f * outlaw_rank_i();
+    switch (o) {
+    case PR_STRONGBOX: amt = irange(18, 40) * tier; if (rand() % 3 == 0) pickup_add(PK_GOLD, c, 0); pickup_add(PK_AMMO_P + rand() % 3, c, 0); if (rand() % 3 == 0) pickup_add(PK_DYN, c, 0); break;
+    case PR_SAFE: amt = b && b->kind == BK_BIGBANK ? irange(900, 1250) : irange(260, 420) * tier; pickup_add(PK_GOLD, c, 0); if (b) { b->robbedDay = G.day; crime(CR_BANK, c); } break;
+    case PR_REGISTER: amt = irange(30, 60) * tier; if (b) { b->robbedDay = G.day; crime(CR_STORE, c); } break;
+    case PR_TELLER: amt = irange(60, 110) * tier; if (b) { b->robbedDay = G.day; crime(CR_BANK, c); } break;
+    case PR_DRAWERS: amt = irange(3, 14) * tier; if (rand() % 4 == 0) pickup_add(PK_TONIC, c, 0); if (town < NTOWN) crime(CR_BURGLE, c); break;
+    }
+    amt = (int)(amt * lm);
+    if (o != PR_STRONGBOX && o != PR_DRAWERS && town < NTOWN) {
+        G.loot += amt;
+        if (o == PR_SAFE) {
+            bool all = true;
+            for (int y = b->y; y < b->y + b->h; y++) for (int x = b->x; x < b->x + b->w; x++) if (obj[y][x] == PR_SAFE && !ost[y][x]) all = false;
+            if (all) heist_done(b->kind == BK_BIGBANK ? 4 : town == TN_COPPER ? 3 : 2);
+        }
+        if (o == PR_REGISTER && town == TN_GULCH) heist_done(0);
+    }
+    cash_burst(c, amt);
+    sfx(SFX_chest, 0.6f, 1);
+}
+
+static void interact(float dt) {
+    bool press = kpress(KEY_E), hold = kdown(KEY_E) && !inputLock;
+    if (IT.kind != IN_TIE && IT.kind != IN_LOOT && IT.kind != IN_COACH) P.useT = 0;
+    P.useNeed = IT.kind == IN_TIE ? 0.85f : IT.kind == IN_COACH ? 1.6f : IT.kind == IN_LOOT && obj[IT.ty][IT.tx] == PR_SAFE ? 1.8f : 0.7f;
+    switch (IT.kind) {
+    case IN_EXIT: if (press) { if (P.horse >= 0) player_dismount(); else player_exit_veh(); } break;
+    case IN_TIE:
+        if (hold) {
+            P.useT += dt;
+            Actor *a = &act[IT.idx];
+            a->stun = fmaxf(a->stun, 0.3f);
+            if (P.useT > 0.85f) {
+                P.useT = 0;
+                a->state = AS_TIED; a->roped = 0; a->vel = (Vector2){0, 0};
+                P.lassoOut = false;
+                sfx(SFX_stab, 0.5f, 0.6f);
+                dnum_text(a->pos, "HOGTIED", rgba(255, 230, 150, 255));
+                if (a->flags & AF_TARGET) bounty_target_down(a, false);
+                else if (a->faction == FA_OUTLAW) honor_add(1);
+                ui_hint(6, "Pick them up with E, load them on your horse, and haul them to any sheriff.");
+            }
+        } else P.useT = 0;
+        break;
+    case IN_PICKUP: if (press) { act[IT.idx].state = AS_CARRIED; P.carry = IT.idx; sfx(SFX_pickup, 0.5f, 0.8f); } break;
+    case IN_DROP:
+        if (press && P.carry >= 0) { Actor *a = &act[P.carry]; a->state = AS_TIED; a->pos = find_free((Vector2){P.pos.x + P.face * 10, P.pos.y + 2}, 30); P.carry = -1; }
+        break;
+    case IN_TALK: if (press) { Actor *a = &act[IT.idx]; ui_open(a->role, a->bld); } break;
+    case IN_MOUNT: if (press) player_mount(IT.idx); break;
+    case IN_VEH: if (press) player_enter_veh(IT.idx); break;
+    case IN_BOARD: if (press) { int t = town_at(P.pos); if (t >= 0) { G.uiTown = t; ui_open(-1, -1); } } break;
+    case IN_REST: if (press) ui_open(-2, -1); break;
+    case IN_LOOT:
+        if (hold) {
+            P.useT += dt;
+            if (P.useT > P.useNeed) { P.useT = 0; loot_prop(IT.tx, IT.ty); }
+        } else P.useT = 0;
+        break;
+    case IN_COACH:
+        if (hold) {
+            P.useT += dt;
+            if (P.useT > P.useNeed) { P.useT = 0; coach_loot(&veh[IT.idx]); }
+        } else P.useT = 0;
+        break;
+    }
+}
+
+static void holdup(float dt) {
+    if (P.holdupTgt >= 0) {
+        Actor *a = &act[P.holdupTgt];
+        float ad = fabsf(wrap_pi(angle_to(P.pos, a->pos) - P.aim));
+        if (!a->on || a->state != AS_COWER || vdist(a->pos, P.pos) > 150 || ad > 0.7f || cur_wpn() == WP_LASSO) { P.holdupTgt = -1; return; }
+        a->stT = 3;
+        P.holdupT += dt;
+        float need = a->role != RO_NONE ? 2.4f : 1.2f;
+        if (P.holdupT >= need) {
+            a->flags |= AF_ROBBED;
+            int amt = a->cash;
+            a->cash = 0;
+            Building *b = a->bld >= 0 ? &bld[a->bld] : NULL;
+            int kind = CR_ROB;
+            if (a->role != RO_NONE && b) {
+                int tier = b->town < NTOWN ? towns[b->town].tier : 1;
+                bool fresh = G.day - b->robbedDay > 1.5f;
+                if (a->role == RO_BANK) { amt = fresh ? irange(140, 220) * tier : irange(5, 20); kind = CR_BANK; }
+                else { amt = fresh ? irange(45, 85) * tier : irange(3, 12); kind = CR_STORE; if (b->town == TN_GULCH && a->role == RO_STORE && fresh) heist_done(0); }
+                b->robbedDay = G.day;
+                for (int y = b->y; y < b->y + b->h; y++) for (int x = b->x; x < b->x + b->w; x++) if (obj[y][x] == PR_REGISTER || obj[y][x] == PR_TELLER) ost[y][x] = 1;
+            }
+            amt = (int)(amt * (1 + 0.05f * outlaw_rank_i()));
+            G.loot += amt;
+            // keepers toss it over the counter so it lands where you can reach it
+            Vector2 drop = {a->pos.x, a->pos.y + 10};
+            if (a->role != RO_NONE) drop = Vector2Add(P.pos, Vector2Scale(Vector2Normalize(Vector2Subtract(a->pos, P.pos)), 10));
+            cash_burst(drop, amt);
+            actor_say(a, a->role != RO_NONE ? "That's all of it! Go!" : "Take it! Don't shoot!");
+            crime(kind, a->pos);
+            honor_add(-3);
+            P.holdupTgt = -1;
+            a->state = AS_FLEE; a->stT = 8;
+        }
+        return;
+    }
+    if (!kpress(KEY_F) || cur_wpn() == WP_LASSO || P.horse >= 0 || P.veh >= 0) return;
+    Actor *a = actor_near(mouseW, 22, holdup_ok);
+    if (!a || vdist(a->pos, P.pos) > 115 || !line_clear((Vector2){P.pos.x, P.pos.y - 6}, (Vector2){a->pos.x, a->pos.y - 6})) return;
+    sfx(SFX_alarm, 0.25f, 1.6f);
+    dnum_text((Vector2){P.pos.x, P.pos.y - 14}, "STICK 'EM UP!", rgba(255, 220, 120, 255));
+    if (a->faction == FA_LAW) { crime(CR_ASSAULT, a->pos); return; }
+    if ((a->flags & AF_ARMED) && rand() % 100 < 40) {
+        a->flags |= AF_ANGRY;
+        actor_say(a, "Like hell!");
+        actor_alert(a, P.pos);
+        crime(CR_ASSAULT, a->pos);
+        return;
+    }
+    a->state = AS_COWER; a->stT = 3;
+    a->vel = (Vector2){0, 0};
+    P.holdupTgt = (int)(a - act);
+    P.holdupT = 0;
+    actor_say(a, "Don't shoot!");
+    noise_at(a->pos, 110, false);
+}
+
+static void drive(float dt) {
+    Vehicle *v = &veh[P.veh];
+    const VehDef *d = &VDEF[v->kind];
+    Vector2 in = {(float)(kdown(KEY_D) || kdown(KEY_RIGHT)) - (float)(kdown(KEY_A) || kdown(KEY_LEFT)), (float)(kdown(KEY_S) || kdown(KEY_DOWN)) - (float)(kdown(KEY_W) || kdown(KEY_UP))};
+    if (testMove.x || testMove.y) in = testMove;
+    float top = d->top * (1 - (1 - terrain_speed(v->pos, 2)) * (1 - d->off));
+    if (v->hp < v->hpMax * 0.3f) top *= 0.7f;
+    if (in.x || in.y) {
+        in = Vector2Normalize(in);
+        float dot = in.x * v->dir.x + in.y * v->dir.y;
+        if (dot < -0.5f && v->spd > 40) v->spd -= d->accel * 2.2f * dt;
+        else {
+            float cur = atan2f(v->dir.y, v->dir.x), want = atan2f(in.y, in.x);
+            float da = wrap_pi(want - cur);
+            float tr = d->turn * (v->spd < 30 ? 2.2f : 1) * dt;
+            cur += clampf(da, -tr, tr);
+            v->dir = (Vector2){cosf(cur), sinf(cur)};
+            v->spd += d->accel * dt * (fabsf(da) < 1.2f ? 1 : 0.3f);
+        }
+    } else v->spd -= d->accel * 0.5f * dt;
+    if (v->spd > top) v->spd -= fminf(v->spd - top, d->accel * 2.5f * dt);
+    if (v->spd < 0) v->spd = 0;
+    Vector2 before = v->pos;
+    bool hit = move_circle(&v->pos, Vector2Scale(v->dir, v->spd * dt), 8);
+    int tx = (int)floorf(v->pos.x / TILE), ty = (int)floorf(v->pos.y / TILE);
+    if (bldAt[ty][tx]) { v->pos = before; hit = true; }
+    if (hit) {
+        float moved = vdist(before, v->pos) / fmaxf(dt, 0.0001f);
+        if (v->spd > 90 && moved < v->spd * 0.5f) {
+            veh_damage(v, v->spd * 0.05f);
+            shake_add(4); sfx_at(SFX_thud, v->pos, 0.6f, 0.8f);
+            dust_puff(v->pos, 6, 50);
+            int fx = (int)floorf((v->pos.x + v->dir.x * 12) / TILE), fy = (int)floorf((v->pos.y + v->dir.y * 12) / TILE);
+            prop_hit(fx, fy, 100, false);
+        }
+        if (moved < v->spd * 0.5f) v->spd *= 0.4f;
+    }
+    if (fabsf(v->dir.x) > 0.25f) v->face = v->dir.x > 0 ? 1 : -1;
+    P.face = v->face;
+    P.pos = v->pos;
+    P.vel = Vector2Scale(v->dir, v->spd);
+}
+
+static void ride(float dt, Vector2 in, bool run) {
+    Horse *h = &horses[P.horse];
+    const BreedDef *b = &BREED[h->breed];
+    if (h->spook > 0) {
+        h->spook -= dt;
+        float a = gtime * 2.3f + sinf(gtime * 5) * 1.5f;
+        Vector2 d = vpolar(a, b->gallop * 0.85f);
+        h->vel = Vector2Lerp(h->vel, d, clampf(dt * 6, 0, 1));
+        // it throws its weight one way, you lean the other; lose your grip and you're in the dirt
+        P.balT -= dt;
+        if (P.balT <= 0) { P.balT = frange(0.5f, 0.85f); P.balPush = P.balPush == 0 ? (rand() & 1 ? 1.f : -1.f) : (rand() % 100 < 65 ? -P.balPush : P.balPush); sfx(SFX_thud, 0.25f, 1.3f); }
+        if (P.balPush != 0) P.bal = fminf(1, P.bal + (in.x * P.balPush > 0.3f ? 1.2f : -(1.4f + 0.2f * b->tier)) * dt);
+        if (move_circle(&h->pos, Vector2Scale(h->vel, dt), 6)) h->vel = Vector2Scale(h->vel, -0.6f);
+        if (P.bal <= 0) {
+            int hi = P.horse;
+            player_dismount();
+            damage_player(8, h->pos);
+            P.dodgeT = 0.3f; P.dodgeDir = vpolar(frange(0, 6.28f), 1);
+            ui_msg("Thrown! Press the key it shows the moment it bucks. Or rope it first.");
+            h->owner = HO_WILD; h->spook = 0;
+            if (P.myHorse == hi) P.myHorse = -1;
+            return;
+        }
+        if (h->spook <= 0) { ui_msg(TextFormat("You broke the %s. It's yours.", b->name)); sfx(SFX_fanfare, 0.4f, 1.2f); }
+        P.pos = h->pos;
+        P.face = h->face = h->vel.x > 0 ? 1 : -1;
+        h->animT += dt * 14;
+        return;
+    }
+    float top = b->speed;
+    if (run && h->stam > 0 && (in.x || in.y)) { top = b->gallop; h->stam -= dt * 100 / b->stam; if (h->stam <= 0) { h->stam = -12; sfx(SFX_error, 0.3f, 0.7f); } }
+    else h->stam = fminf(100, h->stam + dt * (in.x || in.y ? 9 : 22));
+    top *= terrain_speed(h->pos, 1);
+    if (P.carry >= 0) top *= 0.9f;
+    Vector2 want = Vector2Scale(in, top);
+    h->vel = Vector2Lerp(h->vel, want, clampf(dt * (in.x || in.y ? 4.5f : 6), 0, 1));
+    Vector2 before = h->pos;
+    move_slide(&h->pos, Vector2Scale(h->vel, dt), 6);
+    int tx = (int)floorf(h->pos.x / TILE), ty = (int)floorf(h->pos.y / TILE);
+    if (bldAt[ty][tx]) { h->pos = before; h->vel = (Vector2){0, 0}; }
+    float sp = Vector2Length(h->vel);
+    if (sp > 20) {
+        h->animT += dt * sp * 0.075f;
+        if (fabsf(h->vel.x) > 12) h->face = h->vel.x > 0 ? 1 : -1;
+        P.stepT -= dt * sp;
+        if (P.stepT <= 0) { P.stepT = 30; dust_puff((Vector2){h->pos.x - h->face * 6, h->pos.y}, sp > b->speed + 10 ? 2 : 1, 14); if (sp > 60) sfx(SFX_thud, 0.07f, frange(1.5f, 1.9f)); }
+    }
+    P.pos = h->pos;
+    P.vel = h->vel;
+}
+
+void player_die(void) {
+    if (P.dead) return;
+    P.dead = true;
+    P.deadT = 0;
+    P.deadeye = false;
+    if (P.horse >= 0) player_dismount();
+    if (P.veh >= 0) player_exit_veh();
+    sfx(SFX_die_player, 0.7f, 1);
+    G.deaths++;
+}
+
+void player_respawn(void) {
+    int t = nearest_town(P.pos, G.bounty > 0 || G.heat > 0);
+    int loss = P.money / 10;
+    if (loss > 150) loss = 150;
+    if (G.bounty > 0 || G.heat > 0) { int fine = (int)G.bounty; if (fine > P.money - loss) fine = P.money - loss; loss += fine; }
+    P.money -= loss;
+    law_clear();
+    G.bounty = 0;
+    if (P.carry >= 0) { act[P.carry].on = false; P.carry = -1; }
+    for (int i = 0; i < MAX_BOUNTY; i++) if (bounties[i].state == BS_ALIVE || bounties[i].state == BS_DEAD) { bounties[i].state = BS_ACTIVE; bounties[i].actor = -1; }
+    // your horse and your motor survive you
+    bool hasH = P.myHorse >= 0 && horses[P.myHorse].on, hasV = P.myVeh >= 0 && veh[P.myVeh].on && veh[P.myVeh].dieT <= 0;
+    Horse hs = {0};
+    Vehicle vs = {0};
+    if (hasH) hs = horses[P.myHorse];
+    if (hasV) vs = veh[P.myVeh];
+    actors_clear();
+    ai_reset();
+    if (hasH) { horses[0] = hs; horses[0].rider = -1; horses[0].spook = 0; horses[0].callT = 0; horses[0].vel = (Vector2){0, 0}; horses[0].owner = HO_PLAYER; P.myHorse = 0; }
+    if (hasV) { veh[0] = vs; veh[0].driver = -1; veh[0].spd = 0; P.myVeh = 0; }
+    memset(bul, 0, sizeof bul);
+    P.dead = false;
+    P.hp = P.hpMax; P.eye = P.eyeMax; P.stam = 100;
+    P.invT = 2;
+    P.pos = (Vector2){towns[t].docX * TILE + 8.f, towns[t].docY * TILE + 8.f};
+    P.pos = find_free(P.pos, 80);
+    if (P.myHorse >= 0 && horses[P.myHorse].on) horses[P.myHorse].pos = find_free((Vector2){P.pos.x + 22, P.pos.y + 8}, 60);
+    G.day += 0.25f;
+    G.state = ST_PLAY;
+    G.fade = 1; G.fadeDir = -1;
+    story_spawn_check();
+    spawnNow = true;
+    update_camera(0, true);
+    ui_msg(loss > 0 ? TextFormat("Patched up in %s. It cost you $%d.", towns[t].name, loss) : TextFormat("You come to in %s.", towns[t].name));
+    save_write();
+}
+
+void player_update(float dt) {
+    if (P.dead) {
+        P.deadT += dt;
+        if (P.deadT > 1.4f && G.state == ST_PLAY) { G.state = ST_DEAD; G.deathT = 0; }
+        return;
+    }
+    if (P.invT > 0) P.invT -= dt;
+    if (P.hurtFlash > 0) P.hurtFlash -= dt;
+    if (P.fireCd > 0) P.fireCd -= dt;
+    if (P.recoil > 0) P.recoil -= dt * 7;
+    if (P.meleeT > 0) P.meleeT -= dt;
+    if (P.whistleT > 0) P.whistleT -= dt;
+    P.regenT += dt;
+    if (P.regenT > 7 && P.hp < P.hpMax * 0.4f) P.hp = fminf(P.hpMax * 0.4f, P.hp + dt * 2.5f);
+    Vector2 from = {P.pos.x, P.pos.y - (P.horse >= 0 ? 14 : 6)};
+    P.aim = angle_to(from, mouseW);
+    if (P.veh < 0 && P.dodgeT <= 0) P.face = cosf(P.aim) >= 0 ? 1 : -1;
+
+    // weapons
+    int prev = P.wcur;
+    for (int k = 0; k < 5; k++) if (kpress(KEY_ONE + k) && slot_ok(k)) P.wcur = k;
+    float wh = GetMouseWheelMove();
+    if (wh != 0) { int s = P.wcur; for (int k = 0; k < 5; k++) { s = (s + (wh < 0 ? 1 : 4)) % 5; if (slot_ok(s)) break; } P.wcur = s; }
+    if (kpress(KEY_Q) && slot_ok(P.wlast)) P.wcur = P.wlast;
+    if (!slot_ok(P.wcur)) P.wcur = 0;
+    if (P.wcur != prev) { P.wlast = prev; P.reloadT = 0; P.fireCd = fmaxf(P.fireCd, 0.18f); P.lassoOut = false; sfx(SFX_swap, 0.35f, 1.2f); }
+    int w = cur_wpn();
+    if (kpress(KEY_R)) start_reload();
+    if (P.reloadT > 0) {
+        P.reloadT -= dt;
+        if (P.reloadT <= 0) {
+            const WeaponDef *d = &WDEF[w];
+            int n = d->mag - P.mag[w];
+            if (n > P.ammo[d->ammo]) n = P.ammo[d->ammo];
+            P.mag[w] += n; P.ammo[d->ammo] -= n;
+            sfx(SFX_swap, 0.5f, 1.4f);
+        }
+    }
+    // dead eye
+    bool wantEye = mdown(MOUSE_BUTTON_RIGHT) && P.eye > 0 && (P.deadeye || P.eye > 12);
+    if (wantEye && !P.deadeye) sfx(SFX_skill, 0.4f, 0.7f);
+    P.deadeye = wantEye;
+    if (P.deadeye) { P.eye -= dt * 26; if (P.eye <= 0) { P.eye = 0; P.deadeye = false; } }
+    else P.eye = fminf(P.eyeMax, P.eye + dt * 3.5f);
+
+    if (kpress(KEY_B)) { P.masked = !P.masked; sfx(SFX_swap, 0.3f, 1.5f); ui_msg(P.masked ? "Bandana up. Witnesses won't pin a name on you so easy." : "Bandana down."); }
+    if (kpress(KEY_T) && P.tonics > 0 && P.hp < P.hpMax) { P.tonics--; P.hp = fminf(P.hpMax, P.hp + 50); sfx(SFX_heal, 0.6f, 1); part_burst((Vector2){P.pos.x, P.pos.y - 8}, 8, 30, 0.6f, 2, rgba(120, 255, 140, 255), PA_DOT); }
+    static float campT;
+    if (kdown(KEY_C) && P.horse < 0 && P.veh < 0 && !P.inside) {
+        campT += dt;
+        if (campT > 1.1f) {
+            campT = 0;
+            if (G.heat > 0 || G.combatT > 0) ui_msg("No time to rest with lead in the air.");
+            else if (G.curTown >= 0) ui_msg("Folks in town rent rooms. Try the saloon.");
+            else ui_open(-2, -1);
+        }
+    } else campT = 0;
+    if (kpress(KEY_G) && P.dynamite > 0 && P.fireCd <= 0) { P.dynamite--; throw_dynamite(player_hand(), mouseW, true); P.fireCd = 0.7f; }
+    if (kpress(KEY_H) && P.whistleT <= 0) {
+        P.whistleT = 2;
+        sfx(SFX_teleport, 0.35f, 1.9f);
+        if (P.myHorse >= 0 && horses[P.myHorse].on && P.horse < 0) {
+            Horse *h = &horses[P.myHorse];
+            if (P.inside) ui_msg("Your horse won't come indoors.");
+            else {
+                if (vdist(h->pos, P.pos) > 420) {
+                    for (int k = 0; k < 16; k++) {
+                        Vector2 q = {P.pos.x + cosf(k * 0.39f + gtime) * 300, P.pos.y + sinf(k * 0.39f + gtime) * 190};
+                        if (!solid_at(q.x, q.y) && walk_clear(q, (Vector2){q.x + 1, q.y})) { h->pos = q; break; }
+                    }
+                }
+                h->callT = 9;
+            }
+        } else if (P.horse < 0) ui_msg("You have no horse. Buy, tame or steal one.");
+    }
+
+    Vector2 in = {(float)(kdown(KEY_D) || kdown(KEY_RIGHT)) - (float)(kdown(KEY_A) || kdown(KEY_LEFT)), (float)(kdown(KEY_S) || kdown(KEY_DOWN)) - (float)(kdown(KEY_W) || kdown(KEY_UP))};
+    if (testMove.x || testMove.y) in = testMove;
+    if (in.x || in.y) in = Vector2Normalize(in);
+    bool run = kdown(KEY_LEFT_SHIFT) || kdown(KEY_RIGHT_SHIFT);
+    if (P.veh >= 0) drive(dt);
+    else if (P.horse >= 0) ride(dt, in, run);
+    else {
+        if (P.dodgeT > 0) {
+            P.dodgeT -= dt;
+            move_circle(&P.pos, Vector2Scale(P.dodgeDir, 190 * dt), 4);
+        } else {
+            P.sprint = run && P.stam > 0 && (in.x || in.y) && P.carry < 0;
+            if (P.sprint) P.stam -= dt * 20; else P.stam = fminf(100, P.stam + dt * 16);
+            if (P.stam <= 0) P.stam = -10;
+            P.vel = Vector2Scale(in, player_speed());
+            move_slide(&P.pos, Vector2Scale(P.vel, dt), 4);
+            if (in.x || in.y) {
+                P.walkT += dt * (P.sprint ? 1.35f : 1);
+                P.stepT -= dt * Vector2Length(P.vel);
+                if (P.stepT <= 0) { P.stepT = 26; if (!P.inside) dust_puff(P.pos, 1, 8); }
+            }
+            if (kpress(KEY_SPACE) && (in.x || in.y) && P.stam > 15 && P.carry < 0) {
+                P.dodgeT = 0.3f; P.dodgeDir = in; P.invT = fmaxf(P.invT, 0.3f); P.stam -= 22;
+                sfx(SFX_dodge, 0.4f, 1);
+                dust_puff(P.pos, 4, 30);
+            }
+        }
+    }
+    P.pos.x = clampf(P.pos.x, 40, WORLD_W - 40);
+    P.pos.y = clampf(P.pos.y, 40, WORLD_H - 40);
+
+    if (inputLock) {
+        if (!mdown(MOUSE_BUTTON_LEFT) && !kdown(KEY_E)) inputLock = false;
+        P.lmbBuf = 0;
+    } else if (mpress(MOUSE_BUTTON_LEFT)) P.lmbBuf = 0.22f;
+    else if (P.lmbBuf > 0) P.lmbBuf -= dt;
+    find_interact();
+    if (P.dodgeT <= 0) {
+        interact(dt);
+        holdup(dt);
+        if (P.useT <= 0 && P.holdupTgt < 0) fire(dt);
+        else if (P.holdupTgt >= 0 && mpress(MOUSE_BUTTON_LEFT)) { P.holdupTgt = -1; fire(dt); }
+    }
+    lasso_update(dt);
+    if (P.carry >= 0) {
+        Actor *a = &act[P.carry];
+        if (!a->on || a->state != AS_CARRIED) P.carry = -1;
+        else a->pos = P.pos;
+    }
+    // say so when you cross into new country, and warn if it is over your head
+    static const char *lastReg;
+    static float regCd;
+    if (regCd > 0) regCd -= dt;
+    const char *rn = region_name(P.pos);
+    if (rn != lastReg && regCd <= 0) {
+        if (lastReg && G.curTown < 0 && !P.inside && G.combatT <= 0) {
+            bool rough = region_tier(P.pos) >= 3 && G.chapter < 3 && !G.won;
+            ui_msg(TextFormat(rough ? "%s. Hard country - the guns out here are better than yours." : "%s", rn));
+        }
+        lastReg = rn;
+        regCd = 8;
+    }
+    int t = town_at(P.pos);
+    if (t != G.curTown) {
+        G.curTown = t;
+        if (t >= 0) {
+            if (!towns[t].found) { towns[t].found = true; ui_banner(towns[t].name, towns[t].lawless ? "No law here. Mind your back." : t == TN_FORT ? "United States Marshals" : region_name(P.pos)); sfx(SFX_fanfare, 0.3f, 1); }
+            board_refresh(t, false);
+            if (G.heat == 0) save_write();
+        }
+    }
+}
+
+void player_weapon_draw(void) {
+    int w = cur_wpn();
+    const WeaponDef *d = &WDEF[w];
+    Vector2 h = player_hand();
+    float ang = P.aim;
+    bool flip = cosf(ang) < 0;
+    if (P.meleeT > 0) ang += (P.face > 0 ? 1 : -1) * (0.9f - P.meleeT * 8);
+    if (P.reloadT > 0) ang = P.face > 0 ? 0.9f : PI - 0.9f;
+    float rc = P.recoil > 0 ? P.recoil * 2.2f : 0;
+    Vector2 p = {h.x - cosf(ang) * rc, h.y - sinf(ang) * rc};
+    if (d->cls == WC_LASSO) {
+        if (P.lassoOut) {
+            Vector2 e = P.lassoPos;
+            if (P.lassoT < 0.2f) e = Vector2Lerp(h, P.lassoPos, P.lassoT / 0.2f);
+            Vector2 a = {h.x - icam.x, h.y - icam.y}, b = {e.x - icam.x, e.y - icam.y};
+            Vector2 mid = {(a.x + b.x) / 2, (a.y + b.y) / 2 + 5};
+            DrawLineV(a, mid, rgba(200, 168, 104, 255)); DrawLineV(mid, b, rgba(200, 168, 104, 255));
+            DrawEllipseLines((int)b.x, (int)b.y, 7, 4, rgba(200, 168, 104, 255));
+        } else spr_rot(WSPR[d->ws], p.x, p.y, gtime * 9, false, WHITE);
+        spr(SP_HAND, h.x, h.y, false, WHITE);
+        return;
+    }
+    if ((w == WP_DYNAMITE && P.dynamite <= 0) || (w == WP_KNIFE && P.knives <= 0)) return;
+    spr_rot(WSPR[d->ws], p.x, p.y, ang, flip, WHITE);
+    spr(SP_HAND, p.x, p.y, false, WHITE);
+}
+
+void player_draw(void) {
+    int base = CHSPR[P.masked ? CH_PLAYERM : CH_PLAYER];
+    bool flip = P.face < 0;
+    if (P.dead) {
+        spr(SP_SHADOW, P.pos.x, P.pos.y + 1, false, rgba(255, 255, 255, 90));
+        spr_rot_piv(base, P.pos.x, P.pos.y - 2, 8, 8, 1.5708f * P.face, false, rgba(200, 200, 200, 255));
+        return;
+    }
+    bool blink = P.invT > 0 && P.hurtFlash <= 0 && P.dodgeT <= 0 && ((int)(P.invT * 20)) % 2;
+    if (P.veh >= 0) { veh_draw(&veh[P.veh]); return; }
+    if (P.horse >= 0) {
+        horse_draw(&horses[P.horse], P.masked ? CH_PLAYERM : CH_PLAYER, false);
+        if (P.carry >= 0) spr_rot_piv(CHSPR[ADEF[act[P.carry].type].ch], P.pos.x - horses[P.horse].face * 8, P.pos.y - 13, 8, 8, 1.5708f, false, rgba(230, 230, 230, 255));
+        if (!blink) player_weapon_draw();
+        if (horses[P.horse].spook > 0 && !ghostOn) {
+            int bx = (int)(P.pos.x - icam.x), by = (int)(P.pos.y - 40 - icam.y);
+            DrawRectangle(bx - 17, by - 1, 34, 5, rgba(20, 12, 28, 255));
+            DrawRectangle(bx - 16, by, (int)(32 * clampf(P.bal, 0, 1)), 3, P.bal < 0.35f ? rgba(255, 96, 80, 255) : rgba(255, 214, 90, 255));
+            if (P.balPush != 0) {
+                const char *k = P.balPush > 0 ? "D >" : "< A";
+                int tw = MeasureText(k, 20);
+                DrawText(k, bx - tw / 2 + 1, by - 21, 20, rgba(20, 12, 28, 255));
+                DrawText(k, bx - tw / 2, by - 22, 20, ((int)(gtime * 10) & 1) ? rgba(255, 244, 200, 255) : rgba(255, 214, 90, 255));
+            }
+        }
+        return;
+    }
+    bool moving = Vector2Length(P.vel) > 12 && P.dodgeT <= 0;
+    int frame = moving ? 2 + ((int)(P.walkT * 10)) % 4 : ((int)(gtime * 2)) % 2;
+    spr(SP_SHADOW, P.pos.x, P.pos.y + 1, false, rgba(255, 255, 255, 90));
+    if (blink) return;
+    if (P.dodgeT > 0) {
+        spr_rot_piv(base + frame, P.pos.x, P.pos.y - 7, 8, 8, P.dodgeT / 0.3f * 6.28f * P.face, false, WHITE);
+        return;
+    }
+    bool behind = sinf(P.aim) < -0.45f;
+    if (behind) player_weapon_draw();
+    spr(base + frame, P.pos.x, P.pos.y, flip, WHITE);
+    if (P.hurtFlash > 0) spr_solid(base + frame, P.pos.x, P.pos.y, flip, rgba(255, 60, 60, (int)(200 * P.hurtFlash / 0.35f)));
+    if (P.carry >= 0) spr_rot_piv(CHSPR[ADEF[act[P.carry].type].ch], P.pos.x - P.face * 2, P.pos.y - 16, 8, 8, 1.5708f, false, rgba(230, 230, 230, 255));
+    if (!behind) player_weapon_draw();
+    if (P.useT > 0 && !ghostOn) {
+        int wd = (int)(16 * clampf(P.useT / fmaxf(P.useNeed, 0.1f), 0, 1));
+        DrawRectangle((int)(P.pos.x - 9 - icam.x), (int)(P.pos.y - 24 - icam.y), 18, 4, rgba(20, 12, 28, 255));
+        DrawRectangle((int)(P.pos.x - 8 - icam.x), (int)(P.pos.y - 23 - icam.y), wd, 2, rgba(255, 214, 90, 255));
+    }
+}

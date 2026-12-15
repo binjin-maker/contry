@@ -1,0 +1,167 @@
+from art import *
+from ga_props import wheel
+
+HB = [
+    "...................oo.o...",
+    "..................ohhoho..",
+    ".................ommhhhoo.",
+    "................ommhhhhhho",
+    "................omhhhhehho",
+    "...............ommhhhhhhno",
+    "..............ommhhhhoooo.",
+    "..ooooooooooooommhhhho....",
+    ".omhhhhhhhhhhhhhhhhhho....",
+    "ommhhhhhhhhhhhhhhhhhho....",
+    "omohhhhhhhhhhhhhhhhho.....",
+    "omohhhhhhhhhhhhhhhhho.....",
+    "omo.oHHHHHHHHHHHHHho......",
+]
+SADDLE = [
+    "...oooo...",
+    "..oSSSSoo.",
+    ".oSssSSSSo",
+    ".obbbbbbbo",
+    ".oyyyyyyyo",
+    ".obbbbbbbo",
+    "..ooosooo.",
+    "....oso...",
+    "....ooo...",
+]
+COATS = [
+    ("NAG", dict(h="9a8a78", H="7a6a5a", m="5a5048", n="6a5a4e"), None),
+    ("BAY", dict(h="8a5a36", H="6a4228", m="2a2028", n="5a3a26"), None),
+    ("PINTO", dict(h="8a5a36", H="6a4228", m="f0ece0", n="5a3a26"), [(4, 8, 4, 3), (11, 9, 5, 3), (17, 3, 3, 2), (8, 11, 3, 2)]),
+    ("APPA", dict(h="b8b0a4", H="8e867c", m="4a4440", n="7a6e66"), "spots"),
+    ("PALO", dict(h="e0b860", H="b8904a", m="f8f0d8", n="b08848"), None),
+    ("CHEST", dict(h="b0603a", H="8a4628", m="7a3a22", n="6a3a26"), None),
+    ("BLACK", dict(h="3a3440", H="2a2430", m="15101c", n="2a2430"), None),
+    ("WHITE", dict(h="f0ece4", H="c8c4bc", m="d8d4cc", n="d8b0a8"), None),
+]
+POSES = [
+    ((5, 17), (7, 17), (16, 17), (18, 17), 0),
+    ((1, 16), (3, 17), (22, 15), (20, 16), 0),
+    ((5, 17), (8, 15), (19, 17), (15, 16), -1),
+    ((9, 16), (7, 17), (13, 16), (15, 17), -1),
+    ((3, 17), (6, 16), (20, 16), (17, 17), 0),
+]
+
+def horse(pal, marks, pose, saddle):
+    P = {"o": OUTLINE, "e": hx("1b1424")}
+    P.update({k: hx(v) for k, v in pal.items()})
+    nh, fh, nf, ff, bob = POSES[pose]
+    legs = new(26, 19)
+    hoof = hx("2a2028")
+    for hip, ft, col in (((6, 12), fh, P["H"]), ((18, 12), ff, P["H"]), ((5, 12), nh, P["h"]), ((16, 12), nf, P["h"])):
+        line(legs, [hip, ft], col, 2)
+        rect(legs, ft[0], ft[1], ft[0] + 1, ft[1] + 1, hoof)
+    out = outline(legs)
+    body = ascii_img(HB, P)
+    bp = body.load()
+    if marks == "spots":
+        for (x, y) in ((3, 9), (5, 8), (6, 10), (4, 11), (8, 9), (7, 11), (2, 10)):
+            if bp[x, y] == P["h"]: bp[x, y] = hx("4a4440")
+    elif marks:
+        for (x0, y0, w, h) in marks:
+            for y in range(y0, y0 + h):
+                for x in range(x0, x0 + w):
+                    if bp[x, y] in (P["h"], P["H"]) and (x + y * 2) % 7: bp[x, y] = hx("f0ece0")
+    if saddle:
+        paste(body, ascii_img(SADDLE, {"o": OUTLINE, "S": hx("7a4a2a"), "s": hx("9a6a3e"), "b": hx("b04a3a"), "B": hx("e8c84a")}), 7, 4)
+    paste(out, body, 1, 1 + bob)
+    return out
+
+HORSES = []
+for key, pal, marks in COATS:
+    group(f"H_{key}", [horse(pal, marks, p, s) for s in (0, 1) for p in range(5)], 14, 19)
+    HORSES.append(key)
+defines.append("enum { " + ", ".join(f"HC_{k}" for k in HORSES) + ", HC_COUNT };")
+extra_h.append("static const short HORSESPR[HC_COUNT] = {" + ",".join(f"SP_H_{k}" for k in HORSES) + "};")
+
+# ---------------------------------------------------------------- vehicles (side view, facing right)
+BRASS, BRD = hx("d8a830"), hx("9a7420")
+def lampf(im, x, y):
+    rect(im, x, y, x + 2, y + 2, BRASS); im.putpixel((x + 2, y + 1), hx("fff4c0"))
+
+def veh_buggy(f):
+    im = new(32, 24)
+    bd, bdd = hx("5a3a26"), hx("3a2416")
+    rect(im, 6, 10, 24, 15, bd); rect(im, 6, 10, 24, 10, hx("7a5236")); rect(im, 6, 15, 24, 15, bdd)
+    rect(im, 4, 4, 10, 12, hx("3a3440")); rect(im, 5, 1, 7, 4, hx("4a4450")); rect(im, 4, 0, 8, 1, hx("2a2430"))
+    rect(im, 5, 6, 9, 6, BRASS); rect(im, 5, 10, 9, 10, BRASS)
+    rect(im, 12, 6, 18, 10, hx("7a2e26")); rect(im, 12, 4, 13, 9, hx("7a2e26"))
+    line(im, [(22, 10), (24, 4)], hx("3a3440")); rect(im, 23, 3, 26, 4, hx("3a3440"))
+    rect(im, 24, 11, 27, 13, bd); lampf(im, 27, 9)
+    o = outline(im)
+    paste(o, outline(wheel(13, True, hx("8a2a26"), f)), 3, 11)
+    paste(o, outline(wheel(10, True, hx("8a2a26"), f)), 20, 14)
+    return o
+
+def veh_motor(f):
+    im = new(34, 24)
+    g, gd, gl = hx("2f5a3a"), hx("1f3e28"), hx("4a7a52")
+    rect(im, 5, 11, 28, 16, g); rect(im, 5, 11, 28, 11, gl); rect(im, 5, 16, 28, 16, gd)
+    rect(im, 5, 13, 28, 13, BRASS)
+    rect(im, 3, 6, 11, 12, g); rect(im, 3, 6, 11, 6, gl); rect(im, 4, 8, 10, 8, gd); rect(im, 4, 10, 10, 10, gd)
+    rect(im, 13, 7, 20, 11, hx("3a2416")); rect(im, 13, 4, 14, 10, hx("3a2416")); rect(im, 13, 4, 14, 4, hx("5a3a26"))
+    line(im, [(24, 11), (22, 5)], hx("3a3440")); ell(im, 19, 3, 24, 6, None, hx("3a3440"))
+    poly(im, [(28, 11), (31, 13), (31, 16), (28, 16)], g); lampf(im, 30, 9)
+    rect(im, 1, 14, 3, 15, hx("5a5a66"))
+    o = outline(im)
+    paste(o, outline(wheel(12, True, hx("d8c088"), f)), 4, 12)
+    paste(o, outline(wheel(11, True, hx("d8c088"), f)), 21, 13)
+    return o
+
+def veh_runabout(f):
+    im = new(34, 22)
+    r_, rd, rl = hx("b0302a"), hx("7a2018"), hx("d8503a")
+    rect(im, 6, 10, 26, 15, r_); rect(im, 6, 10, 26, 10, rl); rect(im, 6, 15, 26, 15, rd)
+    poly(im, [(26, 15), (30, 15), (31, 9), (29, 5), (27, 5), (28, 9), (26, 10)], r_)
+    line(im, [(29, 5), (31, 9)], rl)
+    rect(im, 10, 5, 17, 10, hx("2a2430")); rect(im, 10, 2, 11, 9, hx("2a2430")); rect(im, 10, 2, 11, 2, hx("4a4450"))
+    line(im, [(24, 10), (21, 4)], hx("3a3440")); ell(im, 18, 2, 23, 5, None, hx("3a3440"))
+    rect(im, 6, 12, 26, 12, BRASS); lampf(im, 30, 11)
+    rect(im, 3, 11, 5, 14, rd)
+    poly(im, [(2, 16), (8, 13), (14, 16)], hx("1a1420")); poly(im, [(19, 16), (25, 13), (31, 16)], hx("1a1420"))
+    o = outline(im)
+    paste(o, outline(wheel(11, True, hx("e8e0c8"), f)), 3, 11)
+    paste(o, outline(wheel(11, True, hx("e8e0c8"), f)), 21, 11)
+    return o
+
+def veh_war(f):
+    im = new(44, 30)
+    st, sd, sl = hx("6a6e7a"), hx("4a4e5a"), hx("8a8e9a")
+    rect(im, 3, 8, 38, 22, st); rect(im, 3, 8, 38, 9, sl); rect(im, 3, 21, 38, 22, sd)
+    for x in range(5, 38, 4):
+        im.putpixel((x, 11), sl); im.putpixel((x, 19), sd)
+    for x in (12, 22, 32): rect(im, x, 8, x, 22, sd)
+    rect(im, 26, 12, 34, 14, hx("1a1420")); rect(im, 14, 12, 19, 14, hx("1a1420"))
+    poly(im, [(38, 10), (43, 16), (43, 22), (38, 22)], st); line(im, [(38, 10), (43, 16)], sl)
+    rect(im, 6, 2, 9, 8, hx("3a3440")); rect(im, 5, 1, 10, 2, hx("2a2430"))
+    rect(im, 18, 4, 26, 8, sd); rect(im, 26, 5, 36, 6, hx("3a3440")); rect(im, 26, 4, 36, 4, hx("8a8a96")); rect(im, 26, 7, 36, 7, hx("8a8a96"))
+    rect(im, 3, 15, 38, 15, hx("9a2a26"))
+    o = outline(im)
+    for x in (5, 17, 29): paste(o, outline(wheel(11, True, hx("5a5a66"), f)), x, 19)
+    return o
+
+def veh_coach(f):
+    im = new(42, 30)
+    r_, rd, yl = hx("9a2a26"), hx("6a1a18"), hx("e8c040")
+    poly(im, [(8, 8), (32, 8), (33, 20), (30, 23), (10, 23), (7, 20)], r_)
+    rect(im, 8, 8, 32, 9, hx("c04a3a")); line(im, [(7, 20), (10, 23), (30, 23), (33, 20)], rd)
+    rect(im, 6, 6, 34, 8, hx("3a2416")); rect(im, 8, 3, 20, 6, hx("7a5a3a")); rect(im, 22, 4, 30, 6, hx("5a4a3a"))
+    rect(im, 11, 11, 16, 16, hx("9fd0e0")); rect(im, 11, 11, 16, 11, hx("d0f0ff")); rect(im, 24, 11, 29, 16, hx("9fd0e0")); rect(im, 24, 11, 29, 11, hx("d0f0ff"))
+    rect(im, 18, 10, 22, 21, rd); im.putpixel((21, 16), yl)
+    rect(im, 8, 18, 32, 18, yl)
+    rect(im, 33, 12, 38, 14, hx("3a2416")); rect(im, 33, 8, 34, 12, hx("3a2416")); rect(im, 37, 14, 40, 16, hx("5a3a26"))
+    rect(im, 2, 14, 7, 20, hx("5a3a26")); rect(im, 2, 14, 7, 14, hx("7a5236"))
+    o = outline(im)
+    paste(o, outline(wheel(14, True, yl, f)), 5, 16)
+    paste(o, outline(wheel(11, True, yl, f)), 27, 19)
+    return o
+
+VEH = [("BUGGY", veh_buggy, (-1, -12)), ("MOTOR", veh_motor, (1, -12)), ("RUNABOUT", veh_runabout, (-2, -11)), ("WAR", veh_war, (2, -22)), ("COACH", veh_coach, (17, -18))]
+for key, fn, seat in VEH:
+    group(f"V_{key}", [fn(0), fn(1)], "bc")
+defines.append("enum { " + ", ".join(f"VK_{k}" for k, _, _ in VEH) + ", VK_COUNT };")
+extra_h.append("static const short VEHSPR[VK_COUNT] = {" + ",".join(f"SP_V_{k}" for k, _, _ in VEH) + "};")
+extra_h.append("static const signed char VEHSEAT[VK_COUNT][2] = {" + ",".join(f"{{{s[0]},{s[1]}}}" for _, _, s in VEH) + "};")

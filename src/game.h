@@ -1,0 +1,540 @@
+#pragma once
+#include "raylib.h"
+#include "raymath.h"
+#include <math.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include "assets_gen.h"
+
+#define GAME_VERSION "1.0.1"
+#define GAME_NAME "Drygulch"
+#define TILE 16
+#define MAP_W 560
+#define MAP_H 400
+#define WORLD_W (MAP_W * TILE)
+#define WORLD_H (MAP_H * TILE)
+#define RAIL_Y 108
+#define MAX_ACT 240
+#define MAX_HORSE 72
+#define MAX_VEH 14
+#define MAX_BUL 500
+#define MAX_PART 2000
+#define MAX_PICK 260
+#define MAX_DMG 80
+#define MAX_BLD 150
+#define MAX_SPAWN 900
+#define MAX_POI 48
+#define MAX_BOUNTY 20
+#define MAX_RP 1500
+#define MAX_CP 420
+#define NTOWN 5
+#define NCHAPTER 7
+#define NHEIST 5
+
+static inline float clampf(float v, float a, float b) { return v < a ? a : v > b ? b : v; }
+static inline float frand(void) { return (float)rand() / (float)RAND_MAX; }
+static inline float frange(float a, float b) { return a + (b - a) * frand(); }
+static inline int irange(int a, int b) { return a + rand() % (b - a + 1); }
+static inline float angle_to(Vector2 a, Vector2 b) { return atan2f(b.y - a.y, b.x - a.x); }
+static inline Vector2 vpolar(float ang, float len) { return (Vector2){cosf(ang) * len, sinf(ang) * len}; }
+static inline float vdist(Vector2 a, Vector2 b) { return hypotf(a.x - b.x, a.y - b.y); }
+static inline Color rgba(int r, int g, int b, int a) { return (Color){(unsigned char)r, (unsigned char)g, (unsigned char)b, (unsigned char)a}; }
+static inline Color cfade(Color c, float a) { c.a = (unsigned char)clampf(c.a * a, 0, 255); return c; }
+static inline Vector2 v2(float x, float y) { return (Vector2){x, y}; }
+static inline Vector2 tcenter(int tx, int ty) { return (Vector2){tx * TILE + 8.f, ty * TILE + 8.f}; }
+static inline float wrap_pi(float a) { while (a > PI) a -= 2 * PI; while (a < -PI) a += 2 * PI; return a; }
+
+enum { T_SAND, T_DUNE, T_HARD, T_SALT, T_ROCK, T_SCRUB, T_DIRT, T_ROAD, T_WATER, T_WOOD, T_BOARD, T_STONE, T_TILE, T_COUNT };
+enum { W_NONE, W_CLIFF, W_WOOD, W_ADOBE, W_STONE, W_LOG };
+enum { TF_RAIL = 1, TF_TOWN = 2, TF_INSIDE = 4, TF_ROAD = 8, TF_KEEP = 16, TF_DOOR = 32 };
+enum { ST_TITLE, ST_PLAY, ST_DEAD, ST_END };
+enum { PA_DOT, PA_SPARK, PA_SMOKE, PA_RING, PA_FLASH, PA_SQUARE, PA_EMBER, PA_SHARD, PA_DUST };
+enum { FA_CIV, FA_LAW, FA_OUTLAW, FA_ANIMAL };
+enum { TN_GULCH, TN_COPPER, TN_LAZARO, TN_PERDITION, TN_FORT };
+
+// actor types
+enum {
+    AT_MAN1, AT_MAN2, AT_MAN3, AT_MAN4, AT_MAN5, AT_MINER, AT_RICH, AT_WOMAN1, AT_WOMAN2, AT_WOMAN3, AT_WOMAN4, AT_VAQUERO, AT_SENORA,
+    AT_SHOPKEEP, AT_BARTENDER, AT_DOC, AT_BANKER, AT_SMITH, AT_GUNSMITH, AT_FENCE, AT_CLERK,
+    AT_SHERIFF, AT_DEPUTY, AT_MARSHAL, AT_GUARD, AT_SOLDIER,
+    AT_BANDIT, AT_RIFLEMAN, AT_SHOTGUNNER, AT_BRUTE, AT_KNIFER, AT_DYNAMITER, AT_SHARP, AT_BHUNTER, AT_GATLING,
+    AT_PETE, AT_DOLORES, AT_MADDOG, AT_PREACHER, AT_IKE, AT_ROSA, AT_CRANE,
+    AT_SNAKE, AT_COYOTE, AT_COUGAR, AT_WOLF, AT_COW, AT_CHICKEN, AT_VULTURE, AT_COUNT
+};
+enum { AF_KEEPER = 1, AF_ARMED = 2, AF_BOSS = 4, AF_TARGET = 8, AF_PURSUER = 16, AF_ANGRY = 32, AF_ROBBED = 64, AF_STATIC = 128,
+       AF_HEAVY = 256, AF_NOFLEE = 512, AF_AMBUSH = 1024, AF_TRAVELER = 2048, AF_NOLOOT = 4096, AF_ESCORT = 8192, AF_STORY = 16384 };
+// ai states
+enum { AS_IDLE, AS_WANDER, AS_FLEE, AS_COWER, AS_FIGHT, AS_HUNT, AS_SURRENDER, AS_DOWN, AS_TIED, AS_CARRIED, AS_DEAD, AS_SIT, AS_RETURN, AS_JAILED, AS_RIDE };
+// roles of keepers (what E does)
+enum { RO_NONE, RO_STORE, RO_GUNS, RO_SALOON, RO_DOC, RO_BANK, RO_STABLE, RO_SHERIFF, RO_STAGE, RO_GARAGE, RO_FENCE, RO_HOTEL, RO_STATION };
+// weapons
+enum { WC_PISTOL, WC_RIFLE, WC_SHOTGUN, WC_THROW, WC_LASSO, WC_GATLING };
+enum { AM_PISTOL, AM_RIFLE, AM_SHELL, AM_NONE };
+enum {
+    WP_RUSTY, WP_CATTLEMAN, WP_SCHOFIELD, WP_PEACEMAKER, WP_MAUSER, WP_GOLDEN, WP_SAWED,
+    WP_VARMINT, WP_REPEATER, WP_BOLT, WP_BUFFALO, WP_LONGTOM, WP_DOUBLE, WP_PUMP,
+    WP_KNIFE, WP_DYNAMITE, WP_LASSO, WP_GATLING, WP_COUNT
+};
+typedef struct {
+    const char *name, *desc;
+    unsigned char cls, ammo, mag, pellets, tier, ws, sfx, slot;
+    short dmg, price;
+    float rate, reload, spread, range, speed;
+} WeaponDef;
+extern const WeaponDef WDEF[WP_COUNT];
+
+typedef struct {
+    const char *name;
+    short ch, hp;
+    float speed;
+    unsigned char faction, wpn, tier;
+    float react, aimErr, range;
+    unsigned flags;
+    short cash;
+} ActorDef;
+extern const ActorDef ADEF[AT_COUNT];
+
+typedef struct {
+    bool on;
+    short type, spawn, mount, bounty, bld, town;
+    unsigned char faction, state, role, tier;
+    unsigned flags;
+    Vector2 pos, vel, home, tgt, knock, lastSeen;
+    float hp, hpMax, t, stT, fireCd, reactT, animT, flash, aim, recoil, reloadT, strafeT, barkT, stun, burn, seeT, abT, abT2, speedMul, roped;
+    int face, mag, cash, strafeDir, phase, tint;
+    bool sees, koed, alive;
+    bool introd;
+    char name[28];
+    char bark[40];
+} Actor;
+
+typedef struct {
+    bool on;
+    unsigned char coat, breed, owner, saddled;
+    Vector2 pos, vel, home;
+    float hp, hpMax, stam, animT, t, spook, callT;
+    int face, rider;
+    short town;
+} Horse;
+enum { HO_WILD, HO_PLAYER, HO_TOWN, HO_NPC, HO_SALE };
+typedef struct { const char *name, *desc; unsigned char coat; short price; float speed, gallop, stam, hp; unsigned char tier; } BreedDef;
+#define NBREED 8
+extern const BreedDef BREED[NBREED];
+
+typedef struct {
+    bool on;
+    unsigned char kind, owner;
+    Vector2 pos, dir;
+    float spd, hp, hpMax, animT, t, smokeT, fireCd, dieT;
+    int face, driver, route, wp;
+    short cargo[2];
+} Vehicle;
+typedef struct { const char *name, *desc; short price; float top, accel, turn, hp, off; } VehDef;
+extern const VehDef VDEF[VK_COUNT];
+
+typedef struct {
+    bool on, enemy, hitscan;
+    short owner, wpn, kind;
+    Vector2 pos, vel, start;
+    float dmg, life, z, vz, range, fuse, spin, ang;
+    unsigned char faction, lethal;
+} Bullet;
+enum { BU_BULLET, BU_DYNAMITE, BU_KNIFE };
+
+typedef struct {
+    bool on;
+    int kind, val;
+    Vector2 pos, vel;
+    float t, z, vz;
+} Pickup;
+
+typedef struct {
+    Vector2 pos, vel;
+    float life, maxLife, size, rot, vr, drag, grav;
+    Color col;
+    int kind;
+} Particle;
+
+typedef struct {
+    Vector2 pos;
+    float t;
+    int val;
+    Color col;
+    bool crit;
+    char txt[36];
+} DmgNum;
+
+typedef struct {
+    short x, y;
+    unsigned char kind, w, h, town, tint, role;
+    float alpha;
+    short doorX, keeper;
+    float robbedDay, alarmT;
+    bool vaultOpen;
+} Building;
+
+typedef struct {
+    const char *name;
+    short x, y, r;
+    unsigned char tier, lawless;
+    bool found;
+    short sheriff, bank, jailX, jailY, docX, docY, stableX, stableY;
+    float alarmT;
+} Town;
+
+enum { PO_CAMP, PO_BIGCAMP, PO_RANCH, PO_GHOST, PO_MISSION, PO_DEPOT, PO_MINE, PO_SALT, PO_OASIS, PO_ROOST, PO_REST, PO_HORSES };
+typedef struct {
+    const char *name;
+    short x, y;
+    unsigned char kind, tier, story;
+    bool found;
+    float clearedDay;
+    short tx, ty;
+} Poi;
+
+typedef struct {
+    short type, tx, ty, bld, actor;
+    unsigned char town, poi, role, flags, mounted;
+    float deadUntil;
+    short bounty;
+} Spawn;
+enum { SF_WANDER = 1, SF_INSIDE = 2, SF_GANG = 4, SF_TEMP = 8, SF_SIT = 16 };
+
+enum { BS_NONE, BS_POSTED, BS_ACTIVE, BS_ALIVE, BS_DEAD, BS_DONE };
+typedef struct {
+    unsigned char state, tier, town, poi, story, sprType;
+    short reward, actor, spawn0, spawnN;
+    char name[28];
+    const char *crime;
+    float postedDay;
+} Bounty;
+
+typedef struct {
+    Vector2 pos, vel;
+    float aim;
+    int face;
+    float hp, hpMax, eye, eyeMax, stam;
+    int money;
+    int wcur, wlast, slot[3];
+    bool owned[WP_COUNT];
+    int mag[WP_COUNT], ammo[3], knives, dynamite, tonics, gold;
+    float fireCd, reloadT, recoil, meleeT, meleeAng; float lmbBuf;
+    int horse, myHorse, veh, myVeh, carry;
+    float invT, hurtFlash, dodgeT, walkT, stepT, deadT, whistleT, holdupT, useT, regenT, lassoT, tieT;
+    float bal, balPush, balT;
+    float useNeed;
+    Vector2 dodgeDir, lassoPos;
+    bool dead, masked, deadeye, sprint, inside, lassoOut;
+    int lassoHit, hpUp, eyeUp, holdupTgt, curBld, tieTgt;
+    Vector2 camp;
+    bool campOn;
+} Player;
+
+typedef struct {
+    int state;
+    bool paused;
+    float clock, day, timeScale, dayT;
+    int chapter, honor, lawEarned, loot, kills, captures, heists;
+    bool heistDone[NHEIST];
+    int heat;
+    float bounty, lostT, seenT, recogT, lawSpawnT, hunterT, eventT;
+    float shake, hitStop, flashT, fade, fadeDir;
+    Color flashCol;
+    int fadeAction;
+    float bannerT, msgT, titleT, deathT, hintT;
+    char banner[64], banner2[96], msg[120], hint[160];
+    int menuSel, menuPage;
+    int devOpen, devSel, devGod;
+    char devBuf[8];
+    int ui, uiSel, uiScroll, uiTown, uiBld, uiTab;
+    float uiT;
+    int dlgN, dlgI;
+    const char *dlgWho;
+    int dlgSpr;
+    const char *dlg[12];
+    void (*dlgDone)(void);
+    float dlgT;
+    int duel, duelFoe, duelRound;
+    float duelT, duelDrawT, duelFoeT;
+    bool duelFired;
+    int curTown, lastTown;
+    float townT;
+    unsigned hints;
+    float playTime;
+    int deaths;
+    bool won, mapOpen;
+    int coachA, coachB;
+    float saveT, combatT, bossT;
+    bool newGame, warWagon;
+    int bank;
+} Game;
+enum { UI_NONE, UI_SHOP, UI_BOARD, UI_DIALOG, UI_MAP, UI_STABLE, UI_TRAVEL, UI_CHOICE };
+
+typedef struct {
+    float volMusic, volSfx;
+    int shake, fullscreen, showFps, autoReload;
+} Settings;
+
+extern Game G;
+extern Player P;
+extern Settings SV;
+extern unsigned char ter[MAP_H][MAP_W], tvar[MAP_H][MAP_W], wal[MAP_H][MAP_W], obj[MAP_H][MAP_W], ost[MAP_H][MAP_W], dec[MAP_H][MAP_W], tfl[MAP_H][MAP_W], bldAt[MAP_H][MAP_W];
+extern Building bld[MAX_BLD];
+extern int nbld;
+extern Town towns[NTOWN];
+extern Poi pois[MAX_POI];
+extern int npoi;
+extern Spawn spawns[MAX_SPAWN];
+extern int nspawn;
+extern Actor act[MAX_ACT];
+extern Horse horses[MAX_HORSE];
+extern Vehicle veh[MAX_VEH];
+extern Bullet bul[MAX_BUL];
+extern Pickup pick[MAX_PICK];
+extern Particle part[MAX_PART];
+extern DmgNum dnum[MAX_DMG];
+extern Bounty bounties[MAX_BOUNTY];
+extern Vector2 cam, icam;
+extern int VW, VH, VSCALE;
+extern Vector2 mouseW, mouseV;
+extern float gtime;
+extern Texture2D atlas, mapTex;
+extern bool testFire, inputLock;
+extern float frameDt;
+bool kdown(int k);
+bool kpress(int k);
+bool mdown(int b);
+bool mpress(int b);
+void test_input_end(void);
+int kchar(void);
+
+// gfx.c
+void gfx_init(void);
+void gfx_resize(void);
+void gfx_begin_world(void);
+void gfx_present(void);
+extern bool ghostOn;
+void ghost_begin(Color c);
+void ghost_end(void);
+void spr(int id, float x, float y, bool flip, Color tint);
+void spr_crop(int id, float x, float y, bool flip, int rows, Color tint);
+void spr_scaled(int id, float x, float y, bool flip, float sc, Color tint);
+void spr_rot(int id, float x, float y, float ang, bool flipY, Color tint);
+void spr_rot_piv(int id, float x, float y, float px, float py, float ang, bool flipY, Color tint);
+void spr_solid(int id, float x, float y, bool flip, Color c);
+void spr_ui(int id, float x, float y, Color tint);
+void spr_ui_scaled(int id, float x, float y, float sc, Color tint);
+void glow_add(float x, float y, float r, Color c);
+void light_add(float x, float y, float r, Color c);
+void gfx_draw_glows(void);
+void gfx_lighting(float ambient, Color amb);
+void part_add(int kind, Vector2 p, Vector2 v, float life, float size, Color c);
+void part_burst(Vector2 p, int n, float spd, float life, float size, Color c, int kind);
+void dust_puff(Vector2 p, int n, float spd);
+void parts_update(float dt);
+void parts_draw(void);
+void dnum_add(Vector2 p, int v, Color c, bool crit);
+void dnum_text(Vector2 p, const char *t, Color c);
+void dnums_update(float dt);
+void dnums_draw(void);
+void tiny_num(const char *s, int x, int y, Color c, int sc);
+int tiny_w(const char *s, int sc);
+void shake_add(float a);
+void muzzle_flash(Vector2 p, float ang, int size);
+void muzzles_update(float dt);
+void muzzles_draw(void);
+void text(const char *s, float x, float y, int size, Color c);
+void text_c(const char *s, float x, float y, int size, Color c);
+void text_sh(const char *s, float x, float y, int size, Color c);
+void text_csh(const char *s, float x, float y, int size, Color c);
+int text_w(const char *s, int size);
+int text_wrap(const char *s, float x, float y, int w, int size, Color c, bool draw);
+void panel(float x, float y, float w, float h, Color bg, Color border);
+bool on_screen(Vector2 p, float m);
+
+// world.c
+void world_gen(void);
+void world_draw(void);
+void world_update(float dt);
+void world_lights(void);
+bool tsolid(int tx, int ty);
+bool thigh(int tx, int ty);
+bool solid_at(float x, float y);
+bool move_circle(Vector2 *p, Vector2 d, float r);
+bool move_slide(Vector2 *p, Vector2 d, float r);
+bool line_clear(Vector2 a, Vector2 b);
+bool walk_clear(Vector2 a, Vector2 b);
+Vector2 find_free(Vector2 p, float maxr);
+float ray_wall(Vector2 a, float ang, float maxd);
+void flow_update(float dt);
+bool flow_dir(Vector2 from, Vector2 *out);
+int town_at(Vector2 p);
+int nearest_town(Vector2 p, bool lawful);
+int region_tier(Vector2 p);
+const char *region_name(Vector2 p);
+float terrain_speed(Vector2 p, int mode);
+void explode_tiles(Vector2 p, float r);
+bool prop_hit(int tx, int ty, float dmg, bool explosive);
+void minimap_draw(float x, float y, int size);
+void bigmap_draw(void);
+float day_light(Color *amb);
+int add_spawn(int type, int tx, int ty, int bldi, int town, int poi, int role, int flags);
+extern Vector2 rpts[MAX_RP];
+extern int nrpts;
+extern short coachPath[2][MAX_CP];
+extern int coachPathN[2];
+extern int roostGateX, roostGateY;
+int road_point_near(Vector2 p, float mind, float maxd);
+enum { DK_ACTOR, DK_HORSE, DK_VEH, DK_PLAYER, DK_ROOF };
+void dq_add(int kind, int idx, float y);
+void draw_entity(int kind, int idx);
+void roof_draw(int i);
+
+// actors.c
+int actor_spawn(int type, Vector2 p);
+void actors_update(float dt);
+void actor_draw(Actor *a);
+void actor_overlay(Actor *a);
+void actors_clear(void);
+void spawns_update(void);
+bool actor_hostile(Actor *a);
+void actor_alert(Actor *a, Vector2 at);
+void actor_die(Actor *a, bool byPlayer);
+void actor_down(Actor *a);
+Actor *actor_near(Vector2 p, float maxd, bool (*f)(Actor *));
+void noise_at(Vector2 p, float r, bool gun);
+void actor_say(Actor *a, const char *s);
+int horse_spawn(int breed, Vector2 p, int owner);
+void horses_update(float dt);
+void horse_draw(Horse *h, int ch, bool flipOverride);
+int veh_spawn(int kind, Vector2 p, int owner);
+void vehs_update(float dt);
+void veh_draw(Vehicle *v);
+void veh_damage(Vehicle *v, float d);
+Vector2 actor_hand(Actor *a);
+void rider_dismount(Actor *a);
+void coach_holdup(Vehicle *v);
+void coach_loot(Vehicle *v);
+void actors_clear_far(void);
+void ai_reset(void);
+extern bool spawnNow;
+
+// combat.c
+Bullet *bullet_add(int owner, int wpn, Vector2 p, float ang, bool enemy);
+void bullets_update(float dt);
+void bullets_draw(void);
+void damage_actor(Actor *a, float dmg, Vector2 dir, bool lethal, bool byPlayer);
+void damage_player(float dmg, Vector2 from);
+void explode(Vector2 p, float r, float dmg, bool byPlayer);
+Pickup *pickup_add(int kind, Vector2 p, int val);
+void pickups_update(float dt);
+void pickups_draw(void);
+void cash_burst(Vector2 p, int amount);
+void fire_weapon(int wpn, Vector2 from, float ang, int owner, bool enemy, float dmgMul);
+void throw_dynamite(Vector2 from, Vector2 to, bool byPlayer);
+
+// player.c
+void player_new(void);
+void player_update(float dt);
+void player_draw(void);
+void player_weapon_draw(void);
+Vector2 player_hand(void);
+float player_speed(void);
+void player_die(void);
+void player_respawn(void);
+void give_weapon(int w);
+bool has_ammo(int w);
+void player_mount(int h);
+void player_dismount(void);
+void player_enter_veh(int v);
+void player_exit_veh(void);
+const char *interact_prompt(void);
+int cur_wpn(void);
+
+// law.c
+enum { CR_ASSAULT, CR_MURDER, CR_LAWKILL, CR_ROB, CR_STORE, CR_BANK, CR_HORSE, CR_COACH, CR_VANDAL, CR_BURGLE, CR_SUSPECT, CR_MOTOR };
+void crime(int kind, Vector2 at);
+void law_update(float dt);
+void law_clear(void);
+void law_pay(void);
+const char *law_rank(void);
+const char *outlaw_rank(void);
+int law_rank_i(void);
+int outlaw_rank_i(void);
+void honor_add(int d);
+float price_mul(int town);
+
+// quests.c
+void quests_init(void);
+void quests_update(float dt);
+void board_refresh(int town, bool force);
+void bounty_accept(int i);
+void bounty_target_down(Actor *a, bool dead);
+void bounty_turn_in(int town);
+bool bounty_can_turn_in(void);
+const char *objective_text(void);
+bool objective_pos(Vector2 *out);
+void story_talk_sheriff(int town);
+void heist_done(int i);
+extern const char *HEIST_NAME[NHEIST], *HEIST_DESC[NHEIST];
+extern const char *CHAPTER_NAME[NCHAPTER];
+void game_win(void);
+void duel_start(int actor);
+void duel_update(float dt);
+void story_spawn_check(void);
+int story_poi(int ch);
+
+// ui.c
+void ui_hud(void);
+void ui_title(float dt);
+void ui_pause(void);
+void ui_dead(void);
+void ui_end(void);
+void ui_dev(void);
+void ui_overlay(void);
+void ui_banner(const char *a, const char *b);
+void ui_msg(const char *m);
+void ui_hint(int id, const char *m);
+void ui_cursor(void);
+void ui_open(int kind, int bldi);
+void ui_close(void);
+void ui_update(void);
+void ui_draw(void);
+void dialog(const char *who, int ch, const char **lines, int n, void (*done)(void));
+void say1(const char *who, int ch, const char *line);
+bool ui_blocking(void);
+void ui_settings_draw(float x, float y, int sel);
+int ui_settings_input(float x, float y, int sel);
+#define NSETTINGS 5
+
+// audio.c
+enum {
+#define X(n) SFX_##n,
+#include "sfx_list.h"
+#undef X
+    SFX_COUNT
+};
+enum { MU_TITLE, MU_DAY1, MU_DAY2, MU_DAY3, MU_TOWN, MU_NIGHT, MU_FIGHT, MU_BOSS, MU_DUEL, MU_DEATH, MU_COUNT };
+void audio_init(void);
+void sfx(int id, float vol, float pitch);
+void sfx_at(int id, Vector2 p, float vol, float pitch);
+void music_play(int track, float fade);
+void music_update(float dt);
+int music_cur(void);
+
+// main.c
+void game_new(void);
+void game_continue(void);
+void update_camera(float dt, bool snap);
+const char *upd_status_text(Color *c);
+
+// save.c
+void save_write(void);
+bool save_read(void);
+bool save_exists(void);
+void settings_write(void);
+void settings_read(void);
+void settings_apply(void);

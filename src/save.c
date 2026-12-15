@@ -1,0 +1,182 @@
+#include "game.h"
+#ifdef _WIN32
+#include <direct.h>
+#define MKDIR(p) _mkdir(p)
+#else
+#include <sys/stat.h>
+#define MKDIR(p) mkdir(p, 0755)
+#endif
+
+Settings SV = {0.7f, 0.8f, 1, 0, 0, 1};
+static char dirPath[420];
+static char crimeStore[MAX_BOUNTY][48];
+
+static const char *file(const char *name) {
+    static char p[520];
+    if (!dirPath[0]) {
+#ifdef _WIN32
+        const char *ad = getenv("APPDATA");
+        snprintf(dirPath, sizeof dirPath, "%s\\" GAME_NAME, ad ? ad : ".");
+#else
+        const char *home = getenv("HOME");
+        snprintf(dirPath, sizeof dirPath, "%s/.drygulch", home ? home : ".");
+#endif
+        MKDIR(dirPath);
+    }
+#ifdef _WIN32
+    snprintf(p, sizeof p, "%s\\%s", dirPath, name);
+#else
+    snprintf(p, sizeof p, "%s/%s", dirPath, name);
+#endif
+    return p;
+}
+
+void settings_apply(void) {
+    bool fs = IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE);
+    if ((SV.fullscreen != 0) != fs) ToggleBorderlessWindowed();
+}
+
+void settings_write(void) {
+    FILE *f = fopen(file("settings.txt"), "w");
+    if (!f) return;
+    fprintf(f, "music=%.2f\nsfx=%.2f\nshake=%d\nfullscreen=%d\nautoreload=%d\n", SV.volMusic, SV.volSfx, SV.shake, SV.fullscreen, SV.autoReload);
+    fclose(f);
+}
+
+void settings_read(void) {
+    FILE *f = fopen(file("settings.txt"), "r");
+    if (!f) return;
+    char k[64];
+    float v;
+    while (fscanf(f, " %63[^=]=%f", k, &v) == 2) {
+        if (!strcmp(k, "music")) SV.volMusic = clampf(v, 0, 1);
+        else if (!strcmp(k, "sfx")) SV.volSfx = clampf(v, 0, 1);
+        else if (!strcmp(k, "shake")) SV.shake = v != 0;
+        else if (!strcmp(k, "fullscreen")) SV.fullscreen = v != 0;
+        else if (!strcmp(k, "autoreload")) SV.autoReload = v != 0;
+    }
+    fclose(f);
+}
+
+bool save_exists(void) {
+    FILE *f = fopen(file("save.txt"), "r");
+    if (!f) return false;
+    fclose(f);
+    return true;
+}
+
+void save_write(void) {
+    if (G.state == ST_TITLE || P.dead) return;
+    char tmp[540];
+    snprintf(tmp, sizeof tmp, "%s.tmp", file("save.txt"));
+    FILE *f = fopen(tmp, "w");
+    if (!f) return;
+    fprintf(f, "v=1\nday=%.4f\nmoney=%d\nbank=%d\ngold=%d\nhp=%.1f\nhpmax=%.1f\neyemax=%.1f\nhpup=%d\neyeup=%d\n", G.day, P.money, G.bank, P.gold, P.hp, P.hpMax, P.eyeMax, P.hpUp, P.eyeUp);
+    Vector2 pp = P.pos;
+    fprintf(f, "pos=%.1f,%.1f\nammo=%d,%d,%d\nknives=%d\ndynamite=%d\ntonics=%d\nslots=%d,%d\nmasked=%d\n", pp.x, pp.y, P.ammo[0], P.ammo[1], P.ammo[2], P.knives, P.dynamite, P.tonics, P.slot[0], P.slot[1], P.masked);
+    for (int i = 0; i < WP_COUNT; i++) if (P.owned[i]) fprintf(f, "wpn=%d,%d\n", i, P.mag[i]);
+    if (P.myHorse >= 0 && horses[P.myHorse].on) { Horse *h = &horses[P.myHorse]; fprintf(f, "horse=%d,%.1f,%.1f,%.1f\n", h->breed, h->pos.x, h->pos.y, h->hp); }
+    if (P.myVeh >= 0 && veh[P.myVeh].on && veh[P.myVeh].dieT <= 0) { Vehicle *v = &veh[P.myVeh]; fprintf(f, "veh=%d,%.1f,%.1f,%.1f\n", v->kind, v->pos.x, v->pos.y, v->hp); }
+    fprintf(f, "chapter=%d\nhonor=%d\nlawearned=%d\nloot=%d\nkills=%d\ncaptures=%d\nheists=%d\nprice=%.1f\nhints=%u\nplaytime=%.0f\ndeaths=%d\nwon=%d\nwarwagon=%d\n",
+            G.chapter, G.honor, G.lawEarned, G.loot, G.kills, G.captures, G.heists, G.bounty, G.hints, G.playTime, G.deaths, G.won, G.warWagon);
+    unsigned hb = 0, tb = 0, pb = 0;
+    for (int i = 0; i < NHEIST; i++) if (G.heistDone[i]) hb |= 1u << i;
+    for (int i = 0; i < NTOWN; i++) if (towns[i].found) tb |= 1u << i;
+    for (int i = 0; i < npoi && i < 32; i++) if (pois[i].found) pb |= 1u << i;
+    fprintf(f, "heistbits=%u\ntownbits=%u\npoibits=%u\n", hb, tb, pb);
+    for (int i = 0; i < MAX_BOUNTY; i++) {
+        Bounty *b = &bounties[i];
+        if (b->state == BS_NONE) continue;
+        int st = b->state == BS_ALIVE ? BS_ACTIVE : b->state;
+        fprintf(f, "bounty=%d,%d,%d,%d,%d,%d,%d,%d,%.3f|%s|%s\n", i, st, b->tier, b->town, b->poi, b->story, b->sprType, b->reward, b->postedDay, b->name, b->crime ? b->crime : "");
+    }
+    fprintf(f, "end=1\n");
+    fclose(f);
+    remove(file("save.txt"));
+    char dst[540];
+    snprintf(dst, sizeof dst, "%s", file("save.txt"));
+    rename(tmp, dst);
+}
+
+bool save_read(void) {
+    FILE *f = fopen(file("save.txt"), "r");
+    if (!f) return false;
+    char line[400];
+    bool end = false;
+    int hbreed = -1, vkind = -1;
+    Vector2 hp_ = {0, 0}, vp = {0, 0};
+    float hhp = 0, vhp = 0;
+    memset(P.owned, 0, sizeof P.owned);
+    if (P.myHorse >= 0) { horses[P.myHorse].on = false; P.myHorse = -1; }
+    while (fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        char *eq = strchr(line, '=');
+        if (!eq) continue;
+        *eq = 0;
+        char *v = eq + 1;
+        int iv = atoi(v);
+        float fv = (float)atof(v);
+        if (!strcmp(line, "day")) { G.day = fv; G.clock = fmodf(G.day, 1) * 24; }
+        else if (!strcmp(line, "money")) P.money = iv;
+        else if (!strcmp(line, "bank")) G.bank = iv;
+        else if (!strcmp(line, "gold")) P.gold = iv;
+        else if (!strcmp(line, "hp")) P.hp = fv;
+        else if (!strcmp(line, "hpmax")) P.hpMax = fv;
+        else if (!strcmp(line, "eyemax")) { P.eyeMax = fv; P.eye = fv; }
+        else if (!strcmp(line, "hpup")) P.hpUp = iv;
+        else if (!strcmp(line, "eyeup")) P.eyeUp = iv;
+        else if (!strcmp(line, "pos")) sscanf(v, "%f,%f", &P.pos.x, &P.pos.y);
+        else if (!strcmp(line, "ammo")) sscanf(v, "%d,%d,%d", &P.ammo[0], &P.ammo[1], &P.ammo[2]);
+        else if (!strcmp(line, "knives")) P.knives = iv;
+        else if (!strcmp(line, "dynamite")) P.dynamite = iv;
+        else if (!strcmp(line, "tonics")) P.tonics = iv;
+        else if (!strcmp(line, "slots")) sscanf(v, "%d,%d", &P.slot[0], &P.slot[1]);
+        else if (!strcmp(line, "masked")) P.masked = iv != 0;
+        else if (!strcmp(line, "wpn")) { int w = 0, m = 0; sscanf(v, "%d,%d", &w, &m); if (w >= 0 && w < WP_COUNT) { P.owned[w] = true; P.mag[w] = m; } }
+        else if (!strcmp(line, "horse")) sscanf(v, "%d,%f,%f,%f", &hbreed, &hp_.x, &hp_.y, &hhp);
+        else if (!strcmp(line, "veh")) sscanf(v, "%d,%f,%f,%f", &vkind, &vp.x, &vp.y, &vhp);
+        else if (!strcmp(line, "chapter")) G.chapter = iv;
+        else if (!strcmp(line, "honor")) G.honor = iv;
+        else if (!strcmp(line, "lawearned")) G.lawEarned = iv;
+        else if (!strcmp(line, "loot")) G.loot = iv;
+        else if (!strcmp(line, "kills")) G.kills = iv;
+        else if (!strcmp(line, "captures")) G.captures = iv;
+        else if (!strcmp(line, "heists")) G.heists = iv;
+        else if (!strcmp(line, "price")) G.bounty = fv;
+        else if (!strcmp(line, "hints")) G.hints = (unsigned)strtoul(v, NULL, 10);
+        else if (!strcmp(line, "playtime")) G.playTime = fv;
+        else if (!strcmp(line, "deaths")) G.deaths = iv;
+        else if (!strcmp(line, "won")) G.won = iv != 0;
+        else if (!strcmp(line, "warwagon")) G.warWagon = iv != 0;
+        else if (!strcmp(line, "heistbits")) { for (int i = 0; i < NHEIST; i++) G.heistDone[i] = (iv >> i) & 1; }
+        else if (!strcmp(line, "townbits")) { for (int i = 0; i < NTOWN; i++) towns[i].found = (iv >> i) & 1; }
+        else if (!strcmp(line, "poibits")) { unsigned u = (unsigned)strtoul(v, NULL, 10); for (int i = 0; i < npoi && i < 32; i++) pois[i].found = (u >> i) & 1; }
+        else if (!strcmp(line, "bounty")) {
+            int i = 0, st = 0, tier = 0, town = 0, poi = 0, story = 0, spr_ = 0, rew = 0;
+            float pd = 0;
+            char *bar1 = strchr(v, '|');
+            if (!bar1) continue;
+            *bar1 = 0;
+            char *nm = bar1 + 1, *bar2 = strchr(nm, '|');
+            if (!bar2) continue;
+            *bar2 = 0;
+            if (sscanf(v, "%d,%d,%d,%d,%d,%d,%d,%d,%f", &i, &st, &tier, &town, &poi, &story, &spr_, &rew, &pd) < 9 || i < 0 || i >= MAX_BOUNTY || spr_ < 0 || spr_ >= AT_COUNT) continue;
+            Bounty *b = &bounties[i];
+            b->state = (unsigned char)st; b->tier = (unsigned char)tier; b->town = (unsigned char)town; b->poi = (unsigned char)poi; b->story = (unsigned char)story;
+            b->sprType = (unsigned char)spr_; b->reward = (short)rew; b->postedDay = pd; b->actor = -1; b->spawn0 = -1;
+            snprintf(b->name, sizeof b->name, "%s", nm);
+            snprintf(crimeStore[i], sizeof crimeStore[i], "%s", bar2 + 1);
+            b->crime = crimeStore[i];
+        }
+        else if (!strcmp(line, "end")) end = true;
+    }
+    fclose(f);
+    if (!end) return false;
+    if (P.slot[0] < 0 || P.slot[0] >= WP_COUNT || !P.owned[P.slot[0]]) { P.slot[0] = WP_RUSTY; P.owned[WP_RUSTY] = true; }
+    if (P.slot[1] >= WP_COUNT || (P.slot[1] >= 0 && !P.owned[P.slot[1]])) P.slot[1] = -1;
+    P.hp = clampf(P.hp, 10, P.hpMax);
+    P.pos = find_free(P.pos, 120);
+    if (hbreed >= 0 && hbreed < NBREED) { P.myHorse = horse_spawn(hbreed, find_free(hp_, 80), HO_PLAYER); if (P.myHorse >= 0 && hhp > 1) horses[P.myHorse].hp = hhp; }
+    if (vkind >= 0 && vkind < VK_COACH) { P.myVeh = veh_spawn(vkind, find_free(vp, 80), 1); if (P.myVeh >= 0 && vhp > 1) veh[P.myVeh].hp = vhp; }
+    return true;
+}

@@ -1,0 +1,353 @@
+#include "game.h"
+
+Bullet bul[MAX_BUL];
+Pickup pick[MAX_PICK];
+void coach_holdup(Vehicle *v);
+
+const WeaponDef WDEF[WP_COUNT] = {
+    [WP_RUSTY] = {"Rusty Revolver", "It shoots. Mostly.", WC_PISTOL, AM_PISTOL, 6, 1, 0, WS_REV1, SFX_shot_light, 0, 14, 0, 2.6f, 1.5f, 0.085f, 250, 520},
+    [WP_CATTLEMAN] = {"Cattleman", "A working man's six-gun.", WC_PISTOL, AM_PISTOL, 6, 1, 1, WS_REV2, SFX_shot_mid, 0, 19, 45, 3.0f, 1.3f, 0.07f, 270, 540},
+    [WP_SCHOFIELD] = {"Schofield", "Top-break. Reloads in a blink.", WC_PISTOL, AM_PISTOL, 6, 1, 2, WS_REV3, SFX_shot_mid2, 0, 25, 170, 3.3f, 0.9f, 0.06f, 290, 560},
+    [WP_PEACEMAKER] = {"Peacemaker", "The gun that won the West.", WC_PISTOL, AM_PISTOL, 6, 1, 3, WS_REV4, SFX_shot_heavy, 0, 34, 430, 3.4f, 1.2f, 0.05f, 300, 580},
+    [WP_MAUSER] = {"Broomhandle", "Ten shots, fast as you can pull.", WC_PISTOL, AM_PISTOL, 10, 1, 3, WS_MAUSER, SFX_shot_smg, 0, 21, 700, 6.5f, 1.5f, 0.08f, 280, 600},
+    [WP_GOLDEN] = {"Golden Peacemaker", "Tom Holt's own. It remembers.", WC_PISTOL, AM_PISTOL, 6, 1, 4, WS_REVGOLD, SFX_shot_heavy, 0, 48, 0, 4.0f, 0.9f, 0.03f, 320, 620},
+    [WP_SAWED] = {"Sawed-Off", "Two barrels of bad news.", WC_SHOTGUN, AM_SHELL, 2, 6, 1, WS_SAWED, SFX_shotgun, 0, 10, 110, 2.2f, 1.5f, 0.30f, 130, 460},
+    [WP_VARMINT] = {"Varmint Rifle", "Light and quick.", WC_RIFLE, AM_RIFLE, 8, 1, 1, WS_VARMINT, SFX_shot_light2, 1, 23, 70, 2.2f, 1.8f, 0.03f, 380, 640},
+    [WP_REPEATER] = {"Lever Repeater", "Twelve rounds of rapid argument.", WC_RIFLE, AM_RIFLE, 12, 1, 2, WS_REPEATER, SFX_shot_mid, 1, 30, 260, 2.8f, 2.0f, 0.03f, 400, 660},
+    [WP_BOLT] = {"Bolt-Action", "Hits like a mule.", WC_RIFLE, AM_RIFLE, 5, 1, 3, WS_BOLT, SFX_shot_heavy, 1, 64, 540, 1.15f, 2.0f, 0.012f, 470, 760},
+    [WP_BUFFALO] = {"Buffalo Rifle", "One shot. Make it count.", WC_RIFLE, AM_RIFLE, 1, 1, 3, WS_BUFFALO, SFX_cannon, 1, 130, 820, 0.7f, 1.2f, 0.008f, 520, 820},
+    [WP_LONGTOM] = {"Long Tom", "Scoped. Reaches across the valley.", WC_RIFLE, AM_RIFLE, 5, 1, 4, WS_SCOPED, SFX_shot_heavy, 1, 95, 1150, 0.95f, 2.2f, 0.003f, 640, 900},
+    [WP_DOUBLE] = {"Double-Barrel", "Clears a doorway.", WC_SHOTGUN, AM_SHELL, 2, 7, 1, WS_DOUBLE, SFX_shotgun, 1, 12, 95, 2.0f, 1.6f, 0.22f, 170, 480},
+    [WP_PUMP] = {"Pump Shotgun", "Five shells, no waiting.", WC_SHOTGUN, AM_SHELL, 5, 7, 2, WS_PUMP, SFX_shotgun2, 1, 12, 390, 1.5f, 2.3f, 0.19f, 185, 500},
+    [WP_KNIFE] = {"Throwing Knives", "Quiet work.", WC_THROW, AM_NONE, 0, 1, 1, WS_KNIFE, SFX_swing, 2, 45, 4, 2, 0, 0.02f, 220, 330},
+    [WP_DYNAMITE] = {"Dynamite", "Opens vaults. And everything else.", WC_THROW, AM_NONE, 0, 1, 2, WS_DYNAMITE, SFX_swing, 2, 130, 18, 1.4f, 0, 0, 200, 0},
+    [WP_LASSO] = {"Lasso", "Bring 'em back alive.", WC_LASSO, AM_NONE, 0, 1, 0, WS_LASSO, SFX_swing2, 2, 0, 0, 1, 0, 0, 118, 0},
+    [WP_GATLING] = {"Gatling Gun", "", WC_GATLING, AM_NONE, 99, 1, 4, WS_GATLING, SFX_shot_smg, 0, 15, 0, 11, 0, 0.09f, 380, 620},
+};
+
+Bullet *bullet_add(int owner, int wpn, Vector2 p, float ang, bool enemy) {
+    static int next;
+    for (int k = 0; k < MAX_BUL; k++) {
+        Bullet *b = &bul[(next + k) % MAX_BUL];
+        if (b->on) continue;
+        next = (next + k + 1) % MAX_BUL;
+        const WeaponDef *d = &WDEF[wpn];
+        memset(b, 0, sizeof *b);
+        b->on = true; b->enemy = enemy; b->owner = (short)owner; b->wpn = (short)wpn; b->kind = BU_BULLET;
+        float spd = enemy ? fmaxf(230, d->speed * 0.5f) : d->speed;
+        b->pos = b->start = p;
+        b->vel = vpolar(ang, spd);
+        b->ang = ang;
+        b->dmg = d->dmg;
+        b->range = d->range * (enemy ? 0.9f : 1);
+        b->life = b->range / spd;
+        b->lethal = 1;
+        return b;
+    }
+    return NULL;
+}
+
+void fire_weapon(int wpn, Vector2 from, float ang, int owner, bool enemy, float dmgMul) {
+    const WeaponDef *d = &WDEF[wpn];
+    float spread = d->spread * (!enemy && P.deadeye ? 0.15f : 1) * (!enemy && P.horse >= 0 ? 1.35f : 1);
+    for (int i = 0; i < d->pellets; i++) {
+        Bullet *b = bullet_add(owner, wpn, from, ang + frange(-spread, spread) * (d->pellets > 1 ? 1 : 0.5f) * (d->pellets > 1 || !enemy ? 1 : 0), enemy);
+        if (!b) break;
+        b->dmg *= dmgMul;
+        if (d->pellets > 1) { float k = frange(0.85f, 1.1f); b->vel = Vector2Scale(b->vel, k); }
+    }
+    sfx_at(d->sfx, from, enemy ? 0.4f : 0.6f, frange(0.94f, 1.06f) * (enemy ? 0.9f : 1));
+    muzzle_flash(from, ang, d->cls == WC_SHOTGUN || d->dmg > 60 ? 2 : d->cls == WC_RIFLE ? 1 : 0);
+    part_add(PA_SMOKE, from, vpolar(ang, 20), 0.35f, 1.6f, rgba(230, 226, 220, 150));
+}
+
+void throw_dynamite(Vector2 from, Vector2 to, bool byPlayer) {
+    Bullet *b = bullet_add(byPlayer ? -1 : -3, WP_DYNAMITE, from, 0, !byPlayer);
+    if (!b) return;
+    float dist = vdist(from, to);
+    float maxd = byPlayer ? 190 : 210;
+    if (dist > maxd) { to = Vector2Add(from, Vector2Scale(Vector2Subtract(to, from), maxd / dist)); dist = maxd; }
+    float T = clampf(dist / 200.f, 0.3f, 0.95f);
+    b->kind = BU_DYNAMITE;
+    b->vel = Vector2Scale(Vector2Subtract(to, from), 1 / T);
+    b->life = T;
+    b->fuse = byPlayer ? 1.5f : 1.45f;
+    b->z = 6;
+    b->vz = 0.5f * 260 * T;
+    b->start = to;
+    sfx_at(SFX_swing, from, 0.5f, 0.8f);
+}
+
+void damage_player(float dmg, Vector2 from) {
+    if (P.dead || P.invT > 0 || G.devGod || G.state != ST_PLAY) return;
+    if (P.veh >= 0) {
+        Vehicle *v = &veh[P.veh];
+        veh_damage(v, dmg * 1.4f);
+        dmg *= v->kind == VK_WAR ? 0 : 0.3f;
+        if (dmg <= 0) return;
+    }
+    if (P.horse >= 0 && rand() % 100 < 30) horses[P.horse].hp -= dmg * 0.6f;
+    P.hp -= dmg;
+    P.hurtFlash = 0.35f;
+    P.invT = 0.14f;
+    P.regenT = 0;
+    G.combatT = 6;
+    shake_add(3 + dmg * 0.12f);
+    sfx(SFX_hurt, 0.6f, frange(0.95f, 1.05f));
+    part_burst((Vector2){P.pos.x, P.pos.y - 7}, 5, 60, 0.35f, 1.6f, rgba(170, 30, 44, 255), PA_DOT);
+    G.flashT = 0.12f; G.flashCol = rgba(200, 30, 40, 70);
+    (void)from;
+    if (P.hp <= 0) { P.hp = 0; player_die(); }
+}
+
+void damage_actor(Actor *a, float dmg, Vector2 dir, bool lethal, bool byPlayer) {
+    if (!a->on || a->state == AS_DEAD || a->state == AS_CARRIED || a->state == AS_JAILED) return;
+    const ActorDef *d = &ADEF[a->type];
+    for (int i = 0; i < MAX_VEH; i++) if (veh[i].on && veh[i].kind == VK_WAR && veh[i].driver == (int)(a - act)) return;
+    if ((d->flags & AF_HEAVY) && lethal) dmg *= 0.75f;
+    if (a->type == AT_SHERIFF && a->town == TN_GULCH) lethal = false;
+    bool wasHostile = actor_hostile(a);
+    a->hp -= dmg;
+    a->flash = 0.12f;
+    if (!(d->flags & (AF_HEAVY | AF_STATIC))) a->knock = Vector2Add(a->knock, Vector2Scale(dir, fminf(130, dmg * 2.4f)));
+    part_burst((Vector2){a->pos.x, a->pos.y - 7}, 4, 60, 0.35f, 1.6f, a->faction == FA_ANIMAL && a->type == AT_CHICKEN ? rgba(240, 240, 240, 255) : rgba(160, 30, 44, 255), PA_DOT);
+    dnum_add((Vector2){a->pos.x, a->pos.y - 12}, (int)dmg, lethal ? rgba(255, 236, 170, 255) : rgba(200, 220, 255, 255), dmg >= 60);
+    sfx_at(SFX_hit, a->pos, 0.35f, frange(0.9f, 1.1f));
+    bool kill = a->hp <= 0 && lethal;
+    if (byPlayer) {
+        if (a->faction == FA_CIV && !wasHostile) {
+            crime(kill ? CR_MURDER : CR_ASSAULT, a->pos);
+            honor_add(kill ? -8 : -3);
+            if (!kill) {
+                if (d->flags & AF_ARMED) { a->flags |= AF_ANGRY; actor_alert(a, P.pos); }
+                else { a->state = AS_FLEE; a->stT = 9; a->lastSeen = P.pos; }
+            }
+        } else if (a->faction == FA_LAW) {
+            crime(kill ? CR_LAWKILL : CR_ASSAULT, a->pos);
+            if (kill) honor_add(-10);
+            actor_alert(a, P.pos);
+        } else if (a->faction == FA_OUTLAW) {
+            if (a->town == TN_PERDITION) a->flags |= AF_ANGRY;
+            actor_alert(a, P.pos);
+        } else if (a->type == AT_COW && kill && a->spawn >= 0) { crime(CR_VANDAL, a->pos); honor_add(-2); }
+        else if (a->faction == FA_ANIMAL) a->flags |= AF_ANGRY;
+        noise_at(a->pos, 190, false);
+        G.combatT = 5;
+    }
+    if (a->hp > 0) return;
+    a->hp = 0;
+    if (a->state == AS_TIED) { if (byPlayer && a->faction == FA_OUTLAW) honor_add(-4); actor_die(a, byPlayer); return; }
+    if (!lethal && a->faction != FA_ANIMAL) { a->koed = true; actor_down(a); return; }
+    if ((a->flags & AF_TARGET) && !(a->phase & 0x100) && a->state != AS_DOWN && dmg < 100) { a->koed = false; actor_down(a); return; }
+    actor_die(a, byPlayer);
+}
+
+void explode(Vector2 p, float r, float dmg, bool byPlayer) {
+    part_add(PA_FLASH, p, (Vector2){0, 0}, 0.16f, r * 0.75f, rgba(255, 244, 200, 255));
+    part_add(PA_RING, p, (Vector2){0, 0}, 0.4f, r, rgba(255, 190, 90, 255));
+    part_burst(p, 22, 150, 0.6f, 3, rgba(255, 150, 50, 255), PA_SPARK);
+    part_burst(p, 12, 60, 0.9f, 5, rgba(60, 54, 60, 255), PA_SMOKE);
+    part_burst(p, 14, 110, 0.7f, 2.5f, rgba(120, 90, 60, 255), PA_SQUARE);
+    for (int i = 0; i < 10; i++) part_add(PA_EMBER, (Vector2){p.x + frange(-r, r) * 0.5f, p.y + frange(-r, r) * 0.4f}, (Vector2){frange(-20, 20), frange(-60, -20)}, frange(0.6f, 1.2f), 1, rgba(255, 170, 60, 255));
+    dust_puff(p, 10, 70);
+    glow_add(p.x, p.y, r * 1.4f, rgba(255, 180, 80, 220));
+    light_add(p.x, p.y, r * 4, rgba(255, 220, 160, 255));
+    shake_add(7);
+    sfx_at(SFX_exp_big, p, 0.9f, frange(0.9f, 1.05f));
+    G.flashT = 0.1f; G.flashCol = rgba(255, 240, 200, 60);
+    for (int i = 0; i < MAX_ACT; i++) {
+        Actor *a = &act[i];
+        if (!a->on || a->state == AS_DEAD || a->type == AT_VULTURE) continue;
+        float d = vdist(a->pos, p);
+        if (d > r + 6) continue;
+        float f = 1 - 0.6f * clampf(d / r, 0, 1);
+        damage_actor(a, dmg * f, Vector2Normalize(Vector2Subtract(a->pos, p)), true, byPlayer);
+        a->stun = fmaxf(a->stun, 0.8f);
+    }
+    float dp = vdist(P.pos, p);
+    if (dp < r + 4) damage_player(dmg * (byPlayer ? 0.3f : 0.28f) * (1 - 0.5f * clampf(dp / r, 0, 1)), p);
+    for (int i = 0; i < MAX_VEH; i++)
+        if (veh[i].on && vdist(veh[i].pos, p) < r + 12) veh_damage(&veh[i], dmg * (veh[i].kind == VK_WAR ? 2.2f : 1.2f));
+    for (int i = 0; i < MAX_HORSE; i++)
+        if (horses[i].on && vdist(horses[i].pos, p) < r) { horses[i].hp -= dmg * 0.5f; horses[i].spook = 3; }
+    explode_tiles(p, r * 0.85f);
+    noise_at(p, 620, true);
+    if (byPlayer) { int t = town_at(p); if (t >= 0 && !towns[t].lawless) crime(CR_VANDAL, p); }
+}
+
+static void impact(Bullet *b, bool wall) {
+    Vector2 back = Vector2Scale(Vector2Normalize(b->vel), -1);
+    part_burst(b->pos, 3, 60, 0.2f, 1, rgba(255, 220, 150, 255), PA_SPARK);
+    if (wall) part_add(PA_DUST, b->pos, Vector2Scale(back, 14), 0.3f, 1.6f, rgba(226, 198, 150, 255));
+    if (wall && on_screen(b->pos, 0)) sfx_at(SFX_wall, b->pos, 0.12f, frange(1.2f, 1.6f));
+    b->on = false;
+}
+
+void bullets_update(float dt) {
+    for (int i = 0; i < MAX_BUL; i++) {
+        Bullet *b = &bul[i];
+        if (!b->on) continue;
+        if (b->kind == BU_DYNAMITE) {
+            b->fuse -= dt;
+            b->spin += dt * 12;
+            if (b->life > 0) {
+                b->life -= dt;
+                Vector2 np = Vector2Add(b->pos, Vector2Scale(b->vel, dt));
+                if (thigh((int)floorf(np.x / TILE), (int)floorf(np.y / TILE))) { b->vel = (Vector2){0, 0}; b->life = 0; }
+                else b->pos = np;
+                b->z += b->vz * dt; b->vz -= 260 * dt;
+                if (b->life <= 0 || b->z <= 0) { b->z = 0; b->life = 0; }
+            }
+            if (frand() < dt * 30) part_add(PA_SPARK, (Vector2){b->pos.x, b->pos.y - b->z - 3}, (Vector2){frange(-20, 20), frange(-30, -5)}, 0.2f, 1, rgba(255, 220, 120, 255));
+            if (b->fuse <= 0) { b->on = false; explode(b->pos, 48, b->dmg, !b->enemy); }
+            continue;
+        }
+        b->life -= dt;
+        if (b->life <= 0) { b->on = false; continue; }
+        float len = Vector2Length(b->vel) * dt;
+        int steps = (int)(len / 5.f) + 1;
+        Vector2 st = Vector2Scale(b->vel, dt / steps);
+        for (int s = 0; s < steps && b->on; s++) {
+            b->pos = Vector2Add(b->pos, st);
+            int tx = (int)floorf(b->pos.x / TILE), ty = (int)floorf(b->pos.y / TILE);
+            if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) { b->on = false; break; }
+            if (thigh(tx, ty)) { impact(b, true); break; }
+            int o = obj[ty][tx];
+            if (o) {
+                int fl = PROPDEF[o].flags;
+                if (fl & (PF_BREAK | PF_EXPLO)) { if (prop_hit(tx, ty, b->dmg, false)) { impact(b, false); break; } }
+                else if (PROPDEF[o].col == 2 && hypotf(b->pos.x - (tx * TILE + 8), b->pos.y - (ty * TILE + 9)) < PROPDEF[o].rad) { impact(b, true); break; }
+            }
+            if (b->dmg <= 0) continue;   // show-only tracer (duels)
+            if (b->enemy) {
+                float pr = P.horse >= 0 ? 7 : P.veh >= 0 ? 11 : 5;
+                Vector2 pc = {P.pos.x, P.pos.y - (P.horse >= 0 ? 11 : P.veh >= 0 ? 9 : 6)};
+                if (!P.dead && vdist(b->pos, pc) < pr) {
+                    if (P.dodgeT > 0) continue;
+                    damage_player(b->dmg, b->start);
+                    impact(b, false);
+                }
+                continue;
+            }
+            for (int k = 0; k < MAX_ACT && b->on; k++) {
+                Actor *a = &act[k];
+                if (!a->on || a->state == AS_DEAD || a->state == AS_CARRIED || a->state == AS_JAILED) continue;
+                float cy = a->pos.y - (a->mount >= 0 ? 12 : a->state == AS_TIED || a->koed ? 3 : 6);
+                float rr = a->type == AT_COW || a->mount >= 0 ? 8 : a->type == AT_SNAKE || a->type == AT_CHICKEN ? 4 : 6;
+                if (fabsf(a->pos.x - b->pos.x) > rr || fabsf(cy - b->pos.y) > rr + 1) continue;
+                float dmg = b->dmg;
+                float d0 = vdist(b->start, b->pos);
+                if (WDEF[b->wpn].cls == WC_SHOTGUN && d0 > b->range * 0.55f) dmg *= 0.6f;
+                damage_actor(a, dmg, Vector2Normalize(b->vel), b->lethal, true);
+                if (b->wpn == WP_BUFFALO && a->hp <= 0) { b->dmg *= 0.6f; continue; }
+                b->on = false;
+            }
+            for (int k = 0; k < MAX_VEH && b->on; k++) {
+                Vehicle *v = &veh[k];
+                if (!v->on || k == P.veh || v->dieT > 0) continue;
+                if (fabsf(v->pos.x - b->pos.x) > 15 || fabsf(v->pos.y - 10 - b->pos.y) > 10) continue;
+                if (v->kind == VK_COACH) coach_holdup(v);
+                else if (v->driver >= 0) veh_damage(v, b->dmg * (v->kind == VK_WAR ? 0.35f : 1));
+                else continue;
+                part_burst(b->pos, 4, 70, 0.25f, 1, rgba(255, 230, 170, 255), PA_SPARK);
+                sfx_at(SFX_armor, b->pos, 0.3f, frange(0.9f, 1.2f));
+                b->on = false;
+            }
+        }
+    }
+}
+
+void bullets_draw(void) {
+    for (int i = 0; i < MAX_BUL; i++) {
+        Bullet *b = &bul[i];
+        if (!b->on) continue;
+        float x = b->pos.x - icam.x, y = b->pos.y - icam.y;
+        if (x < -40 || y < -40 || x > VW + 40 || y > VH + 40) continue;
+        if (b->kind == BU_DYNAMITE) {
+            if (b->z <= 0) {
+                float k = 1 - clampf(b->fuse / 1.5f, 0, 1);
+                DrawCircleLines((int)x, (int)y, 48 * (0.5f + 0.5f * k), rgba(255, 70, 50, (int)(90 + 140 * k)));
+                if (((int)(b->fuse * 10)) & 1) DrawCircleLines((int)x, (int)y, 46, rgba(255, 200, 80, 120));
+            } else spr(SP_SHADOW, b->pos.x, b->pos.y + 1, false, rgba(255, 255, 255, 70));
+            spr_rot(SP_PROJ + 1, b->pos.x, b->pos.y - b->z - 2, b->z > 0 ? b->spin : 0.3f, false, WHITE);
+            glow_add(b->pos.x + 3, b->pos.y - b->z - 4, 5, rgba(255, 200, 90, 200));
+            continue;
+        }
+        if (b->kind == BU_KNIFE) { spr_rot(SP_PROJ + 2, b->pos.x, b->pos.y, b->ang, false, WHITE); continue; }
+        Vector2 d = Vector2Scale(Vector2Normalize(b->vel), b->enemy ? 5 : 9);
+        Color c = b->enemy ? rgba(255, 120, 70, 255) : rgba(255, 236, 150, 255);
+        DrawLineV((Vector2){x - d.x, y - d.y}, (Vector2){x, y}, cfade(c, 0.6f));
+        DrawRectangle((int)x - 1, (int)y - 1, 2, 2, b->enemy ? rgba(255, 226, 190, 255) : WHITE);
+        glow_add(b->pos.x, b->pos.y, b->enemy ? 5 : 4, cfade(c, 0.55f));
+    }
+}
+
+Pickup *pickup_add(int kind, Vector2 p, int val) {
+    for (int i = 0; i < MAX_PICK; i++) {
+        Pickup *k = &pick[i];
+        if (k->on) continue;
+        *k = (Pickup){true, kind, val, p, vpolar(frange(0, 6.283f), frange(14, 44)), 0, 4, frange(60, 110)};
+        return k;
+    }
+    return NULL;
+}
+
+void cash_burst(Vector2 p, int amount) {
+    if (amount <= 0) return;
+    int n = amount <= 6 ? amount : amount < 40 ? 5 : amount < 300 ? 7 : 9;
+    int each = amount / n, rem = amount - each * n;
+    for (int i = 0; i < n; i++) {
+        int v = each + (i == 0 ? rem : 0);
+        pickup_add(v >= 60 ? PK_BAG : v >= 8 ? PK_CASH : PK_COIN, p, v);
+    }
+}
+
+void pickups_update(float dt) {
+    for (int i = 0; i < MAX_PICK; i++) {
+        Pickup *k = &pick[i];
+        if (!k->on) continue;
+        k->t += dt;
+        if (k->z > 0 || k->vz > 0) {
+            k->z += k->vz * dt; k->vz -= 380 * dt;
+            Vector2 np = Vector2Add(k->pos, Vector2Scale(k->vel, dt));
+            if (!solid_at(np.x, np.y)) k->pos = np;
+            if (k->z <= 0) { k->z = 0; k->vz = 0; k->vel = (Vector2){0, 0}; }
+        }
+        float d = vdist(k->pos, P.pos);
+        if (k->kind != PK_PROOF && (d > 1100 || k->t > 150)) { k->on = false; continue; }
+        if (P.dead || k->t < 0.35f) continue;
+        if (d < 30) k->pos = Vector2Add(k->pos, Vector2Scale(Vector2Normalize(Vector2Subtract(P.pos, k->pos)), 150 * dt));
+        if (d > 9) continue;
+        k->on = false;
+        Vector2 tp = {P.pos.x, P.pos.y - 16};
+        switch (k->kind) {
+        case PK_COIN: case PK_CASH: case PK_BAG:
+            P.money += k->val;
+            sfx(k->kind == PK_COIN ? SFX_coin : SFX_coins, 0.35f, frange(0.95f, 1.1f));
+            dnum_text(tp, TextFormat("+$%d", k->val), rgba(140, 240, 140, 255));
+            break;
+        case PK_AMMO_P: P.ammo[AM_PISTOL] += 12; dnum_text(tp, "+12 pistol rounds", rgba(255, 226, 150, 255)); sfx(SFX_pickup, 0.4f, 1); break;
+        case PK_AMMO_R: P.ammo[AM_RIFLE] += 8; dnum_text(tp, "+8 rifle rounds", rgba(255, 226, 150, 255)); sfx(SFX_pickup, 0.4f, 1); break;
+        case PK_AMMO_S: P.ammo[AM_SHELL] += 6; dnum_text(tp, "+6 shells", rgba(255, 226, 150, 255)); sfx(SFX_pickup, 0.4f, 1); break;
+        case PK_TONIC: P.tonics++; dnum_text(tp, "+1 tonic [T]", rgba(255, 150, 160, 255)); sfx(SFX_pickup, 0.4f, 1.2f); break;
+        case PK_GOLD: P.gold++; G.loot += 0; dnum_text(tp, "Gold bar", rgba(255, 226, 90, 255)); sfx(SFX_coins, 0.5f, 0.8f); ui_hint(7, "Gold bars sell at the Trading Post in Perdition."); break;
+        case PK_DYN: P.dynamite++; dnum_text(tp, "+1 dynamite [G]", rgba(255, 150, 120, 255)); sfx(SFX_pickup, 0.4f, 0.9f); break;
+        case PK_PROOF:
+            if (k->val >= 0 && k->val < MAX_BOUNTY && bounties[k->val].state == BS_ACTIVE) { bounties[k->val].state = BS_DEAD; ui_msg("Proof of death collected. Any sheriff will pay out."); }
+            sfx(SFX_pickup, 0.5f, 0.7f);
+            break;
+        }
+    }
+}
+
+void pickups_draw(void) {
+    for (int i = 0; i < MAX_PICK; i++) {
+        Pickup *k = &pick[i];
+        if (!k->on || !on_screen(k->pos, 16)) continue;
+        if (k->t > 140 && k->kind != PK_PROOF && ((int)(k->t * 8) & 1)) continue;
+        spr(SP_SHADOW, k->pos.x, k->pos.y + 2, false, rgba(255, 255, 255, 60));
+        int id = k->kind == PK_COIN ? SP_COIN + ((int)(k->t * 8 + i)) % 4 : SP_PICK + k->kind - 1;
+        spr(id, k->pos.x, k->pos.y - k->z - (k->z <= 0 ? fabsf(sinf(k->t * 4 + i)) * 1.5f : 0), false, WHITE);
+        if (k->kind == PK_GOLD || k->kind == PK_PROOF || k->kind == PK_BAG) glow_add(k->pos.x, k->pos.y, 7, rgba(255, 220, 120, 60));
+    }
+}

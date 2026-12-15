@@ -1,0 +1,626 @@
+#include "game.h"
+#include "rlgl.h"
+
+static const Color UI_BG = {30, 22, 26, 225};
+static const Color UI_BD = {134, 98, 62, 255};
+static const Color UI_TXT = {244, 232, 208, 255};
+static const Color UI_DIM = {170, 150, 128, 255};
+static const Color UI_GOLD = {255, 214, 90, 255};
+extern bool quitReq;
+int cur_wpn(void);
+
+void ui_banner(const char *a, const char *b) {
+    snprintf(G.banner, sizeof G.banner, "%s", a);
+    snprintf(G.banner2, sizeof G.banner2, "%s", b ? b : "");
+    G.bannerT = 3.2f;
+}
+
+void ui_msg(const char *m) {
+    snprintf(G.msg, sizeof G.msg, "%s", m);
+    G.msgT = 3.4f;
+}
+
+void ui_hint(int id, const char *m) {
+    if (id >= 0 && id < 32) { if (G.hints & (1u << id)) return; G.hints |= 1u << id; }
+    snprintf(G.hint, sizeof G.hint, "%s", m);
+    G.hintT = 9;
+}
+
+static bool hover(float x, float y, float w, float h) { return mouseV.x >= x && mouseV.x < x + w && mouseV.y >= y && mouseV.y < y + h; }
+static bool clicked(float x, float y, float w, float h) { return hover(x, y, w, h) && mpress(MOUSE_BUTTON_LEFT); }
+
+static void bar(float x, float y, float w, float h, float frac, Color c, Color bg) {
+    DrawRectangle((int)x, (int)y, (int)w, (int)h, rgba(20, 12, 28, 255));
+    DrawRectangle((int)x + 1, (int)y + 1, (int)w - 2, (int)h - 2, bg);
+    int fw = (int)((w - 2) * clampf(frac, 0, 1));
+    if (fw > 0) {
+        DrawRectangle((int)x + 1, (int)y + 1, fw, (int)h - 2, c);
+        DrawRectangle((int)x + 1, (int)y + 1, fw, 1, rgba(255, 255, 255, 90));
+    }
+}
+
+static void stat_bar(float x, float y, int icon, float cur, float max, Color c, bool num) {
+    spr_ui(SP_ICON + icon, x, y, WHITE);
+    float bw = 70;
+    bar(x + 11, y, bw, 9, max > 0 ? cur / max : 0, c, rgba(54, 40, 44, 255));
+    if (!num) return;
+    char b[24];
+    snprintf(b, sizeof b, "%d/%d", (int)ceilf(cur), (int)max);
+    tiny_num(b, (int)(x + 11 + bw / 2 - tiny_w(b, 1) / 2), (int)y + 2, WHITE, 1);
+}
+
+static const char *clock_text(void) {
+    int h = (int)G.clock, m = (int)((G.clock - h) * 60) / 10 * 10;
+    return TextFormat("%d:%02d %s", h % 12 == 0 ? 12 : h % 12, m, h < 12 ? "AM" : "PM");
+}
+
+static void map_icon(int mi, float x, float y) {
+    const SprRect *s = &SPR[SP_MINI + mi];
+    spr_ui(SP_MINI + mi, x - s->w / 2.f, y - s->h / 2.f, WHITE);
+}
+
+static int role_icon(int role) {
+    switch (role) {
+    case RO_SHERIFF: return MI_LAW; case RO_BANK: return MI_BANK; case RO_STORE: return MI_STORE; case RO_GUNS: return MI_GUN; case RO_STABLE: return MI_STABLE;
+    case RO_DOC: return MI_DOC; case RO_SALOON: case RO_HOTEL: return MI_SALOON; case RO_STAGE: return MI_STAGE; case RO_GARAGE: return MI_CAR; case RO_FENCE: return MI_FENCE;
+    }
+    return -1;
+}
+
+void minimap_draw(float x, float y, int size) {
+    panel(x - 2, y - 2, size + 4.f, size + 4.f, rgba(20, 14, 18, 255), UI_BD);
+    float ptx = P.pos.x / TILE, pty = P.pos.y / TILE;
+    float sx = floorf(ptx - size / 2.f), sy = floorf(pty - size / 2.f);
+    DrawTexturePro(mapTex, (Rectangle){sx, sy, (float)size, (float)size}, (Rectangle){x, y, (float)size, (float)size}, (Vector2){0, 0}, 0, WHITE);
+    BeginScissorMode((int)x * VSCALE, (int)y * VSCALE, size * VSCALE, size * VSCALE);
+    for (int i = 0; i < nbld; i++) {
+        Building *b = &bld[i];
+        int ic = role_icon(b->role);
+        if (ic < 0) continue;
+        float bx = b->doorX - sx, by = b->y + b->h - 1 - sy;
+        if (bx < 2 || by < 2 || bx > size - 2 || by > size - 2) continue;
+        map_icon(ic, x + bx, y + by - 3);
+    }
+    for (int i = 0; i < MAX_ACT; i++) {
+        Actor *a = &act[i];
+        if (!a->on || !a->alive) continue;
+        float ax = a->pos.x / TILE - sx, ay = a->pos.y / TILE - sy;
+        if (ax < 1 || ay < 1 || ax > size - 1 || ay > size - 1) continue;
+        if (a->flags & AF_TARGET) map_icon(MI_TARGET, x + ax, y + ay);
+        else if (actor_hostile(a) && (a->state == AS_FIGHT || a->state == AS_HUNT)) DrawRectangle((int)(x + ax) - 1, (int)(y + ay) - 1, 2, 2, a->faction == FA_LAW ? rgba(110, 170, 255, 255) : rgba(255, 70, 60, 255));
+    }
+    if (P.myHorse >= 0 && horses[P.myHorse].on && P.horse < 0) {
+        float hx = horses[P.myHorse].pos.x / TILE - sx, hy = horses[P.myHorse].pos.y / TILE - sy;
+        if (hx > 2 && hy > 2 && hx < size - 2 && hy < size - 2) map_icon(MI_HORSE, x + hx, y + hy);
+    }
+    if (P.myVeh >= 0 && veh[P.myVeh].on && P.veh < 0) {
+        float hx = veh[P.myVeh].pos.x / TILE - sx, hy = veh[P.myVeh].pos.y / TILE - sy;
+        if (hx > 2 && hy > 2 && hx < size - 2 && hy < size - 2) map_icon(MI_CAR, x + hx, y + hy);
+    }
+    EndScissorMode();
+    Vector2 o;
+    if (objective_pos(&o)) {
+        float ox = o.x / TILE - sx, oy = o.y / TILE - sy;
+        bool in = ox > 3 && oy > 3 && ox < size - 3 && oy < size - 3;
+        ox = clampf(ox, 3, size - 3.f); oy = clampf(oy, 3, size - 3.f);
+        if (in || ((int)(gtime * 3) & 1)) map_icon(G.chapter < NCHAPTER && bounties[0].state != BS_NONE ? MI_STORY : MI_TARGET, x + ox, y + oy);
+    }
+    float cx = x + size / 2.f, cy = y + size / 2.f;
+    DrawRectangle((int)cx - 2, (int)cy - 2, 4, 4, rgba(20, 12, 28, 255));
+    DrawRectangle((int)cx - 1, (int)cy - 1, 2, 2, WHITE);
+}
+
+void bigmap_draw(void) {
+    DrawRectangle(0, 0, VW, VH, rgba(10, 6, 12, 200));
+    float mw = MAP_W / 2.f, mh = MAP_H / 2.f;
+    bool side = VW >= 420;
+    float mx = side ? 8 : (VW - mw) / 2, my = (VH - mh) / 2 + 4;
+    text_sh("NEW CANAAN TERRITORY", mx, my - 14, 10, UI_GOLD);
+    panel(mx - 2, my - 2, mw + 4, mh + 4, rgba(20, 14, 18, 255), UI_BD);
+    SetTextureFilter(mapTex, TEXTURE_FILTER_BILINEAR);
+    DrawTexturePro(mapTex, (Rectangle){0, 0, MAP_W, MAP_H}, (Rectangle){mx, my, mw, mh}, (Vector2){0, 0}, 0, WHITE);
+    rlDrawRenderBatchActive();
+    SetTextureFilter(mapTex, TEXTURE_FILTER_POINT);
+#define MX(wx) (mx + (wx) / TILE / 2.f)
+#define MY(wy) (my + (wy) / TILE / 2.f)
+    for (int i = 0; i < npoi; i++) {
+        Poi *p = &pois[i];
+        if (!p->found) continue;
+        map_icon(p->kind == PO_REST || p->kind == PO_OASIS || p->kind == PO_RANCH || p->kind == PO_HORSES ? MI_CAMP : MI_LOOT, mx + p->x / 2.f, my + p->y / 2.f);
+    }
+    for (int i = 0; i < NTOWN; i++) {
+        Town *t = &towns[i];
+        map_icon(i == TN_FORT ? MI_FORT : MI_TOWN, mx + t->x / 2.f, my + t->y / 2.f);
+        const char *nm = t->name;
+        int w = text_w(nm, 10);
+        text_sh(nm, mx + t->x / 2.f - w / 2, my + t->y / 2.f + 5, 10, !t->found ? rgba(170, 160, 150, 255) : t->lawless ? rgba(220, 150, 255, 255) : UI_TXT);
+    }
+    for (int i = 0; i < MAX_BOUNTY; i++) {
+        Bounty *b = &bounties[i];
+        if (b->state != BS_ACTIVE) continue;
+        float bx = b->poi < npoi ? pois[b->poi].x : towns[TN_PERDITION].x, by = b->poi < npoi ? pois[b->poi].y : towns[TN_PERDITION].y;
+        map_icon(i == 0 ? MI_STORY : MI_TARGET, mx + bx / 2.f, my + by / 2.f - (i == 0 ? 6 : 0));
+        if (i == 0) map_icon(MI_TARGET, mx + bx / 2.f, my + by / 2.f);
+    }
+    if (P.myHorse >= 0 && horses[P.myHorse].on && P.horse < 0) map_icon(MI_HORSE, MX(horses[P.myHorse].pos.x), MY(horses[P.myHorse].pos.y));
+    if (P.myVeh >= 0 && veh[P.myVeh].on && P.veh < 0) map_icon(MI_CAR, MX(veh[P.myVeh].pos.x), MY(veh[P.myVeh].pos.y));
+    float px = MX(P.pos.x), py = MY(P.pos.y);
+    if ((int)(gtime * 4) & 1) DrawCircleLines((int)px, (int)py, 5, WHITE);
+    DrawRectangle((int)px - 2, (int)py - 2, 4, 4, rgba(20, 12, 28, 255));
+    DrawRectangle((int)px - 1, (int)py - 1, 2, 2, rgba(255, 90, 80, 255));
+    // journal
+    float jx = side ? mx + mw + 10 : 6, jy = side ? my - 2 : my + mh + 6, jw = side ? VW - jx - 6 : VW - 12;
+    if (side) panel(jx, jy, jw, mh + 4, UI_BG, UI_BD);
+    float y = jy + (side ? 5 : 0);
+    float tx = jx + 5;
+    int ww = (int)jw - 10;
+    text(TextFormat("Day %d  %s", (int)G.day + 1, clock_text()), tx, y, 10, UI_DIM); y += 12;
+    text(region_name(P.pos), tx, y, 10, UI_TXT); y += 14;
+    if (!side) return;
+    text("BOUNTY HUNTER", tx, y, 10, UI_GOLD); y += 11;
+    text(TextFormat("%s  $%d", law_rank(), G.lawEarned), tx, y, 10, UI_TXT); y += 11;
+    if (G.chapter < NCHAPTER) { text(TextFormat("Ch.%d %s", G.chapter + 1, CHAPTER_NAME[G.chapter]), tx, y, 10, UI_TXT); y += 11; }
+    else { text("The Vultures are finished.", tx, y, 10, rgba(160, 255, 160, 255)); y += 11; }
+    y += text_wrap(objective_text(), tx, y, ww, 10, rgba(255, 190, 150, 255), true) + 3;
+    for (int i = 1; i < MAX_BOUNTY && y < jy + mh - 80; i++) {
+        Bounty *b = &bounties[i];
+        if (b->state != BS_ACTIVE && b->state != BS_ALIVE && b->state != BS_DEAD) continue;
+        y += text_wrap(TextFormat("$%d %s", b->reward, b->name), tx, y, ww, 10, UI_TXT, true);
+        text(b->state == BS_ACTIVE ? pois[b->poi].name : "Deliver to a sheriff", tx + 4, y, 10, UI_DIM); y += 12;
+    }
+    y += 4;
+    text("OUTLAW", tx, y, 10, rgba(255, 120, 100, 255)); y += 11;
+    text(TextFormat("%s  $%d", outlaw_rank(), G.loot), tx, y, 10, UI_TXT); y += 11;
+    for (int i = 0; i < NHEIST && y < jy + mh - 22; i++) {
+        text(TextFormat("%s %s", G.heistDone[i] ? "[x]" : "[ ]", HEIST_NAME[i]), tx, y, 10, G.heistDone[i] ? rgba(160, 255, 160, 255) : UI_DIM); y += 11;
+    }
+    const char *hn = G.honor >= 60 ? "Honor: Legend" : G.honor >= 25 ? "Honor: Respected" : G.honor > -25 ? "Honor: Drifter" : G.honor > -60 ? "Honor: Feared" : "Honor: Notorious";
+    text(hn, tx, jy + mh - 9, 10, G.honor >= 25 ? rgba(160, 255, 160, 255) : G.honor > -25 ? UI_DIM : rgba(255, 120, 100, 255));
+    text_c("[Tab] Close", mx + mw / 2, my + mh + 6, 10, UI_DIM);
+}
+
+void ui_hud(void) {
+    if (G.state != ST_PLAY) return;
+    bool mounted = P.horse >= 0;
+    if (G.duel) {
+        int bh = VH / 6;
+        DrawRectangle(0, 0, VW, bh, rgba(10, 6, 10, 255));
+        DrawRectangle(0, VH - bh, VW, bh, rgba(10, 6, 10, 255));
+        if (G.duel == 1) text_csh(G.duelT < 1 ? "HIGH NOON" : "STEADY...", VW / 2.f, bh / 2.f - 9, 20, UI_TXT);
+        else if (G.duel == 2) {
+            text_csh("DRAW!", VW / 2.f, bh / 2.f - 9, 20, ((int)(gtime * 16) & 1) ? rgba(255, 80, 60, 255) : UI_GOLD);
+            Actor *a = &act[G.duelFoe];
+            float r = 26 * (1 - G.duelT / G.duelFoeT) + 8;
+            DrawCircleLines((int)(a->pos.x - icam.x), (int)(a->pos.y - 7 - icam.y), r, rgba(255, 80, 60, 255));
+        } else if (G.duel == 4) text_csh("DEAD CENTER", VW / 2.f, bh / 2.f - 9, 20, UI_GOLD);
+        text_c("Wait for DRAW, then click your opponent", VW / 2.f, VH - bh / 2.f - 5, 10, UI_DIM);
+        return;
+    }
+    if (P.deadeye) {
+        DrawRectangle(0, 0, VW, VH, rgba(255, 190, 110, 26));
+        for (int i = 0; i < 5; i++) DrawRectangleLines(i, i, VW - i * 2, VH - i * 2, rgba(255, 170, 70, 90 - i * 16));
+    }
+    panel(4, 4, 92, 40, UI_BG, UI_BD);
+    stat_bar(8, 8, 0, P.hp, P.hpMax, rgba(230, 60, 70, 255), true);
+    stat_bar(8, 20, 1, P.eye, P.eyeMax, rgba(255, 176, 48, 255), false);
+    float st = mounted ? horses[P.horse].stam : P.stam;
+    stat_bar(8, 32, 2, st < 0 ? 0 : st, 100, mounted ? rgba(200, 170, 110, 255) : rgba(110, 208, 112, 255), false);
+    // money and law
+    panel(4, 47, 92, G.heat > 0 || G.bounty >= 1 ? 30 : 16, UI_BG, G.heat > 0 ? rgba(230, 70, 60, 255) : UI_BD);
+    spr_ui(SP_ICON + 3, 8, 51, WHITE);
+    text(TextFormat("%d", P.money), 18, 50, 10, rgba(140, 240, 140, 255));
+    if (P.tonics > 0) { spr_ui(SP_PICK + PK_TONIC - 1, 62, 50, WHITE); text(TextFormat("%d", P.tonics), 71, 50, 10, UI_TXT); }
+    if (G.heat > 0 || G.bounty >= 1) {
+        for (int i = 0; i < 5; i++) spr_ui(SP_WSTAR + (i < G.heat ? (((int)(gtime * 4) & 1) && G.seenT < 1 ? 2 : 0) : 1), 7 + i * 9, 63, WHITE);
+        if (G.bounty >= 1) text(TextFormat("$%d", (int)G.bounty), 56, 63, 10, rgba(255, 110, 90, 255));
+    }
+    if (P.masked) text("MASKED", 8, G.heat > 0 || G.bounty >= 1 ? 80 : 66, 10, rgba(255, 120, 100, 255));
+    if (G.heat > 0 && G.seenT > 2) {
+        float esc = 15 + 4 * G.heat;
+        bar(VW / 2.f - 40, 6, 80, 6, 1 - G.seenT / esc, rgba(230, 70, 60, 255), rgba(54, 40, 44, 255));
+        text_csh("LOSING THEM", VW / 2.f, 14, 10, rgba(255, 190, 170, 255));
+    }
+    // minimap, clock
+    int ms = 60;
+    minimap_draw(VW - ms - 6.f, 6, ms);
+    panel(VW - ms - 8.f, ms + 10.f, ms + 4.f, 15, UI_BG, UI_BD);
+    bool night = G.clock < 6 || G.clock > 19;
+    spr_ui(SP_SKY + (night ? 1 : 0), VW - ms - 5.f, ms + 12.f, WHITE);
+    text(clock_text(), VW - ms + 6.f, ms + 13.f, 10, UI_TXT);
+    // weapon
+    int w = cur_wpn();
+    if (P.veh >= 0 && veh[P.veh].kind == VK_WAR) w = WP_GATLING;
+    const WeaponDef *d = &WDEF[w];
+    float wx = VW - 110, wy = VH - 38;
+    panel(wx, wy, 106, 34, UI_BG, UI_BD);
+    const SprRect *s = &SPR[WSPR[d->ws]];
+    float sc = s->w <= 24 ? 2.f : 1.f;
+    spr_ui_scaled(WSPR[d->ws], wx + 28 - s->w * sc / 2, wy + 11 - s->h * sc / 2, sc, WHITE);
+    text(d->name, wx + 4, wy + 23, 10, UI_TXT);
+    char ab[24];
+    if (d->ammo != AM_NONE && w != WP_GATLING) {
+        spr_ui(SP_AMMOI + d->ammo, wx + 58, wy + 4, WHITE);
+        snprintf(ab, sizeof ab, "%d", P.mag[w]);
+        tiny_num(ab, (int)wx + 66, (int)wy + 4, P.mag[w] == 0 ? rgba(255, 110, 90, 255) : UI_GOLD, 2);
+        int mwid = tiny_w(ab, 2);
+        snprintf(ab, sizeof ab, "/%d", P.ammo[d->ammo]);
+        tiny_num(ab, (int)wx + 68 + mwid, (int)wy + 9, UI_DIM, 1);
+        for (int i = 0; i < d->mag && i < 12; i++) DrawRectangle((int)wx + 58 + i * 3, (int)wy + 17, 2, 3, i < P.mag[w] ? UI_GOLD : rgba(70, 56, 50, 255));
+    } else if (w == WP_DYNAMITE || w == WP_KNIFE) {
+        snprintf(ab, sizeof ab, "%d", w == WP_DYNAMITE ? P.dynamite : P.knives);
+        tiny_num(ab, (int)wx + 66, (int)wy + 5, UI_GOLD, 2);
+    }
+    if (P.reloadT > 0) { bar(wx + 2, wy - 6, 102, 5, 1 - P.reloadT / d->reload, UI_GOLD, rgba(54, 40, 44, 255)); }
+    for (int i = 0; i < 5; i++) {
+        bool have = i == 0 || i == 4 || (i == 1 && P.slot[1] >= 0) || (i == 2 && P.dynamite > 0) || (i == 3 && P.knives > 0);
+        Color c = i == P.wcur ? UI_GOLD : have ? rgba(150, 130, 110, 255) : rgba(70, 58, 54, 255);
+        char nb[2] = {(char)('1' + i), 0};
+        tiny_num(nb, (int)wx + 4 + i * 8, (int)wy - 14 + (P.reloadT > 0 ? -6 : 0), c, 1);
+    }
+    if (mounted) { Horse *h = &horses[P.horse]; bar(wx, wy - 22, 40, 5, h->hp / h->hpMax, rgba(200, 120, 90, 255), rgba(54, 40, 44, 255)); }
+    if (P.veh >= 0) { Vehicle *v = &veh[P.veh]; bar(wx, wy - 22, 60, 6, v->hp / v->hpMax, rgba(150, 170, 200, 255), rgba(54, 40, 44, 255)); }
+    // objective
+    const char *ob = objective_text();
+    Vector2 o;
+    if (ob[0] && G.ui == UI_NONE) {
+        bool has = objective_pos(&o);
+        const char *line = has ? TextFormat("%s  (%d yd)", ob, (int)(vdist(o, P.pos) / 8)) : ob;
+        int tw = text_w(line, 10);
+        if (tw > VW - 124) { line = ob; tw = text_w(line, 10); }
+        DrawRectangle(4, VH - 17, tw + 16, 13, rgba(20, 14, 18, 170));
+        spr_ui(SP_MINI + MI_TARGET, 6, VH - 14, WHITE);
+        text(line, 15, VH - 15, 10, rgba(244, 226, 200, 240));
+        if (has && !on_screen(o, -20)) {
+            float a = angle_to(P.pos, o);
+            float ex = VW / 2.f + cosf(a) * (VW / 2.f - 26), ey = VH / 2.f + sinf(a) * (VH / 2.f - 26);
+            Vector2 t0 = {ex + cosf(a) * 6, ey + sinf(a) * 6}, t1 = {ex + cosf(a + 2.5f) * 5, ey + sinf(a + 2.5f) * 5}, t2 = {ex + cosf(a - 2.5f) * 5, ey + sinf(a - 2.5f) * 5};
+            DrawTriangle(t0, t2, t1, rgba(255, 90, 70, 230));
+            DrawTriangleLines(t0, t1, t2, rgba(20, 12, 28, 255));
+        }
+    }
+    const char *pr = interact_prompt();
+    if (pr[0] && !ui_blocking()) {
+        int tw = text_w(pr, 10);
+        float x = P.pos.x - icam.x - tw / 2.f, y = P.pos.y - icam.y + 8;
+        DrawRectangle((int)x - 3, (int)y - 1, tw + 6, 12, rgba(20, 14, 18, 190));
+        text(pr, x, y, 10, UI_GOLD);
+    }
+    if (P.holdupTgt >= 0) {
+        Actor *a = &act[P.holdupTgt];
+        float need = a->role != RO_NONE ? 2.4f : 1.2f;
+        bar(a->pos.x - icam.x - 12, a->pos.y - icam.y - 30, 24, 5, P.holdupT / need, UI_GOLD, rgba(54, 40, 44, 255));
+    }
+    if (P.hp <= P.hpMax * 0.25f && !P.dead) {
+        float p = 0.35f + 0.25f * sinf(gtime * 5);
+        for (int i = 0; i < 6; i++) DrawRectangleLines(i, i, VW - i * 2, VH - i * 2, rgba(200, 20, 30, (int)(p * 255 * (6 - i) / 12)));
+    }
+    if (G.curTown >= 0 && towns[G.curTown].alarmT > 0 && ((int)(gtime * 2) & 1)) text_csh("ALARM", VW / 2.f, 24, 10, rgba(255, 110, 90, 255));
+}
+
+void ui_overlay(void) {
+    float dt = frameDt;
+    if (G.flashT > 0) DrawRectangle(0, 0, VW, VH, cfade(G.flashCol, G.flashT / 0.12f));
+    if (G.state == ST_PLAY && G.ui != UI_MAP) {
+        if (G.bannerT > 0) G.bannerT -= dt;
+        if (G.bannerT > 0 && G.ui == UI_NONE && !G.paused && !G.duel && !G.devOpen) {
+            float a = fminf(1, fminf(G.bannerT * 2, (3.2f - G.bannerT) * 4));
+            int by = VH * 34 / 100;
+            DrawRectangle(0, by - 5, VW, 43, rgba(14, 9, 12, (int)(96 * a)));
+            text_csh(G.banner, VW / 2.f, (float)by, 20, cfade(UI_GOLD, a));
+            text_csh(G.banner2, VW / 2.f, by + 24.f, 10, cfade(UI_TXT, a));
+        }
+        if (G.msgT > 0 && !G.paused && !G.devOpen) {
+            G.msgT -= dt;
+            float a = fminf(1, G.msgT * 2);
+            int w = text_w(G.msg, 10);
+            int my = G.ui == UI_SHOP ? 0 : G.ui == UI_BOARD ? VH - 30 : G.ui == UI_DIALOG ? VH - 92 : VH - 62;
+            DrawRectangle(VW / 2 - w / 2 - 5, my, w + 10, 14, rgba(20, 14, 18, (int)(G.ui == UI_NONE ? 190 * a : 255 * a)));
+            text(G.msg, VW / 2.f - w / 2, my + 2.f, 10, cfade(UI_TXT, a));
+        }
+        if (G.hintT > 0 && G.ui == UI_NONE && !G.paused) {
+            G.hintT -= dt;
+            float a = fminf(1, G.hintT);
+            int w = (int)fminf(250, VW - 220);
+            int h = text_wrap(G.hint, 0, 0, w - 12, 10, WHITE, false);
+            float x = VW / 2.f - w / 2.f, y = 30;
+            panel(x, y, (float)w, h + 8.f, rgba(30, 22, 26, (int)(215 * a)), cfade(UI_GOLD, a));
+            text_wrap(G.hint, x + 6, y + 4, w - 12, 10, cfade(UI_TXT, a), true);
+        }
+    }
+    if (G.fade > 0.01f) DrawRectangle(0, 0, VW, VH, rgba(10, 6, 10, (int)(255 * G.fade)));
+}
+
+void ui_cursor(void) {
+    bool menu = G.state != ST_PLAY || G.paused || (G.ui != UI_NONE && G.ui != UI_DIALOG) || G.devOpen;
+    spr_ui(SP_CURSOR + (menu ? 1 : 0), mouseV.x - (menu ? 0 : 5), mouseV.y - (menu ? 0 : 5), WHITE);
+}
+
+static const char *SETN[NSETTINGS] = {"Music", "Sound", "Screen shake", "Fullscreen", "Auto reload"};
+void ui_settings_draw(float x, float y, int sel) {
+    for (int i = 0; i < NSETTINGS; i++) {
+        Color c = i == sel ? UI_GOLD : UI_TXT;
+        text_sh(SETN[i], x, y + i * 16, 10, c);
+        if (i < 2) {
+            float v = i == 0 ? SV.volMusic : SV.volSfx;
+            bar(x + 100, y + i * 16, 80, 9, v, rgba(230, 170, 70, 255), rgba(54, 40, 44, 255));
+        } else {
+            int v = i == 2 ? SV.shake : i == 3 ? SV.fullscreen : SV.autoReload;
+            text_sh(v ? "ON" : "OFF", x + 100, y + i * 16, 10, v ? rgba(160, 255, 160, 255) : UI_DIM);
+        }
+    }
+    text_sh("Back", x, y + NSETTINGS * 16 + 4, 10, sel == NSETTINGS ? UI_GOLD : UI_TXT);
+}
+
+int ui_settings_input(float x, float y, int sel) {
+    int n = NSETTINGS + 1;
+    static bool drag;
+    if (kpress(KEY_W) || kpress(KEY_UP)) sel = (sel + n - 1) % n;
+    if (kpress(KEY_S) || kpress(KEY_DOWN)) sel = (sel + 1) % n;
+    int dir = (kpress(KEY_D) || kpress(KEY_RIGHT)) - (kpress(KEY_A) || kpress(KEY_LEFT));
+    bool ok = kpress(KEY_ENTER) || kpress(KEY_SPACE), click = mpress(MOUSE_BUTTON_LEFT);
+    bool moved = GetMouseDelta().x != 0 || GetMouseDelta().y != 0;
+    for (int i = 0; i < n; i++) {
+        if (!hover(x - 4, y + i * 16 + (i == NSETTINGS ? 4 : 0) - 3, 200, 15)) continue;
+        if (moved || click) sel = i;
+        if (i < 2) {
+            if (mdown(MOUSE_BUTTON_LEFT) && mouseV.x >= x + 94) {
+                float *v = i == 0 ? &SV.volMusic : &SV.volSfx;
+                *v = clampf((mouseV.x - (x + 100)) / 80, 0, 1);
+                drag = true;
+            }
+        } else if (click) ok = true;
+    }
+    if (drag && !mdown(MOUSE_BUTTON_LEFT)) { drag = false; settings_write(); sfx(SFX_menu_move, 0.5f, 1); }
+    if (sel < 2 && dir) {
+        float *v = sel == 0 ? &SV.volMusic : &SV.volSfx;
+        *v = clampf(*v + dir * 0.1f, 0, 1);
+        sfx(SFX_menu_move, 0.5f, 1);
+        settings_write();
+    } else if (sel >= 2 && sel < NSETTINGS && (dir || ok)) {
+        int *v = sel == 2 ? &SV.shake : sel == 3 ? &SV.fullscreen : &SV.autoReload;
+        *v = !*v;
+        settings_apply();
+        settings_write();
+        sfx(SFX_menu_sel, 0.5f, 1);
+    } else if (sel == NSETTINGS && ok) return -1;
+    return sel;
+}
+
+static float mesa_h(float x, unsigned seed) {
+    float h = 0;
+    int xi = (int)floorf(x);
+    float f = x - xi;
+    unsigned a = (unsigned)(xi * 7919u + seed * 104729u), b = (unsigned)((xi + 1) * 7919u + seed * 104729u);
+    a = (a ^ (a >> 13)) * 1274126177u; b = (b ^ (b >> 13)) * 1274126177u;
+    float ha = ((a >> 8) & 255) / 255.f, hb = ((b >> 8) & 255) / 255.f;
+    h = ha > 0.55f ? 1 : ha * 0.3f;
+    float h2 = hb > 0.55f ? 1 : hb * 0.3f;
+    return f < 0.85f ? h : h + (h2 - h) * (f - 0.85f) / 0.15f;
+}
+
+void ui_title(float dt) {
+    G.titleT += dt;
+    static const Color SKY[7] = {{44, 30, 66, 255}, {88, 44, 84, 255}, {150, 62, 84, 255}, {212, 92, 70, 255}, {240, 136, 70, 255}, {250, 184, 96, 255}, {255, 222, 150, 255}};
+    int hz = VH * 62 / 100;
+    for (int i = 0; i < 7; i++) DrawRectangle(0, hz * i / 7, VW, hz / 7 + 2, SKY[i]);
+    for (int i = 0; i < 6; i++) for (int x = (i & 1) * 2; x < VW; x += 4) DrawRectangle(x, hz * (i + 1) / 7 - 1, 2, 1, SKY[i + 1]);
+    float sunx = VW * 0.68f, suny = hz - 14.f;
+    DrawCircle((int)sunx, (int)suny, 30, rgba(255, 236, 170, 60));
+    DrawCircle((int)sunx, (int)suny, 22, rgba(255, 240, 190, 255));
+    for (int layer = 0; layer < 2; layer++) {
+        Color c = layer ? rgba(74, 34, 52, 255) : rgba(128, 56, 66, 255);
+        float sc = layer ? 34.f : 52.f, off = G.titleT * (layer ? 5.f : 2.f);
+        for (int x = 0; x < VW; x++) {
+            float h = mesa_h((x + off) / sc, 11 + layer * 7) * (layer ? 30 : 46) + 4;
+            DrawRectangle(x, hz - (int)h + layer * 6, 1, (int)h + 4, c);
+        }
+    }
+    DrawRectangle(0, hz + 6, VW, VH - hz, rgba(52, 26, 40, 255));
+    DrawRectangle(0, hz + 6, VW, 2, rgba(110, 50, 56, 255));
+    for (int i = 0; i < 7; i++) {
+        float x = fmodf(i * 97.f - G.titleT * 14 + 4000, VW + 60.f) - 30;
+        float y = hz + 16 + (i * 37 % 50);
+        spr_ui(PROPDEF[i % 3 == 0 ? PR_CACTUS1 : i % 3 == 1 ? PR_CACTUS2 : PR_ROCK1].spr, x, y - 20, rgba(30, 14, 26, 255));
+    }
+    float rx = fmodf(G.titleT * 46, VW + 120.f) - 60;
+    int fr = 1 + ((int)(G.titleT * 11)) % 4;
+    spr_ui(HORSESPR[HC_BLACK] + 5 + fr, rx, hz - 8.f, rgba(26, 12, 22, 255));
+    const SprRect *ps = &SPR[SP_C_PLAYER];
+    DrawTexturePro(atlas, (Rectangle){ps->x, ps->y, ps->w, 13}, (Rectangle){rx + 6, hz - 16.f, 16, 13}, (Vector2){0, 0}, 0, rgba(26, 12, 22, 255));
+    const SprRect *lg = &SPR[SP_LOGO];
+    spr_ui(SP_LOGO, VW / 2.f - lg->w / 2.f, 26 + sinf(G.titleT * 1.4f) * 2, WHITE);
+    text_csh("bounty hunter or outlaw - your call", VW / 2.f, 62, 10, rgba(255, 226, 190, 255));
+    Color uc;
+    const char *us = upd_status_text(&uc);
+    text_sh(TextFormat("v%s", GAME_VERSION), 6, VH - 24, 10, rgba(190, 160, 150, 255));
+    text_sh(us, 6, VH - 13, 10, uc);
+    bool has = save_exists();
+    float my = VH * 0.62f + 14;
+    if (G.menuPage == 1) {
+        panel(VW / 2.f - 110, my - 30, 220, 124, UI_BG, UI_BD);
+        ui_settings_draw(VW / 2.f - 96, my - 22, G.menuSel);
+        int r = ui_settings_input(VW / 2.f - 96, my - 22, G.menuSel);
+        if (r < 0 || kpress(KEY_ESCAPE)) { G.menuPage = 0; G.menuSel = 0; } else G.menuSel = r;
+        return;
+    }
+    if (G.menuPage == 2) {
+        // one save slot, so starting over asks first
+        static const char *YN[2] = {"NO, GO BACK", "YES, START OVER"};
+        panel(VW / 2.f - 120, my - 30, 240, 84, UI_BG, UI_BD);
+        text_csh("Start a new game?", VW / 2.f, my - 22, 10, UI_GOLD);
+        text_c("Your saved game will be overwritten.", VW / 2.f, my - 8, 10, UI_DIM);
+        if (kpress(KEY_W) || kpress(KEY_UP) || kpress(KEY_S) || kpress(KEY_DOWN)) { G.menuSel ^= 1; sfx(SFX_menu_move, 0.4f, 1); }
+        int pick = -1;
+        for (int i = 0; i < 2; i++) {
+            float y = my + 12 + i * 16;
+            if (hover(VW / 2.f - 80, y - 2, 160, 15)) { if (GetMouseDelta().x || GetMouseDelta().y) G.menuSel = i; if (mpress(MOUSE_BUTTON_LEFT)) pick = i; }
+            text_csh(i == G.menuSel ? TextFormat("> %s <", YN[i]) : YN[i], VW / 2.f, y, 10, i == G.menuSel ? UI_GOLD : UI_TXT);
+        }
+        if (kpress(KEY_ENTER) || kpress(KEY_SPACE)) pick = G.menuSel;
+        if (kpress(KEY_ESCAPE)) pick = 0;
+        if (G.fade > 0.5f) pick = -1;
+        if (pick == 0) { G.menuPage = 0; G.menuSel = 0; }
+        else if (pick == 1) { G.menuPage = 0; G.menuSel = 0; sfx(SFX_menu_sel, 0.6f, 1); game_new(); }
+        return;
+    }
+    const char *opts[4];
+    int n = 0, ids[4];
+    if (has) { opts[n] = "CONTINUE"; ids[n++] = 0; }
+    opts[n] = "NEW GAME"; ids[n++] = 1;
+    opts[n] = "SETTINGS"; ids[n++] = 2;
+    opts[n] = "QUIT"; ids[n++] = 3;
+    if (G.menuSel >= n) G.menuSel = 0;
+    if (kpress(KEY_W) || kpress(KEY_UP)) { G.menuSel = (G.menuSel + n - 1) % n; sfx(SFX_menu_move, 0.4f, 1); }
+    if (kpress(KEY_S) || kpress(KEY_DOWN)) { G.menuSel = (G.menuSel + 1) % n; sfx(SFX_menu_move, 0.4f, 1); }
+    int act_ = -1;
+    for (int i = 0; i < n; i++) {
+        float y = my + i * 18;
+        int w = text_w(opts[i], 10) * 2;
+        if (hover(VW / 2.f - 70, y - 2, 140, 17)) { if (G.menuSel != i && (GetMouseDelta().x || GetMouseDelta().y)) G.menuSel = i; if (mpress(MOUSE_BUTTON_LEFT)) act_ = ids[i]; }
+        bool sel = i == G.menuSel;
+        (void)w;
+        text_csh(sel ? TextFormat("> %s <", opts[i]) : opts[i], VW / 2.f, y, 10, sel ? UI_GOLD : UI_TXT);
+    }
+    if (kpress(KEY_ENTER) || kpress(KEY_SPACE)) act_ = ids[G.menuSel];
+    if (G.fade > 0.5f) act_ = -1;
+    if (act_ == 0) { sfx(SFX_menu_sel, 0.6f, 1); game_continue(); }
+    else if (act_ == 1) { sfx(SFX_menu_sel, 0.6f, 1); if (has) { G.menuPage = 2; G.menuSel = 0; } else game_new(); }
+    else if (act_ == 2) { G.menuPage = 1; G.menuSel = 0; }
+    else if (act_ == 3) quitReq = true;
+}
+
+void ui_pause(void) {
+    DrawRectangle(0, 0, VW, VH, rgba(10, 6, 12, 170));
+    if (G.devOpen) return;
+    float px = VW / 2.f - 168, py = VH / 2.f - 96;
+    panel(px, py, 336, 192, UI_BG, UI_BD);
+    text_sh("PAUSED", px + 10, py + 8, 20, UI_GOLD);
+    if (G.menuPage == 1) {
+        ui_settings_draw(px + 14, py + 40, G.menuSel);
+        int r = ui_settings_input(px + 14, py + 40, G.menuSel);
+        if (r < 0) { G.menuPage = 0; G.menuSel = 0; } else G.menuSel = r;
+        return;
+    }
+    static const char *O[4] = {"Resume", "Settings", "Save and quit to title", "Save and quit game"};
+    if (kpress(KEY_W) || kpress(KEY_UP)) G.menuSel = (G.menuSel + 3) % 4;
+    if (kpress(KEY_S) || kpress(KEY_DOWN)) G.menuSel = (G.menuSel + 1) % 4;
+    int go = -1;
+    for (int i = 0; i < 4; i++) {
+        float y = py + 36 + i * 14;
+        if (hover(px + 8, y - 2, 140, 13)) { G.menuSel = i; if (mpress(MOUSE_BUTTON_LEFT)) go = i; }
+        text_sh(O[i], px + 14, y, 10, i == G.menuSel ? UI_GOLD : UI_TXT);
+    }
+    if (kpress(KEY_ENTER) || kpress(KEY_SPACE)) go = G.menuSel;
+    static const char *K[] = {"WASD  move / ride / steer", "SHIFT  sprint / gallop", "SPACE  dodge roll", "LMB  shoot    RMB  Dead Eye", "R  reload    1-5 / Q  weapons",
+                              "E  interact / mount / hogtie", "F  stick 'em up", "G  dynamite    T  tonic", "H  whistle    B  bandana", "C (hold)  make camp", "TAB  map and journal"};
+    for (int i = 0; i < 11; i++) text(K[i], px + 158, py + 36 + i * 12, 10, UI_DIM);
+    text(TextFormat("%s / %s", law_rank(), outlaw_rank()), px + 14, py + 104, 10, UI_TXT);
+    text(TextFormat("Bank $%d   Gold bars %d", G.bank, P.gold), px + 14, py + 116, 10, UI_DIM);
+    text(TextFormat("Kills %d   Captures %d", G.kills, G.captures), px + 14, py + 128, 10, UI_DIM);
+    text("Type 2323 for the dev menu", px + 14, py + 174, 10, rgba(110, 96, 90, 255));
+    if (go == 0) G.paused = false;
+    else if (go == 1) { G.menuPage = 1; G.menuSel = 0; }
+    else if (go == 2) { save_write(); G.paused = false; G.state = ST_TITLE; G.menuSel = 0; G.fade = 1; G.fadeDir = -1; }
+    else if (go == 3) { save_write(); quitReq = true; }
+}
+
+void ui_dead(void) {
+    G.deathT += frameDt;
+    float a = clampf(G.deathT / 1.2f, 0, 1);
+    DrawRectangle(0, 0, VW, VH, rgba(30, 6, 10, (int)(190 * a)));
+    bool law = G.heat > 0 || G.bounty >= 1;
+    text_csh(law ? "THE LAW GOT YOU" : "YOU DIED", VW / 2.f, VH / 2.f - 34, 20, cfade(rgba(255, 90, 80, 255), a));
+    text_csh(law ? "They'll take the price on your head out of your pockets." : "Somebody will drag you to the nearest doctor.", VW / 2.f, VH / 2.f - 6, 10, cfade(UI_TXT, a));
+    if (G.deathT > 1.5f) {
+        text_csh("[Enter] or [Click] to get back up", VW / 2.f, VH / 2.f + 20, 10, UI_GOLD);
+        if (kpress(KEY_ENTER) || kpress(KEY_SPACE) || mpress(MOUSE_BUTTON_LEFT)) player_respawn();
+    }
+}
+
+void ui_end(void) {
+    G.deathT += frameDt;
+    DrawRectangle(0, 0, VW, VH, rgba(14, 8, 12, 230));
+    const SprRect *lg = &SPR[SP_LOGO];
+    spr_ui(SP_LOGO, VW / 2.f - lg->w / 2.f, 20, WHITE);
+    text_csh("The Vulture Gang is finished.", VW / 2.f, 62, 10, UI_GOLD);
+    static const char *L[] = {"Seven names, seven lines through them.", "Dry Gulch buried its sheriff and kept its town.", "", "The territory is still out there. Posters still go up.", "Banks still have vaults."};
+    for (int i = 0; i < 5; i++) text_c(L[i], VW / 2.f, 84 + i * 12, 10, UI_TXT);
+    int mins = (int)(G.playTime / 60);
+    text_c(TextFormat("Time %dh %02dm    Captures %d    Kills %d    Deaths %d", mins / 60, mins % 60, G.captures, G.kills, G.deaths), VW / 2.f, 160, 10, UI_DIM);
+    text_c(TextFormat("%s  -  %s", law_rank(), outlaw_rank()), VW / 2.f, 174, 10, UI_DIM);
+    if (G.deathT > 2) {
+        text_csh("[Enter] Keep riding", VW / 2.f, VH - 30, 10, UI_GOLD);
+        if (kpress(KEY_ENTER) || mpress(MOUSE_BUTTON_LEFT)) { G.state = ST_PLAY; G.fade = 1; G.fadeDir = -1; }
+    }
+}
+
+void actors_clear_far(void);
+void ui_dev(void) {
+    if (G.state != ST_PLAY) return;
+    if (!G.devOpen) {
+        int k = kchar();
+        while (k > 0) {
+            if (k >= '0' && k <= '9' && G.ui == UI_NONE) {
+                size_t n = strlen(G.devBuf);
+                if (n >= 4) { memmove(G.devBuf, G.devBuf + 1, 3); n = 3; }
+                G.devBuf[n] = (char)k; G.devBuf[n + 1] = 0;
+                if (!strcmp(G.devBuf, "2323")) { G.devOpen = 1; G.devBuf[0] = 0; G.devSel = 0; }
+            }
+            k = kchar();
+        }
+        return;
+    }
+    static const char *O[] = {"+$1000", "Heal, fill ammo", "All weapons", "God mode", "Clear wanted + bounty", "Wanted +1", "Time +3 hours", "Next story chapter",
+                              "Spawn Runabout", "Spawn Black Stallion", "Go: Dry Gulch", "Go: Copperhead", "Go: San Lazaro", "Go: Perdition", "Go: Fort Caldwell", "Go: objective", "Honor +25", "Honor -25", "Close"};
+    int n = (int)(sizeof O / sizeof O[0]);
+    float px = VW / 2.f - 90, py = 8;
+    panel(px, py, 180, 16 + n * 11.f, rgba(20, 14, 18, 240), rgba(120, 220, 120, 255));
+    text("DEV", px + 6, py + 4, 10, rgba(120, 220, 120, 255));
+    if (kpress(KEY_W) || kpress(KEY_UP)) G.devSel = (G.devSel + n - 1) % n;
+    if (kpress(KEY_S) || kpress(KEY_DOWN)) G.devSel = (G.devSel + 1) % n;
+    int go = -1;
+    for (int i = 0; i < n; i++) {
+        float y = py + 15 + i * 11;
+        if (hover(px, y, 180, 11)) { G.devSel = i; if (mpress(MOUSE_BUTTON_LEFT)) go = i; }
+        text(i == 3 ? TextFormat("God mode: %s", G.devGod ? "ON" : "OFF") : O[i], px + 8, y, 10, i == G.devSel ? UI_GOLD : UI_TXT);
+    }
+    if (kpress(KEY_ENTER)) go = G.devSel;
+    if (kpress(KEY_ESCAPE)) go = n - 1;
+    if (go < 0) return;
+    Vector2 tp = {-1, -1};
+    switch (go) {
+    case 0: P.money += 1000; break;
+    case 1: P.hp = P.hpMax; P.eye = P.eyeMax; P.ammo[0] = P.ammo[1] = P.ammo[2] = 200; P.dynamite += 6; P.knives += 6; P.tonics += 3; break;
+    case 2: for (int i = 0; i < WP_KNIFE; i++) if (!P.owned[i]) give_weapon(i); P.slot[0] = WP_GOLDEN; P.slot[1] = WP_REPEATER; break;
+    case 3: G.devGod = !G.devGod; break;
+    case 4: law_clear(); G.bounty = 0; break;
+    case 5: if (G.heat < 5) G.heat++; G.seenT = 0; break;
+    case 6: G.day += 3 / 24.f; break;
+    case 7:
+        if (G.chapter < NCHAPTER) {
+            if (bounties[0].spawn0 >= 0) spawns[bounties[0].spawn0].deadUntil = 2e9f;
+            if (bounties[0].actor >= 0) act[bounties[0].actor].on = false;
+            bounties[0].state = BS_DEAD; bounties[0].story = (unsigned char)G.chapter;
+            if (!bounties[0].name[0]) snprintf(bounties[0].name, sizeof bounties[0].name, "dev");
+            G.devOpen = 0;
+            bounty_turn_in(TN_GULCH);
+        }
+        break;
+    case 8: veh_spawn(VK_RUNABOUT, find_free((Vector2){P.pos.x + 30, P.pos.y + 10}, 60), 1); break;
+    case 9: { int h = horse_spawn(6, find_free((Vector2){P.pos.x + 24, P.pos.y + 8}, 60), HO_NPC); (void)h; } break;
+    case 10: case 11: case 12: case 13: case 14: tp = (Vector2){(towns[go - 10].x - 4) * TILE, (towns[go - 10].y + (go == 14 ? 13 : 1)) * TILE + 8.f}; break;
+    case 15: if (objective_pos(&tp)) tp.y += 60; break;
+    case 16: honor_add(25); break;
+    case 17: honor_add(-25); break;
+    default: G.devOpen = 0; break;
+    }
+    if (tp.x >= 0) {
+        if (P.horse >= 0) player_dismount();
+        if (P.veh >= 0) player_exit_veh();
+        P.pos = find_free(tp, 120);
+        if (P.myHorse >= 0 && horses[P.myHorse].on) horses[P.myHorse].pos = find_free((Vector2){P.pos.x + 24, P.pos.y + 6}, 60);
+        update_camera(0, true);
+        spawnNow = true;
+        G.devOpen = 0;
+    }
+}

@@ -1,0 +1,235 @@
+#include "game.h"
+
+extern Vector2 testMove;
+Vector2 testAimW;
+bool testAimOn;
+void ui_test_pick(int i);
+
+static unsigned char tk[400], tm[3];
+bool kdown(int k) { return IsKeyDown(k) || (k >= 0 && k < 400 && tk[k]); }
+bool kpress(int k) { return IsKeyPressed(k) || (k >= 0 && k < 400 && (tk[k] & 2)); }
+bool mdown(int b) { return IsMouseButtonDown(b) || (b >= 0 && b < 3 && tm[b]); }
+bool mpress(int b) { return IsMouseButtonPressed(b) || (b >= 0 && b < 3 && (tm[b] & 2)); }
+static char tType[32];
+int kchar(void) {
+    int k = GetCharPressed();
+    if (k > 0) return k;
+    if (tType[0]) { k = tType[0]; memmove(tType, tType + 1, strlen(tType)); return k; }
+    return 0;
+}
+static int tTrack = -1, tBal = 0;
+static float balHist[16];
+void test_input_end(void) {
+    if (tBal) {
+        memmove(balHist + 1, balHist, sizeof(float) * 15);
+        balHist[0] = P.balPush;
+        float seen = balHist[tBal > 15 ? 15 : tBal];
+        tk[KEY_A] = P.horse >= 0 && horses[P.horse].spook > 0 && seen < 0 ? 1 : 0;
+        tk[KEY_D] = P.horse >= 0 && horses[P.horse].spook > 0 && seen > 0 ? 1 : 0;
+    }
+    if (tTrack >= 0) { if (act[tTrack].on) { testAimOn = true; testAimW = (Vector2){act[tTrack].pos.x, act[tTrack].pos.y - 6}; } else tTrack = -1; }
+    for (int i = 0; i < 400; i++) tk[i] = (tk[i] & 4) ? 0 : (tk[i] & 1);
+    for (int i = 0; i < 3; i++) tm[i] = (tm[i] & 4) ? 0 : (tm[i] & 1);
+}
+static int key_code(const char *n) {
+    static const struct { const char *n; int k; } K[] = {{"SPACE", KEY_SPACE}, {"ESC", KEY_ESCAPE}, {"ENTER", KEY_ENTER}, {"TAB", KEY_TAB}, {"SHIFT", KEY_LEFT_SHIFT}, {"UP", KEY_UP}, {"DOWN", KEY_DOWN}, {"LEFT", KEY_LEFT}, {"RIGHT", KEY_RIGHT}, {"F1", KEY_F1}};
+    if (n[0] && !n[1]) return n[0];
+    for (int i = 0; i < (int)(sizeof K / sizeof K[0]); i++) if (!strcmp(n, K[i].n)) return K[i].k;
+    return 0;
+}
+
+void actors_clear_far(void) {
+    for (int i = 0; i < MAX_ACT; i++) if (act[i].on && i != P.carry) act[i].on = false;
+    for (int i = 0; i < MAX_HORSE; i++) if (horses[i].on && i != P.myHorse) horses[i].on = false;
+    for (int i = 0; i < MAX_VEH; i++) if (veh[i].on && i != P.myVeh && veh[i].kind != VK_COACH) veh[i].on = false;
+    for (int i = 0; i < nspawn; i++) spawns[i].actor = -1;
+    for (int i = 0; i < MAX_BOUNTY; i++) bounties[i].actor = -1;
+    memset(bul, 0, sizeof bul);
+    ai_reset();
+    G.heat = 0;
+}
+
+void test_cmd(const char *c) {
+    float a = 0, b = 0;
+    int n = 0, t = town_at(P.pos);
+    char kn[16];
+    if (sscanf(c, "key:%15s", kn) == 1) { int k = key_code(kn); if (k) tk[k] = 6; }
+    else if (sscanf(c, "hold:%15s", kn) == 1) { int k = key_code(kn); if (k) tk[k] = 3; }
+    else if (sscanf(c, "rel:%15s", kn) == 1) { int k = key_code(kn); if (k) tk[k] = 0; }
+    else if (sscanf(c, "type:%15s", kn) == 1) snprintf(tType, sizeof tType, "%s", kn);
+    else if (!strcmp(c, "click")) tm[0] = 6;
+    else if (!strcmp(c, "lmb")) tm[0] = 3;
+    else if (!strcmp(c, "nolmb")) tm[0] = 0;
+    else if (!strcmp(c, "rclick")) tm[1] = 6;
+    else if (!strcmp(c, "rmb")) tm[1] = 3;
+    else if (!strcmp(c, "normb")) tm[1] = 0;
+    else if (sscanf(c, "aim:%f,%f", &a, &b) == 2) { testAimOn = true; testAimW = (Vector2){a * TILE + 8, b * TILE + 8}; }
+    else if (!strcmp(c, "noaim")) { testAimOn = false; tTrack = -1; }
+    else if (!strcmp(c, "trackfoe")) {
+        float bd = 500; tTrack = -1;
+        for (int i = 0; i < MAX_ACT; i++) if (act[i].on && act[i].alive && actor_hostile(&act[i]) && act[i].state != AS_TIED && act[i].state != AS_DOWN && vdist(act[i].pos, P.pos) < bd) { bd = vdist(act[i].pos, P.pos); tTrack = i; }
+        fprintf(stderr, "TRACKFOE %d %s d %.0f\n", tTrack, tTrack >= 0 ? ADEF[act[tTrack].type].name : "-", bd);
+    }
+    else if (!strcmp(c, "gofoe")) { if (tTrack >= 0) { P.pos = find_free((Vector2){act[tTrack].pos.x - 60, act[tTrack].pos.y + 4}, 40); update_camera(0, true); } }
+    else if (!strcmp(c, "tofoe")) { if (tTrack >= 0) { P.pos = (Vector2){act[tTrack].pos.x - 11, act[tTrack].pos.y + 2}; } }
+    else if (!strncmp(c, "track", 5)) {
+        int want = c[5] == ':' ? atoi(c + 6) : -1;
+        float bd = 400; tTrack = -1;
+        for (int i = 0; i < MAX_ACT; i++) {
+            Actor *q = &act[i];
+            if (!q->on || !q->alive || q->state == AS_TIED) continue;
+            if (want >= 0 ? q->role != want : (q->faction != FA_CIV || q->role != RO_NONE || q->type == AT_COW)) continue;
+            float d = vdist(q->pos, P.pos);
+            if (d < bd && line_clear((Vector2){P.pos.x, P.pos.y - 6}, (Vector2){q->pos.x, q->pos.y - 6})) { bd = d; tTrack = i; }
+        }
+        if (tTrack >= 0) fprintf(stderr, "TRACK %d %s d %.0f cash %d\n", tTrack, ADEF[act[tTrack].type].name, bd, act[tTrack].cash);
+        else fprintf(stderr, "TRACK none\n");
+    }
+    else if (sscanf(c, "money:%d", &n) == 1) P.money = n;
+    else if (sscanf(c, "clock:%f", &a) == 1) { G.day = floorf(G.day) + a / 24.f; G.clock = a; }
+    else if (sscanf(c, "move:%f,%f", &a, &b) == 2) testMove = (Vector2){a, b};
+    else if (sscanf(c, "tp:%f,%f", &a, &b) == 2) { P.pos = (Vector2){a * TILE + 8, b * TILE + 8}; if (P.horse >= 0) horses[P.horse].pos = P.pos; if (P.veh >= 0) veh[P.veh].pos = P.pos; update_camera(0, true); spawnNow = true; }
+    else if (!strcmp(c, "fire")) testFire = true;
+    else if (!strcmp(c, "nofire")) testFire = false;
+    else if (sscanf(c, "slot:%d", &n) == 1) P.wcur = n;
+    else if (sscanf(c, "ui:%d", &n) == 1) {
+        for (int i = 0; i < nbld; i++) if (bld[i].town == t && bld[i].role == n) { ui_open(n, i); break; }
+    }
+    else if (!strcmp(c, "board")) { G.uiTown = t; ui_open(-1, -1); }
+    else if (!strcmp(c, "rest")) ui_open(-2, -1);
+    else if (!strcmp(c, "map")) G.ui = UI_MAP;
+    else if (!strcmp(c, "pause")) G.paused = true;
+    else if (!strcmp(c, "dev")) G.devOpen = 1;
+    else if (!strcmp(c, "die")) { G.devGod = 0; P.invT = 0; damage_player(999, P.pos); }
+    else if (sscanf(c, "heat:%d", &n) == 1) { G.heat = n; G.bounty += 120; G.seenT = 0; G.lawSpawnT = 0; }
+    else if (!strcmp(c, "dlg")) { if (G.ui == UI_DIALOG) { G.dlgI++; if (G.dlgI >= G.dlgN) { void (*f)(void) = G.dlgDone; G.dlgDone = NULL; G.ui = UI_NONE; if (f) f(); } } }
+    else if (!strcmp(c, "close")) ui_close();
+    else if (sscanf(c, "pick:%d", &n) == 1) ui_test_pick(n);
+    else if (sscanf(c, "accept:%d", &n) == 1) bounty_accept(1 + (t < 0 ? 0 : t) * 3 + n);
+    else if (!strcmp(c, "dyn")) throw_dynamite(player_hand(), mouseW, true);
+    else if (!strcmp(c, "end")) game_win();
+    else if (!strcmp(c, "mask")) P.masked = true;
+    else if (!strcmp(c, "god")) G.devGod = 1;
+    else if (!strcmp(c, "duel")) { int ai = actor_spawn(AT_BHUNTER, find_free((Vector2){P.pos.x + 70, P.pos.y}, 40)); if (ai >= 0) { act[ai].faction = FA_CIV; duel_start(ai); } }
+    else if (sscanf(c, "duelset:%d", &n) == 1) { G.duel = n; G.duelT = 0.1f; }
+    else if (!strcmp(c, "holdup")) {
+        float bd = 200; int bi = -1;
+        for (int i = 0; i < MAX_ACT; i++) if (act[i].on && act[i].faction == FA_CIV && act[i].alive && vdist(act[i].pos, P.pos) < bd) { bd = vdist(act[i].pos, P.pos); bi = i; }
+        if (bi >= 0) { act[bi].state = AS_COWER; act[bi].stT = 5; P.holdupTgt = bi; P.holdupT = 0; P.aim = angle_to(P.pos, act[bi].pos); }
+    }
+    else if (!strcmp(c, "sheriff")) story_talk_sheriff(TN_GULCH);
+    else if (!strcmp(c, "save")) save_write();
+    else if (!strcmp(c, "skip")) { G.devOpen = 1; G.devSel = 7; if (G.chapter < NCHAPTER) { if (bounties[0].spawn0 >= 0) spawns[bounties[0].spawn0].deadUntil = 2e9f; if (bounties[0].actor >= 0) act[bounties[0].actor].on = false; bounties[0].state = BS_DEAD; bounties[0].story = (unsigned char)G.chapter; G.devOpen = 0; bounty_turn_in(TN_GULCH); } }
+    else if (!strcmp(c, "mount")) { if (P.myHorse >= 0) { horses[P.myHorse].pos = P.pos; player_mount(P.myHorse); } }
+    else if (!strcmp(c, "dismount")) player_dismount();
+    else if (!strcmp(c, "car")) { int v = veh_spawn(VK_MOTOR, find_free((Vector2){P.pos.x + 30, P.pos.y}, 60), 1); if (v >= 0) player_enter_veh(v); }
+    else if (!strcmp(c, "hurt")) { G.devGod = 0; P.invT = 0; damage_player(40, P.pos); }
+    else if (!strcmp(c, "nogod")) G.devGod = 0;
+    else if (!strcmp(c, "tpobj")) { Vector2 o; if (objective_pos(&o)) { P.pos = find_free((Vector2){o.x, o.y + 70}, 120); update_camera(0, true); spawnNow = true; } }
+    else if (!strcmp(c, "downtgt")) {
+        for (int i = 0; i < MAX_ACT; i++) if (act[i].on && (act[i].flags & AF_TARGET) && act[i].alive) { damage_actor(&act[i], act[i].hp + 1, (Vector2){1, 0}, false, true); act[i].knock = (Vector2){0, 0}; P.pos = (Vector2){act[i].pos.x - 10, act[i].pos.y + 2}; fprintf(stderr, "DOWNED %s state %d\n", act[i].name, act[i].state); }
+    }
+    else if (!strcmp(c, "tie")) {
+        for (int i = 0; i < MAX_ACT; i++) {
+            Actor *q = &act[i];
+            if (!q->on || (q->state != AS_DOWN && q->state != AS_SURRENDER) || vdist(q->pos, P.pos) > 400) continue;
+            q->state = AS_TIED; if (q->flags & AF_TARGET) bounty_target_down(q, false);
+            fprintf(stderr, "TIED %s\n", q->name[0] ? q->name : ADEF[q->type].name);
+        }
+    }
+    else if (!strcmp(c, "carry")) {
+        for (int i = 0; i < MAX_ACT; i++) if (act[i].on && act[i].state == AS_TIED && (act[i].flags & AF_TARGET)) { act[i].state = AS_CARRIED; P.carry = i; fprintf(stderr, "CARRY %s\n", act[i].name); break; }
+    }
+    else if (!strcmp(c, "turnin")) bounty_turn_in(nearest_town(P.pos, true));
+    else if (!strcmp(c, "acts")) {
+        for (int i = 0; i < MAX_ACT; i++) if (act[i].on && vdist(act[i].pos, P.pos) < 400) fprintf(stderr, "ACT %d %s st %d hp %.0f/%.0f fl %x d %.0f sees %d\n", i, act[i].name[0] ? act[i].name : ADEF[act[i].type].name, act[i].state, act[i].hp, act[i].hpMax, act[i].flags, vdist(act[i].pos, P.pos), act[i].sees);
+    }
+    else if (!strcmp(c, "blds")) {
+        int nt = nearest_town(P.pos, false);
+        for (int i = 0; i < nbld; i++) if (bld[i].town == nt) fprintf(stderr, "BLD %d kind %d role %d at %d,%d size %dx%d door %d,%d\n", i, bld[i].kind, bld[i].role, bld[i].x, bld[i].y, bld[i].w, bld[i].h, bld[i].doorX, bld[i].y + bld[i].h - 1);
+        fprintf(stderr, "TOWN %s stable %d,%d doc %d,%d jail %d,%d\n", towns[nt].name, towns[nt].stableX, towns[nt].stableY, towns[nt].docX, towns[nt].docY, towns[nt].jailX, towns[nt].jailY);
+    }
+    else if (!strcmp(c, "vehs")) {
+        for (int i = 0; i < MAX_VEH; i++) if (veh[i].on) fprintf(stderr, "VEH %d kind %d at tile %.0f,%.0f spd %.0f driver %d fireCd %.1f t %.1f wp %d\n", i, veh[i].kind, veh[i].pos.x / TILE, veh[i].pos.y / TILE, veh[i].spd, veh[i].driver, veh[i].fireCd, veh[i].t, veh[i].wp);
+        for (int i = 0; i < MAX_HORSE; i++) if (horses[i].on) fprintf(stderr, "HORSE %d breed %d owner %d at tile %.0f,%.0f rider %d\n", i, horses[i].breed, horses[i].owner, horses[i].pos.x / TILE, horses[i].pos.y / TILE, horses[i].rider);
+    }
+    else if (sscanf(c, "balbot:%d", &n) == 1) tBal = n;
+    else if (!strcmp(c, "tpcliff")) {
+        int px = (int)(P.pos.x / TILE), py = (int)(P.pos.y / TILE);
+        for (int r = 1; r < 60; r++)
+            for (int y = py - r; y <= py + r; y++)
+                for (int x = px - r; x <= px + r; x++) {
+                    if (x < 2 || y < 2 || x >= MAP_W - 2 || y >= MAP_H - 3) continue;
+                    if (wal[y + 1][x] == W_CLIFF && wal[y + 1][x + 1] == W_CLIFF && wal[y + 1][x - 1] == W_CLIFF && !tsolid(x, y) && !tsolid(x, y - 1) && !obj[y][x]) { P.pos = (Vector2){x * TILE + 8, y * TILE + 11}; update_camera(0, true); fprintf(stderr, "CLIFF %d,%d\n", x, y); return; }
+                }
+    }
+    else if (!strcmp(c, "neartgt")) {
+        for (int i = 0; i < MAX_ACT; i++) if (act[i].on && (act[i].flags & AF_TARGET) && act[i].alive) { P.pos = find_free((Vector2){act[i].pos.x - 80, act[i].pos.y + 6}, 30); update_camera(0, true); fprintf(stderr, "NEAR %s at %.0f,%.0f bld %d\n", act[i].name, act[i].pos.x / TILE, act[i].pos.y / TILE, act[i].bld); }
+    }
+    else if (!strcmp(c, "event")) G.eventT = 0;
+    else if (sscanf(c, "bounty:%d", &n) == 1) G.bounty = (float)n;
+    else if (!strcmp(c, "aimduel")) { if (G.duel) { testAimOn = true; testAimW = (Vector2){act[G.duelFoe].pos.x, act[G.duelFoe].pos.y - 7}; } }
+    else if (!strcmp(c, "tpwild")) {
+        for (int i = 0; i < MAX_HORSE; i++) if (horses[i].on && horses[i].owner == HO_WILD) { P.pos = (Vector2){horses[i].pos.x - 14, horses[i].pos.y + 2}; update_camera(0, true); fprintf(stderr, "WILD %d breed %d\n", i, horses[i].breed); break; }
+    }
+    else if (!strcmp(c, "tpcoach")) {
+        for (int i = 0; i < MAX_VEH; i++) if (veh[i].on && veh[i].kind == VK_COACH) { P.pos = find_free((Vector2){veh[i].pos.x - 20, veh[i].pos.y + 46}, 60); update_camera(0, true); spawnNow = true; testAimOn = true; testAimW = (Vector2){veh[i].pos.x, veh[i].pos.y - 10}; break; }
+    }
+    else if (!strcmp(c, "info")) {
+        int na = 0, nf = 0, nh = 0, nv = 0, np = 0;
+        for (int i = 0; i < MAX_ACT; i++) if (act[i].on) { na++; nf += act[i].state == AS_FIGHT || act[i].state == AS_HUNT; }
+        for (int i = 0; i < MAX_HORSE; i++) nh += horses[i].on;
+        for (int i = 0; i < MAX_VEH; i++) nv += veh[i].on;
+        for (int i = 0; i < MAX_PICK; i++) np += pick[i].on;
+        fprintf(stderr, "INFO pos %.0f,%.0f (tile %d,%d) hp %.0f money %d heat %d bounty %.0f actors %d fighting %d horses %d veh %d picks %d town %d ch %d st0 %d kills %d ui %d clock %.1f carry %d horse %d veh %d inside %d loot %d honor %d bank %d gold %d dyn %d duel %d/%.2f state %d paused %d msgT %.1f deaths %d tonics %d mag %d\n",
+                P.pos.x, P.pos.y, (int)(P.pos.x / TILE), (int)(P.pos.y / TILE), P.hp, P.money, G.heat, G.bounty, na, nf, nh, nv, np, t, G.chapter, bounties[0].state, G.kills, G.ui, G.clock, P.carry, P.horse, P.veh, (int)P.inside, G.loot, (int)G.honor, G.bank, P.gold, P.dynamite, G.duel, G.duelT, G.state, (int)G.paused, G.msgT, G.deaths, P.tonics, P.mag[cur_wpn()]);
+    }
+}
+
+void test_bot(void) {
+    Actor *best = NULL;
+    float bd = 240;
+    for (int i = 0; i < MAX_ACT; i++) {
+        Actor *a = &act[i];
+        if (!a->on || !actor_hostile(a)) continue;
+        float d = vdist(a->pos, P.pos);
+        if (d < bd && line_clear((Vector2){P.pos.x, P.pos.y - 6}, (Vector2){a->pos.x, a->pos.y - 6})) { bd = d; best = a; }
+    }
+    testAimOn = true;
+    static int botDodgeCd;
+    if (botDodgeCd > 0) botDodgeCd--;
+    if (P.hp < P.hpMax * 0.4f && P.tonics > 0) tk[KEY_T] = 6;
+    if (best) {
+        testAimW = (Vector2){best->pos.x, best->pos.y - 6};
+        testFire = true;
+        // long gun at range, sidearm up close; dynamite on armour
+        int want = P.slot[1] >= 0 && bd > 120 && (P.mag[P.slot[1]] > 0 || P.ammo[WDEF[P.slot[1]].ammo] > 0) ? 1 : 0;
+        if (best->type == AT_IKE && P.dynamite > 0 && bd < 170) want = 2;
+        for (int v = 0; v < MAX_VEH; v++) if (veh[v].on && veh[v].kind == VK_WAR && veh[v].driver >= 0 && P.dynamite > 0 && vdist(veh[v].pos, P.pos) < 180) { want = 2; testAimW = veh[v].pos; }
+        if (P.wcur != want && P.reloadT <= 0) P.wcur = want;
+        float rng = WDEF[cur_wpn()].range * 0.7f;
+        testMove = bd < 50 ? Vector2Normalize(Vector2Subtract(P.pos, best->pos)) : bd > rng ? Vector2Normalize(Vector2Subtract(best->pos, P.pos)) : (Vector2){0, 0};
+    } else {
+        testFire = false;
+        Vector2 o;
+        if (objective_pos(&o) && vdist(o, P.pos) > 24) {
+            Vector2 d;
+            if (!walk_clear(P.pos, o) && vdist(o, P.pos) < 500 && 0) d = (Vector2){0, 0};
+            d = Vector2Normalize(Vector2Subtract(o, P.pos));
+            Vector2 probe = {P.pos.x + d.x * 14, P.pos.y + d.y * 14};
+            if (solid_at(probe.x, probe.y)) d = (Vector2){-d.y, d.x};
+            testMove = d;
+            testAimW = Vector2Add(P.pos, Vector2Scale(d, 40));
+        } else testMove = (Vector2){0, 0};
+    }
+    // step out of blast circles like anybody would
+    for (int i = 0; i < MAX_BUL; i++) {
+        Bullet *b = &bul[i];
+        if (!b->on || b->kind != BU_DYNAMITE) continue;
+        Vector2 land = b->life > 0 ? b->start : b->pos;
+        float d = vdist(land, P.pos);
+        if (d < 62) { testMove = d < 1 ? (Vector2){1, 0} : Vector2Normalize(Vector2Subtract(P.pos, land)); break; }
+    }
+    if (G.ui == UI_DIALOG) test_cmd("dlg");
+    if (G.state == ST_DEAD && G.deathT > 2) player_respawn();
+}

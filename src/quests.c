@@ -1,0 +1,478 @@
+#include "game.h"
+
+Bounty bounties[MAX_BOUNTY];
+const char *CHAPTER_NAME[NCHAPTER] = {"Small Fry", "Short Fuse", "Mad Dog", "Last Rites", "Iron and Salt", "Snake Eyes", "The Vulture"};
+const char *HEIST_NAME[NHEIST] = {"Easy Money", "Stand and Deliver", "Small Town Savings", "Copper Kings", "The Big One"};
+const char *HEIST_DESC[NHEIST] = {
+    "Stick up the Dry Gulch general store. Aim at the keeper and press F.",
+    "Shoot at a stagecoach to stop it, drop the messengers, then loot the strongbox.",
+    "Empty both safes in the Dry Gulch bank. The vault door needs dynamite.",
+    "Crack the vault of the Copperhead bank.",
+    "First National of San Lazaro. Five safes and half the lawmen in the territory.",
+};
+static const int HEIST_BONUS[NHEIST] = {40, 120, 250, 500, 1500};
+
+static const struct { unsigned char type; short reward; const char *crime, *where; } CH[NCHAPTER] = {
+    {AT_PETE, 60, "Horse theft, scouting for the Vulture Gang", "Rustler's Gulch (south)"},
+    {AT_DOLORES, 150, "Dynamiting the Dry Gulch bank", "Silver Lode Mine (north)"},
+    {AT_MADDOG, 280, "Train robbery, nine counts", "Whistle Stop (northeast)"},
+    {AT_PREACHER, 450, "Murder, and banking for murderers", "Mission San Miguel (south)"},
+    {AT_IKE, 700, "Holding the salt road by Gatling gun", "The Salt Sea (southeast)"},
+    {AT_ROSA, 1000, "Seventeen duels, seventeen graves", "Perdition saloon (east)"},
+    {AT_CRANE, 2500, "The murder of Sheriff Tom Holt", "Vulture's Roost (northeast)"},
+};
+static const char *BRIEF0[] = {
+    "You're the one my father wrote about. He said if things ever went bad, you'd come.",
+    "The Vultures took the bank and they took him. Colonel Crane's gang. Seven names on my wall.",
+    "Start at the bottom. Weasel Pete Mulroy scouted this town for them. He's camped at Rustler's Gulch, south of here.",
+    "Alive pays full. Dead pays half. I'd like to hear what he knows.",
+};
+static const char *DONE[NCHAPTER][4] = {
+    {"Pete sang before the cell door shut. The dynamite for the bank job came from a woman named Dolores Vane.",
+     "She's dug in at the Silver Lode Mine, up past Copperhead. Mind where you step."},
+    {"Dolores says the gang lives off the railroad. A brute called Mad Dog Mahoney runs the train jobs.",
+     "He works out of Whistle Stop, the water tower east of Copperhead. He'll run. Bring a fast horse and a rope."},
+    {"Mahoney bragged the whole ride in. The take goes to a man they call the Preacher.",
+     "Elias Boone. He holds his services at the old San Miguel mission, west of San Lazaro. He shoots from a long way off."},
+    {"Boone kept ledgers. Crane pays a man to hold the salt road so no law ever reaches Perdition.",
+     "Iron Ike Brannigan. He bolted boiler plate to a steam wagon and hung a Gatling on it. Bullets won't do much. Bring dynamite."},
+    {"With Ike gone the road east is open. The Motor Works rebuilt his wagon. Ask any mechanic. It's yours if you want the ugly thing.",
+     "Crane's right hand sits in Perdition. Rosa Delgado. Nobody has ever beaten her to the draw. She carries the key to his gate."},
+    {"Rosa's key. That opens Vulture's Roost, up on the mesa north of Perdition.",
+     "Colonel Silas Crane. He rode with my father once, before he decided the territory owed him.",
+     "Take this. It was Father's. End it."},
+    {"It's over. Seven names, and you crossed out every one.",
+     "Father would have bought you a drink and said nothing at all. That was high praise from him.",
+     "The star is yours if you want it. Or keep riding. Either way, Dry Gulch owes you."},
+};
+static const int NDONE[NCHAPTER] = {2, 2, 2, 2, 2, 3, 3};
+
+static const char *FIRST[] = {"Jeb", "Clay", "Hank", "Buck", "Rufus", "Amos", "Zeke", "Cole", "Wade", "Earl", "Lyle", "Otis", "Virgil", "Gus", "Levi", "Abel"};
+static const char *NICK[] = {"One-Eye", "Black", "Red", "Crazy", "Lucky", "Dusty", "Two-Gun", "Scarface", "Laughing", "Whiskey", "Bloody", "Slim", "Big", "Deacon", "Coyote", "Dirty"};
+static const char *LAST[] = {"McGraw", "Tanner", "Briggs", "Doolin", "Harlan", "Slade", "Varga", "Quill", "Pruitt", "Calloway", "Dunn", "Stroud", "Rourke", "Vasquez", "Holloway", "Crowe"};
+static const char *CRIMES[] = {"Cattle rustling", "Horse theft", "Stage robbery", "Claim jumping", "Murder", "Arson", "Train robbery", "Bank robbery", "Selling poison whiskey",
+                               "Jailbreak", "Shooting a deputy", "Robbing the mail", "Cheating at cards, fatally"};
+static bool gateOpen;
+static float boardDay[NTOWN];
+
+int story_poi(int ch) {
+    for (int i = 0; i < npoi; i++) if (pois[i].story == ch) return i;
+    return -1;
+}
+
+static void roost_gate(bool open) {
+    gateOpen = open;
+    for (int k = 0; k < 3; k++) wal[roostGateY][roostGateX + k] = open ? 0 : W_LOG;
+}
+
+void quests_init(void) {
+    memset(bounties, 0, sizeof bounties);
+    memset(boardDay, 0, sizeof boardDay);
+    for (int i = 0; i < MAX_BOUNTY; i++) { bounties[i].actor = -1; bounties[i].spawn0 = -1; bounties[i].story = 255; }
+    roost_gate(false);
+    extern void ai_reset(void);
+    ai_reset();
+}
+
+static int temp_spawn(int type, int tx, int ty, int poi, int bidx) {
+    int si = -1;
+    for (int i = 0; i < nspawn; i++) if ((spawns[i].flags & SF_TEMP) && spawns[i].deadUntil > 1e8f && spawns[i].actor < 0) { si = i; break; }
+    if (si < 0) si = add_spawn(type, tx, ty, -1, 255, poi, 0, SF_GANG | SF_TEMP);
+    if (si < 0) return -1;
+    spawns[si] = (Spawn){(short)type, (short)tx, (short)ty, -1, -1, 255, (unsigned char)poi, 0, SF_GANG | SF_TEMP, 0, 0, (short)bidx};
+    return si;
+}
+
+static void bounty_place(int bi) {
+    Bounty *b = &bounties[bi];
+    int tx, ty, poi = b->poi;
+    if (b->story == 5) {
+        Building *s = NULL;
+        for (int i = 0; i < nbld; i++) if (bld[i].town == TN_PERDITION && bld[i].role == RO_SALOON) s = &bld[i];
+        tx = s ? s->x + 7 : towns[TN_PERDITION].x; ty = s ? s->y + 5 : towns[TN_PERDITION].y;
+        poi = 255;
+    } else {
+        Poi *p = &pois[b->poi];
+        tx = p->x + (p->kind == PO_ROOST ? 0 : 1); ty = p->y + (p->kind == PO_ROOST ? -5 : p->kind == PO_MISSION ? 1 : 2);
+        if (tsolid(tx, ty)) { Vector2 q = find_free((Vector2){tx * TILE + 8.f, ty * TILE + 8.f}, 80); tx = (int)(q.x / TILE); ty = (int)(q.y / TILE); }
+        for (int i = 0; i < nspawn; i++) if (spawns[i].poi == b->poi && spawns[i].deadUntil < 1e8f) spawns[i].deadUntil = 0;
+    }
+    b->spawn0 = (short)temp_spawn(b->sprType, tx, ty, poi, bi);
+    b->actor = -1;
+}
+
+static void story_post(void) {
+    if (G.chapter >= NCHAPTER) return;
+    Bounty *b = &bounties[0];
+    memset(b, 0, sizeof *b);
+    b->state = BS_ACTIVE;
+    b->story = (unsigned char)G.chapter;
+    b->tier = (unsigned char)(1 + G.chapter / 2);
+    b->reward = CH[G.chapter].reward;
+    b->sprType = CH[G.chapter].type;
+    b->crime = CH[G.chapter].crime;
+    b->poi = (unsigned char)(story_poi(G.chapter) < 0 ? 255 : story_poi(G.chapter));
+    b->town = TN_GULCH;
+    snprintf(b->name, sizeof b->name, "%s", ADEF[CH[G.chapter].type].name);
+    bounty_place(0);
+    if (G.chapter >= 6 && !gateOpen) roost_gate(true);
+}
+
+void story_spawn_check(void) {
+    if (G.chapter >= 6 && !gateOpen) roost_gate(true);
+    for (int i = 0; i < MAX_BOUNTY; i++) {
+        Bounty *b = &bounties[i];
+        if (b->state != BS_ACTIVE && b->state != BS_ALIVE) continue;
+        b->state = BS_ACTIVE;
+        if (b->spawn0 < 0 || spawns[b->spawn0].bounty != i) bounty_place(i);
+        else spawns[b->spawn0].deadUntil = 0;
+        b->actor = -1;
+    }
+}
+
+static void gen_bounty(int bi, int town) {
+    Bounty *b = &bounties[bi];
+    memset(b, 0, sizeof *b);
+    int tier = towns[town].tier + (rand() % 3 == 0);
+    if (town == TN_FORT) tier = 3 + (rand() & 1);
+    if (tier > 4) tier = 4;
+    int cand[MAX_POI], n = 0;
+    for (int i = 0; i < npoi; i++) {
+        Poi *p = &pois[i];
+        if (p->story != 255 || (p->kind != PO_CAMP && p->kind != PO_BIGCAMP && p->kind != PO_GHOST)) continue;
+        if (p->tier > tier || p->tier < tier - 1) continue;
+        bool used = false;
+        for (int k = 1; k < MAX_BOUNTY; k++) if (k != bi && bounties[k].state != BS_NONE && bounties[k].state != BS_DONE && bounties[k].poi == i) used = true;
+        if (!used) cand[n++] = i;
+    }
+    if (!n) return;
+    static const unsigned char TT[4][3] = {{AT_BANDIT, AT_BANDIT, AT_SHOTGUNNER}, {AT_RIFLEMAN, AT_SHOTGUNNER, AT_BANDIT}, {AT_BRUTE, AT_SHARP, AT_DYNAMITER}, {AT_BRUTE, AT_SHARP, AT_BHUNTER}};
+    static const short RW[4][2] = {{40, 90}, {120, 260}, {300, 600}, {700, 1100}};
+    b->state = BS_POSTED;
+    b->tier = (unsigned char)tier;
+    b->town = (unsigned char)town;
+    b->poi = (unsigned char)cand[rand() % n];
+    b->story = 255;
+    b->sprType = TT[tier - 1][rand() % 3];
+    b->reward = (short)(irange(RW[tier - 1][0], RW[tier - 1][1]) / 5 * 5);
+    b->crime = CRIMES[rand() % 13];
+    b->actor = -1; b->spawn0 = -1;
+    b->postedDay = G.day;
+    if (rand() & 1) snprintf(b->name, sizeof b->name, "%s %s %s", NICK[rand() % 16], FIRST[rand() % 16], LAST[rand() % 16]);
+    else snprintf(b->name, sizeof b->name, "%s %s", FIRST[rand() % 16], LAST[rand() % 16]);
+}
+
+void board_refresh(int town, bool force) {
+    for (int t = 0; t < NTOWN; t++) {
+        if (towns[t].lawless || (town >= 0 && t != town)) continue;
+        if (!force && G.day - boardDay[t] < 1.0f && boardDay[t] > 0) {
+            bool empty = false;
+            for (int k = 0; k < 3; k++) if (bounties[1 + t * 3 + k].state == BS_NONE || bounties[1 + t * 3 + k].state == BS_DONE) empty = true;
+            if (!empty) continue;
+        }
+        boardDay[t] = G.day;
+        for (int k = 0; k < 3; k++) {
+            int bi = 1 + t * 3 + k;
+            Bounty *b = &bounties[bi];
+            if (b->state == BS_NONE || b->state == BS_DONE || (b->state == BS_POSTED && (force || G.day - b->postedDay > 2))) gen_bounty(bi, t);
+        }
+    }
+}
+
+void bounty_accept(int i) {
+    Bounty *b = &bounties[i];
+    if (b->state != BS_POSTED) return;
+    int n = 0;
+    for (int k = 1; k < MAX_BOUNTY; k++) n += bounties[k].state == BS_ACTIVE || bounties[k].state == BS_ALIVE || bounties[k].state == BS_DEAD;
+    if (n >= 3) { ui_msg("Three posters is plenty. Bring one in first."); sfx(SFX_error, 0.5f, 1); return; }
+    b->state = BS_ACTIVE;
+    bounty_place(i);
+    sfx(SFX_pickup, 0.6f, 0.8f);
+    ui_msg(TextFormat("Poster taken: %s. Last seen at %s.", b->name, pois[b->poi].name));
+}
+
+void bounty_target_down(Actor *a, bool dead) {
+    if (a->bounty < 0 || a->bounty >= MAX_BOUNTY) return;
+    Bounty *b = &bounties[a->bounty];
+    if (b->state != BS_ACTIVE && b->state != BS_ALIVE) return;
+    if (dead) {
+        b->state = BS_ACTIVE;
+        b->actor = -1;
+        if (b->spawn0 >= 0) spawns[b->spawn0].deadUntil = 2e9f;
+        Pickup *p = pickup_add(PK_PROOF, find_free(a->pos, 40), a->bounty);
+        if (p) { p->t = -0.4f; p->vel = (Vector2){0, 0}; ui_msg(TextFormat("%s is dead. Grab the proof and take it to any sheriff.", b->name)); }
+        else { b->state = BS_DEAD; ui_msg(TextFormat("%s is dead. Any sheriff will pay out.", b->name)); }
+    } else {
+        b->state = BS_ALIVE;
+        ui_msg(TextFormat("%s is yours. Haul them in to any sheriff.", b->name));
+    }
+}
+
+bool bounty_can_turn_in(void) {
+    if (P.carry >= 0 && act[P.carry].faction == FA_OUTLAW) return true;
+    for (int i = 0; i < MAX_BOUNTY; i++) if (bounties[i].state == BS_DEAD) return true;
+    return false;
+}
+
+static int storyDone = -1;
+static void story_after(void) {
+    int ch = storyDone;
+    storyDone = -1;
+    if (ch == 4) { G.warWagon = true; ui_msg("The War Wagon is waiting at any Motor Works."); }
+    if (ch == 5) { give_weapon(WP_GOLDEN); ui_banner("GOLDEN PEACEMAKER", "Tom Holt's revolver"); sfx(SFX_fanfare, 0.6f, 1); }
+    if (ch == 6) { game_win(); return; }
+    story_post();
+    ui_banner(TextFormat("CHAPTER %d", G.chapter + 1), CHAPTER_NAME[G.chapter]);
+    save_write();
+}
+
+static void pay(int amt, const char *what) {
+    P.money += amt;
+    G.lawEarned += amt;
+    dnum_text((Vector2){P.pos.x, P.pos.y - 20}, TextFormat("+$%d", amt), rgba(140, 240, 140, 255));
+    ui_msg(TextFormat("%s  +$%d", what, amt));
+    sfx(SFX_coins, 0.7f, 1);
+}
+
+void bounty_turn_in(int town) {
+    float mul = 1 + 0.05f * law_rank_i();
+    int story = -1;
+    if (P.carry >= 0) {
+        Actor *a = &act[P.carry];
+        int bi = a->bounty;
+        if (bi >= 0 && bi < MAX_BOUNTY && (bounties[bi].state == BS_ALIVE || bounties[bi].state == BS_ACTIVE)) {
+            Bounty *b = &bounties[bi];
+            pay((int)(b->reward * mul), TextFormat("%s, alive.", b->name));
+            honor_add(8);
+            G.captures++;
+            if (b->story != 255) story = b->story;
+            if (b->spawn0 >= 0) spawns[b->spawn0].deadUntil = 2e9f;
+            b->state = b->story != 255 ? BS_NONE : BS_DONE;
+            b->actor = -1;
+        } else { pay((int)(14 * a->tier * mul), "Outlaw delivered."); honor_add(3); G.captures++; }
+        a->state = AS_JAILED;
+        a->spawn = -1; a->bounty = -1;
+        a->flags &= ~AF_TARGET;
+        if (town >= 0 && towns[town].jailX) a->pos = (Vector2){towns[town].jailX * TILE + 8.f + frange(-3, 10), towns[town].jailY * TILE + 12.f};
+        else a->on = false;
+        P.carry = -1;
+    }
+    for (int i = 0; i < MAX_BOUNTY; i++) {
+        Bounty *b = &bounties[i];
+        if (b->state != BS_DEAD) continue;
+        pay((int)(b->reward * 0.5f * mul), TextFormat("%s, dead.", b->name));
+        honor_add(2);
+        if (b->story != 255) story = b->story;
+        b->state = b->story != 255 ? BS_NONE : BS_DONE;
+    }
+    if (story >= 0) {
+        storyDone = story;
+        G.chapter = story + 1;
+        dialog(town == TN_GULCH ? "Sheriff Holt" : "Telegram from Sheriff Holt", CH_SHERIFF, DONE[story], NDONE[story], story_after);
+    } else save_write();
+}
+
+static void brief_done(void) {
+    story_post();
+    ui_banner("CHAPTER 1", CHAPTER_NAME[0]);
+    ui_hint(3, "TAB opens the map. The red X marks your bounty. Your lasso (5) takes them alive.");
+    save_write();
+}
+
+void story_talk_sheriff(int town) {
+    if (G.chapter == 0 && bounties[0].state == BS_NONE) {
+        if (town == TN_GULCH) dialog("Sheriff Holt", CH_SHERIFF, BRIEF0, 4, brief_done);
+        else say1("Sheriff", CH_SHERIFF, "Looking for work? Abby Holt in Dry Gulch is hiring guns to run down the Vulture Gang.");
+    }
+}
+
+void heist_done(int i) {
+    if (i < 0 || i >= NHEIST || G.heistDone[i]) return;
+    G.heistDone[i] = true;
+    G.heists++;
+    int bonus = HEIST_BONUS[i];
+    P.money += bonus;
+    G.loot += bonus;
+    ui_banner(TextFormat("HEIST: %s", HEIST_NAME[i]), TextFormat("Word gets around. +$%d", bonus));
+    sfx(SFX_fanfare, 0.5f, 0.8f);
+}
+
+static bool proof_at(int bi, Vector2 *out) {
+    for (int i = 0; i < MAX_PICK; i++)
+        if (pick[i].on && pick[i].kind == PK_PROOF && pick[i].val == bi) { if (out) *out = pick[i].pos; return true; }
+    return false;
+}
+
+const char *objective_text(void) {
+    static char buf[120];
+    Bounty *b = &bounties[0];
+    if (G.chapter >= NCHAPTER) {
+        for (int i = 1; i < MAX_BOUNTY; i++) {
+            Bounty *q = &bounties[i];
+            if (q->state == BS_ACTIVE) { snprintf(buf, sizeof buf, proof_at(i, NULL) ? "Pick up proof of %s" : "Bounty: %s - %s", q->name, pois[q->poi].name); return buf; }
+            if (q->state == BS_ALIVE || q->state == BS_DEAD) { snprintf(buf, sizeof buf, "Deliver %s to a sheriff", q->name); return buf; }
+        }
+        return "";
+    }
+    if (b->state == BS_NONE) { if (G.chapter == 0) return "Talk to Sheriff Holt in Dry Gulch"; return "See a sheriff about your next poster"; }
+    if (b->state == BS_ALIVE) snprintf(buf, sizeof buf, "Deliver %s to a sheriff", b->name);
+    else if (b->state == BS_DEAD) snprintf(buf, sizeof buf, "Take proof of %s to a sheriff", b->name);
+    else if (proof_at(0, NULL)) snprintf(buf, sizeof buf, "Pick up proof of %s", b->name);
+    else snprintf(buf, sizeof buf, "%s - %s", b->name, CH[b->story].where);
+    return buf;
+}
+
+bool objective_pos(Vector2 *out) {
+    Bounty *b = &bounties[0];
+    int pick = -1;
+    if (G.chapter < NCHAPTER && b->state != BS_NONE) pick = 0;
+    else for (int i = 1; i < MAX_BOUNTY && pick < 0; i++) if (bounties[i].state == BS_ACTIVE || bounties[i].state == BS_ALIVE || bounties[i].state == BS_DEAD) pick = i;
+    if (pick < 0) {
+        if (G.chapter == 0 && towns[TN_GULCH].sheriff >= 0) { Building *s = &bld[towns[TN_GULCH].sheriff]; *out = (Vector2){s->doorX * TILE + 8.f, (s->y + s->h) * TILE + 8.f}; return true; }
+        return false;
+    }
+    b = &bounties[pick];
+    if (b->state == BS_ACTIVE) {
+        if (proof_at(pick, out)) return true;
+        if (b->actor >= 0 && act[b->actor].on) { *out = act[b->actor].pos; return true; }
+        if (b->poi < npoi) { *out = (Vector2){pois[b->poi].x * TILE + 8.f, pois[b->poi].y * TILE + 8.f}; return true; }
+        *out = (Vector2){towns[TN_PERDITION].x * TILE + 8.f, towns[TN_PERDITION].y * TILE + 8.f};
+        return true;
+    }
+    int t = nearest_town(P.pos, true);
+    if (towns[t].sheriff < 0) return false;
+    Building *s = &bld[towns[t].sheriff];
+    *out = (Vector2){s->doorX * TILE + 8.f, (s->y + s->h) * TILE + 8.f};
+    return true;
+}
+
+void game_win(void) {
+    G.won = true;
+    G.state = ST_END;
+    G.deathT = 0;
+    save_write();
+}
+
+// ---------------------------------------------------------------- high noon
+void duel_start(int ai) {
+    G.duel = 1;
+    G.duelFoe = ai;
+    G.duelT = 0;
+    G.duelDrawT = frange(2.4f, 4.6f);
+    G.duelFired = false;
+    Actor *a = &act[ai];
+    G.duelFoeT = a->type == AT_ROSA ? 0.46f : a->type == AT_CRANE ? 0.40f : 0.62f;
+    a->vel = (Vector2){0, 0};
+    a->face = P.pos.x > a->pos.x ? 1 : -1;
+    for (int i = 0; i < MAX_ACT; i++) {   // clear the street around both of you
+        Actor *o = &act[i];
+        if (!o->on || i == ai || o->state == AS_DEAD || o->state == AS_CARRIED) continue;
+        for (int k = 0; k < 2; k++) {
+            Vector2 c = k ? P.pos : a->pos;
+            float d = vdist(o->pos, c);
+            if (d < 30) { Vector2 n = d < 1 ? (Vector2){0, 1} : Vector2Scale(Vector2Subtract(o->pos, c), 1 / d); Vector2 q = Vector2Add(c, Vector2Scale(n, 34)); if (!solid_at(q.x, q.y)) o->pos = q; }
+        }
+    }
+    P.vel = (Vector2){0, 0};
+    P.deadeye = false;
+    actor_say(a, a->type == AT_ROSA ? "Nobody's faster." : "Draw.");
+    sfx(SFX_teleport, 0.4f, 0.5f);
+}
+
+void duel_update(float dt) {
+    if (!G.duel) return;
+    Actor *a = &act[G.duelFoe];
+    if (!a->on || a->state == AS_DEAD) { G.duel = 0; return; }
+    G.duelT += dt;
+    if (P.invT > 0) P.invT -= dt;
+    if (P.hurtFlash > 0) P.hurtFlash -= dt;
+    if (P.recoil > 0) P.recoil -= dt * 7;
+    if (a->recoil > 0) a->recoil -= dt * 7;
+    if (a->flash > 0) a->flash -= dt;
+    bool click = mpress(MOUSE_BUTTON_LEFT);
+    Vector2 fs = {a->pos.x - cam.x, a->pos.y - 7 - cam.y};
+    bool onTarget = vdist(mouseV, fs) < 13;
+    if (G.duel == 1) {
+        if (click) {
+            G.duel = 3; G.duelT = 0;
+            ui_msg("You drew early!");
+            fire_weapon(ADEF[a->type].wpn, actor_hand(a), angle_to(a->pos, P.pos), G.duelFoe, true, 0);
+            P.invT = 0;
+            damage_player(30, a->pos);
+        } else if (G.duelT >= G.duelDrawT) { G.duel = 2; G.duelT = 0; sfx(SFX_alarm, 0.8f, 1.5f); }
+    } else if (G.duel == 2) {
+        if (click) {
+            P.aim = angle_to(P.pos, mouseW);
+            P.face = cosf(P.aim) >= 0 ? 1 : -1;
+            fire_weapon(P.slot[0], player_hand(), P.aim, -1, false, 0);
+            P.recoil = 1;
+            if (onTarget) {
+                G.duel = 4; G.duelT = 0;
+                a->faction = FA_OUTLAW;
+                a->phase |= 1;
+                // Rosa goes down wounded so she can still be taken alive; hired guns just lose
+                damage_actor(a, a->hp + 1, vpolar(P.aim, 1), a->type != AT_ROSA, true);
+                if (a->type == AT_ROSA) { a->koed = false; actor_say(a, "Nobody... beats me..."); }
+                dnum_text((Vector2){P.pos.x, P.pos.y - 22}, TextFormat("%.2f sec", G.duelT), rgba(255, 236, 150, 255));
+                sfx(SFX_fanfare, 0.5f, 1.2f);
+                shake_add(5);
+                return;
+            }
+        }
+        if (G.duelT >= G.duelFoeT) {
+            G.duel = 3; G.duelT = 0;
+            a->aim = angle_to(a->pos, P.pos);
+            fire_weapon(ADEF[a->type].wpn, actor_hand(a), a->aim, G.duelFoe, true, 0);
+            a->recoil = 1;
+            P.invT = 0;
+            damage_player(38, a->pos);
+            ui_msg("Too slow.");
+        }
+    } else if (G.duel == 3) {
+        if (P.dead) { G.duel = 0; return; }
+        if (G.duelT > 1.6f) { G.duel = 1; G.duelT = 0; G.duelDrawT = frange(2.0f, 4.2f); }
+    } else if (G.duel == 4) {
+        if (G.duelT > 1.2f) {
+            G.duel = 0;
+            if (a->type == AT_ROSA) {
+                int tx = (int)(a->pos.x / TILE), ty = (int)(a->pos.y / TILE);
+                for (int k = 0; k < 3; k++) {
+                    int ai = actor_spawn(k == 0 ? AT_SHOTGUNNER : AT_BANDIT, find_free((Vector2){(tx + (k - 1) * 3) * TILE + 8.f, (ty + 4) * TILE + 8.f}, 80));
+                    if (ai >= 0) { act[ai].flags |= AF_ANGRY; actor_alert(&act[ai], P.pos); actor_say(&act[ai], "Rosa's down! Kill 'em!"); }
+                }
+            }
+        }
+    }
+}
+
+void quests_update(float dt) {
+    (void)dt;
+    for (int i = 0; i < MAX_BOUNTY; i++) {
+        Bounty *b = &bounties[i];
+        if (b->state != BS_ACTIVE && b->state != BS_ALIVE) continue;
+        if (b->actor >= 0 && (!act[b->actor].on || act[b->actor].bounty != i)) {
+            b->actor = -1;
+            if (b->state == BS_ALIVE) { b->state = BS_ACTIVE; if (b->spawn0 >= 0) spawns[b->spawn0].deadUntil = 0; ui_msg(TextFormat("%s slipped away.", b->name)); }
+        }
+        if (b->actor < 0) continue;
+        Actor *a = &act[b->actor];
+        if (a->type == AT_IKE && a->phase == 0 && a->state != AS_DEAD) {
+            int v = veh_spawn(VK_WAR, find_free((Vector2){a->pos.x + 30, a->pos.y + 20}, 80), 0);
+            a->phase = 1;
+            if (v >= 0) { veh[v].driver = b->actor; a->pos = veh[v].pos; }
+        }
+        if (a->type == AT_IKE && a->phase == 1) {
+            bool in = false;
+            for (int k = 0; k < MAX_VEH; k++) if (veh[k].on && veh[k].kind == VK_WAR && veh[k].driver == b->actor) in = true;
+            if (!in) { a->phase = 2; a->pos = find_free(a->pos, 60); actor_say(a, "You dented my wagon!"); actor_alert(a, P.pos); }
+            else { a->state = AS_IDLE; a->vel = (Vector2){0, 0}; }
+        }
+        if (a->type == AT_ROSA && !(a->phase & 1) && a->state != AS_DEAD && a->state != AS_DOWN && a->state != AS_TIED) {
+            if (!(a->flags & AF_ANGRY)) a->faction = FA_CIV;
+            float d = vdist(a->pos, P.pos);
+            if (d < 62 && !G.duel && G.ui == UI_NONE && P.horse < 0 && P.veh < 0 && !(a->flags & AF_ANGRY) && line_clear((Vector2){a->pos.x, a->pos.y - 6}, (Vector2){P.pos.x, P.pos.y - 6})) duel_start(b->actor);
+            if (a->flags & AF_ANGRY) { a->faction = FA_OUTLAW; a->phase |= 1; }
+        }
+        if (a->type == AT_CRANE && a->state == AS_DOWN && !(a->phase & 0x200)) { a->phase |= 0x200; actor_say(a, "Finish it, then."); }
+    }
+}
