@@ -40,6 +40,19 @@ int pardon_price(void) { return 1000 + (G.loot - G.pardonLoot) / 4; }
 bool surrendering(void) { return G.heat > 0 && G.surrT >= 1 && !G.shotLaw; }
 float law_escape_time(void) { return G.curTown >= 0 && towns[G.curTown].lawless ? 5 : 8 + 2.5f * G.heat; }
 // shoot at one of them and the rest of the bunch remembers what you are
+// draw on anybody inside the Hole and the whole town draws on you
+void hole_breach(void) {
+    bool news = false;
+    for (int i = 0; i < MAX_ACT; i++) {
+        Actor *a = &act[i];
+        if (!a->on || !a->alive || a->town != TN_HOLE || a->faction != FA_OUTLAW || (a->flags & AF_ANGRY)) continue;
+        a->flags |= AF_ANGRY;
+        actor_alert(a, P.pos);
+        news = true;
+    }
+    if (news) { ui_msg("You broke the peace of the Hole. Every gun in town is on you."); sfx(SFX_alarm, 0.5f, 0.8f); }
+}
+
 void outlaws_rally(Vector2 p, float r) {
     for (int i = 0; i < MAX_ACT; i++) {
         Actor *a = &act[i];
@@ -234,6 +247,10 @@ static void events(float dt) {
 void law_update(float dt) {
     for (int i = 0; i < 12; i++) if (crimeCd[i] > 0) crimeCd[i] -= dt;
     bool lawlessHere = G.curTown >= 0 && towns[G.curTown].lawless;
+    if (G.curTown == TN_HOLE && G.heat > 0) {
+        law_clear();
+        ui_msg("The law won't follow you into the Hole.");
+    }
     if (G.graceT > 0) G.graceT -= dt;
     if (G.heat > 0 && (G.hints & (1u << 8)) && G.hintT <= 0 && G.seenT < 1) ui_hint(18, "Lawmen on you? Holster your gun (X), get down and stand still to give yourself up. It costs half the price on your head instead of all of it.");
     if (G.heat > 0) {

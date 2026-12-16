@@ -90,6 +90,7 @@ bool town_stroller(const Actor *a) {
     if (a->town >= NTOWN || a->role != RO_NONE || a->spawn < 0 || a->mount >= 0) return false;
     if (!(spawns[a->spawn].flags & SF_WANDER) || (spawns[a->spawn].flags & (SF_GANG | SF_SIT | SF_INSIDE))) return false;
     if (a->type == AT_DEPUTY) return a->faction == FA_LAW;
+    if (a->town == TN_HOLE && a->faction == FA_OUTLAW) return !(a->flags & AF_ANGRY) && a->type >= AT_BANDIT && a->type <= AT_SHARP;
     return a->faction == FA_CIV && a->type >= AT_MAN1 && a->type <= AT_SENORA;
 }
 
@@ -373,7 +374,7 @@ static void say_news(void) {
     unsigned h = hash32(a->seed + (unsigned)TK.asked * 7717u + (unsigned)(G.day * 3));
     char b[240];
     TK.asked++; a->told++;
-    bool cold = !P.masked && (G.honor <= -30 || G.bounty > 100 || notorious()), bad = a->town == TN_PERDITION;
+    bool cold = !P.masked && (G.honor <= -30 || G.bounty > 100 || notorious()), bad = a->town == TN_PERDITION || a->town == TN_HOLE;
     if (a->told > 3) { set_line(PICK(((const char *[]){"That's all I know, and more than I ought to say.", "I've talked myself dry. Buy me a drink sometime.", "Nothing else worth the breath."}), h)); return; }
     if (a->faction == FA_LAW) {
         static const char *LAWNEWS[] = {
@@ -465,6 +466,8 @@ static void say_news(void) {
         "The big bank in San Lazaro keeps its vault behind iron. Dynamite opens iron.",
         "Sheriff here can be reasoned with. By reasoned I mean paid.",
         "Folks out here sell guns no honest town would stock. Bring money.",
+        "North of the Devil's Anvil there's a town inside the red rock. The Hole in the Wall. One way in, and the law won't take it.",
+        "The Hole in the Wall has a gap on its north side, off the Copperhead road. Ride in slow and keep your hands where they can see 'em.",
     };
     static const char *GOSSIP[NTOWN][4] = {
         {"Creek's been dry three summers now. Hence the name, I suppose.", "Sheriff Holt buried a brother last spring. Crane's men, they say. He hasn't smiled since.", "Weasel Pete used to sweep the saloon here, before he found out stealing paid better.", "Stage is late again. It's always late when there's a strongbox aboard."},
@@ -472,6 +475,7 @@ static void say_news(void) {
         {"The river is all that keeps San Lazaro alive. Crane wants a dam on it.", "The mission bells stopped ringing a month ago. Nobody rides out to ask why.", "Rosa was born three streets from here. Her mother still lights candles for her.", "The cantina has the only music for a hundred miles. Go and hear it."},
         {"No sheriff in Perdition. We like it that way. Mostly.", "Half the men in this saloon have a price on them. The other half are thinking of collecting.", "Crane's fort is up on the mesa. His riders buy their whiskey here and pay in other people's money.", "A lawman rode in last winter. His horse rode out."},
         {"The army watches the road and nothing else. Orders.", "The colonel in charge here went to school with Crane. Draw your own conclusions.", "Troopers haven't been paid since spring. Some of them have started to listen to offers.", "They fire the morning gun at six. You'll hear it in Dry Gulch."},
+        {"Rule of the Hole: nobody draws on anybody inside the wall. Break it and you don't ride out.", "Six deputies came through the gap one summer. Their horses came back.", "The trading post buys anything. Mind, it buys it cheap.", "Doc here digs out bullets for cash and never asks whose."},
     };
     if (bad && kind < 85) set_line(PICK(OUTLAW_TIPS, h >> 5));
     else if (kind < 82) set_line(PICK(TIPS, h >> 5));
@@ -502,7 +506,7 @@ void talk_start(int ai) {
     snprintf(TK.who, sizeof TK.who, "%s", a->name[0] ? a->name : ADEF[a->type].name);
     snprintf(TK.sub, sizeof TK.sub, "%s", actor_job(a));
     unsigned h = hash32(a->seed + (unsigned)(gtime * 3));
-    bool law = a->faction == FA_LAW, lawful = a->town < NTOWN && !towns[a->town].lawless, bad = a->town == TN_PERDITION;
+    bool law = a->faction == FA_LAW, lawful = a->town < NTOWN && !towns[a->town].lawless, bad = a->town == TN_PERDITION || a->town == TN_HOLE;
     bool full = true;
     static const char *NEUTRAL[] = {"Howdy. Something I can do for you?", "Afternoon. You look like you've come a ways.", "You're new. Folks notice new.", "Hot enough for you?", "Mind the dust. What do you need?", "Stranger. Help you with something?"};
     static const char *WARM[] = {"Well, if it isn't the one who's been cleaning up the territory!", "Good to see you. The town sleeps easier these days.", "Anything you need, friend. Just ask.", "My wife says a prayer for you every Sunday. What can I do?"};

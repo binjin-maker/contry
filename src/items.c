@@ -147,6 +147,7 @@ int item_price(int item, int town) {
         {1.00f, 1.15f, 0.90f, 1.2f, 1.0f},   // San Lazaro
         {0.85f, 1.10f, 0.85f, 0.9f, 1.0f},   // Perdition
         {1.25f, 0.90f, 1.30f, 1.1f, 1.0f},   // the fort buys hides, meat and firewood
+        {0.80f, 1.05f, 0.80f, 0.85f, 0.9f},  // the Hole pays what it likes
     };
     float m = town >= 0 && town < NTOWN ? MUL[town][ITEM[item].kind] : 1;
     int p = (int)roundf(ITEM[item].value * m);

@@ -51,6 +51,9 @@ static void add_wear(int id, bool sell) {
     snprintf(it->name, sizeof it->name, "%s: %s%s", WEAR_SLOT[w->slot], w->name, on ? "  (on)" : own ? "  (yours)" : "");
 }
 
+// the Hole's shops carry what Perdition and San Lazaro carry, and some
+static unsigned town_stock(int t) { return t == TN_HOLE ? (unsigned)(ST_P | ST_L) : 1u << t; }
+
 static void add_armor(int t) {
     if (P.armor && P.armorHp > 0) {
         int c = armor_mend_cost();
@@ -58,7 +61,7 @@ static void add_armor(int t) {
     }
     for (int a = 1; a < ARMOR_COUNT; a++) {
         const ArmorDef *d = &ARMORS[a];
-        if (t < 0 || !(d->stock & (1 << t))) continue;
+        if (t < 0 || !(d->stock & town_stock(t))) continue;
         bool same = P.armor == a && P.armorHp >= d->hp;
         Item *it = add(IK_ARMOR, a, pr(d->price), same ? TextFormat("%s  (on)", d->name) : d->name,
                        TextFormat("%s Takes %d damage before it breaks.%s", d->desc, d->hp, P.armor && P.armor != a && P.armorHp > 0 ? " Replaces what you have on." : ""), !same);
@@ -129,15 +132,15 @@ static void build(void) {
     case RO_GUNS:
         snprintf(uiTitle, sizeof uiTitle, "GUNSMITH");
         // what this town stocks, then anything else you already own so you can swap here
-        for (int k = 0; k < GUN_ORDER_N; k++) { int w = GUN_ORDER[k]; if (t >= 0 && (WDEF[w].stock & (1 << t))) add_gun(w, true); }
-        for (int k = 0; k < GUN_ORDER_N; k++) { int w = GUN_ORDER[k]; if (P.owned[w] && !(t >= 0 && (WDEF[w].stock & (1 << t)))) add_gun(w, false); }
+        for (int k = 0; k < GUN_ORDER_N; k++) { int w = GUN_ORDER[k]; if (t >= 0 && (WDEF[w].stock & town_stock(t))) add_gun(w, true); }
+        for (int k = 0; k < GUN_ORDER_N; k++) { int w = GUN_ORDER[k]; if (P.owned[w] && !(t >= 0 && (WDEF[w].stock & town_stock(t)))) add_gun(w, false); }
         add(IK_AMMO_P, 0, pr(4), "Pistol rounds x12", TextFormat("You have %d.", P.ammo[AM_PISTOL]), true);
         add(IK_AMMO_R, 0, pr(5), "Rifle rounds x8", TextFormat("You have %d.", P.ammo[AM_RIFLE]), true);
         add(IK_AMMO_S, 0, pr(5), "Shotgun shells x6", TextFormat("You have %d.", P.ammo[AM_SHELL]), true);
         add(IK_AMMO_P, 1, pr(17), "Crate of pistol rounds x60", "For the guns that never stop.", true);
         add(IK_AMMO_R, 1, pr(21), "Crate of rifle rounds x40", "A belt's worth, near enough.", true);
         add(IK_AMMO_S, 1, pr(21), "Crate of shells x30", "Feeds a drum twice and a half.", true);
-        if (t == TN_PERDITION || P.owned[WP_BRIMSTONE]) {
+        if (t == TN_PERDITION || t == TN_HOLE || P.owned[WP_BRIMSTONE]) {
             add(IK_AMMO_X, 0, pr(54), "Explosive rounds x30", TextFormat("For the Brimstone. You have %d.", P.ammo[AM_BOOM]), true);
             add(IK_AMMO_X, 1, pr(240), "Belt of explosive rounds x150", "A full belt. Stand well back.", true);
         }
@@ -211,7 +214,7 @@ static void build(void) {
         snprintf(uiTitle, sizeof uiTitle, "STAGE LINE");
         snprintf(uiSub, sizeof uiSub, "Your horse rides along behind the coach.");
         for (int i = 0; i < NTOWN; i++) {
-            if (i == t) continue;
+            if (i == t || i == TN_HOLE) continue;
             float d = hypotf((float)(towns[i].x - towns[t < 0 ? 0 : t].x), (float)(towns[i].y - towns[t < 0 ? 0 : t].y));
             add(IK_TRAVEL, i, pr(3 + (int)(d / 22)), towns[i].found ? TextFormat("Ticket to %s", towns[i].name) : "Ticket to ???", towns[i].found ? "" : "Ride there once and the line will sell you a ticket.", towns[i].found);
         }
@@ -223,8 +226,8 @@ static void build(void) {
         add(IK_DYN, 0, pr(14), "Dynamite", TextFormat("You have %d.", P.dynamite), true);
         add(IK_KNIVES, 0, pr(8), "Throwing knives x3", TextFormat("You have %d.", P.knives), true);
         add(IK_TONIC, 0, pr(8), "Health tonic", TextFormat("You have %d.", P.tonics), true);
-        if (G.bounty >= 1) add(IK_BRIBE, 0, (int)ceilf(G.bounty * 1.3f), "Make my posters disappear", "A man at the telegraph office owes Whisper a favor.", true);
-        if (notorious()) add(IK_PARDON, 0, pardon_price(), "Buy a governor's pardon", "Your slate wiped clean. The law forgets your face - and the gangs forget your name.", true);
+        if (G.bounty >= 1) add(IK_BRIBE, 0, (int)ceilf(G.bounty * 1.3f), "Make my posters disappear", t == TN_HOLE ? "A rider takes the money to a friend at the telegraph office tonight." : "A man at the telegraph office owes Whisper a favor.", true);
+        if (notorious() && t != TN_HOLE) add(IK_PARDON, 0, pardon_price(), "Buy a governor's pardon", "Your slate wiped clean. The law forgets your face - and the gangs forget your name.", true);
         break;
     case RO_SHERIFF:
         snprintf(uiTitle, sizeof uiTitle, t == TN_FORT ? "U.S. MARSHAL" : "SHERIFF'S OFFICE");
@@ -238,7 +241,7 @@ static void build(void) {
         snprintf(uiTitle, sizeof uiTitle, t == TN_LAZARO ? "SASTRE" : "TAILOR");
         snprintf(uiSub, sizeof uiSub, "What is yours you can change into for nothing.");
         for (int s = 0; s < WR_COUNT; s++)
-            for (int i = 0; i < WEAR_COUNT; i++) if (WEAR[i].slot == s && (wear_owned(i) || (t >= 0 && (WEAR[i].stock & (1 << t))))) add_wear(i, true);
+            for (int i = 0; i < WEAR_COUNT; i++) if (WEAR[i].slot == s && (wear_owned(i) || (t >= 0 && (WEAR[i].stock & town_stock(t))))) add_wear(i, true);
         break;
     case RO_ARMOR:
         snprintf(uiTitle, sizeof uiTitle, t == TN_LAZARO ? "ARMERIA" : "ARMORER");

@@ -194,7 +194,13 @@ static void ai_civ(Actor *a, float dt) {
         a->stT -= dt;
         float dp = vdist(a->pos, P.pos);
         if (a->role != RO_NONE && dp < 60) a->face = P.pos.x >= a->pos.x ? 1 : -1;
-        if (dp < 40 && a->barkT <= 0 && a->faction == FA_OUTLAW && a->town != TN_PERDITION && notorious() && frand() < dt * 0.3f) {
+        if (dp < 40 && a->barkT <= 0 && a->faction == FA_OUTLAW && a->town == TN_HOLE && frand() < dt * 0.3f) {
+            static const char *HOLE[] = {"Keep that iron holstered, friend.", "Nobody draws inside the wall.", "Law can't touch you in here. Remember that's true of everybody.", "Welcome to the Hole.", "Running from something? Everybody here is.", "Drinks are on whoever's richest. Looks like you."};
+            static const char *HOLEK[] = {"Heard what you did. Drinks are on you.", "The famous one. Don't let it go to your head in here.", "You're welcome in the Hole any time."};
+            if (notorious() && rand() % 2) actor_say(a, HOLEK[rand() % 3]); else actor_say(a, HOLE[rand() % 6]);
+            a->barkT = 12;
+        }
+        if (dp < 40 && a->barkT <= 0 && a->faction == FA_OUTLAW && a->town != TN_PERDITION && a->town != TN_HOLE && notorious() && frand() < dt * 0.3f) {
             static const char *KNOWN[] = {"Didn't think we'd see you out here.", "That's the one did the bank job.", "You're welcome at our fire.", "Heard you're worth more than all of us put together.", "Keep that iron holstered, friend.", "Easy, boys. That's the %s."};
             int k = rand() % 6;
             actor_say(a, k == 5 ? TextFormat(KNOWN[5], outlaw_rank()) : KNOWN[k]);

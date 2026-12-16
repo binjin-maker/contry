@@ -18,7 +18,7 @@ int roostGateX, roostGateY;
 
 Town towns[NTOWN] = {
     {"Dry Gulch", 118, 214, 34, 1, 0}, {"Copperhead", 300, 88, 34, 2, 0}, {"San Lazaro", 318, 312, 34, 3, 0},
-    {"Perdition", 478, 226, 30, 3, 1}, {"Fort Caldwell", 150, 64, 24, 2, 0},
+    {"Perdition", 478, 226, 30, 3, 1}, {"Fort Caldwell", 150, 64, 24, 2, 0}, {"Hole in the Wall", 358, 141, 30, 3, 1},
 };
 
 static const struct { const char *name; short x, y; unsigned char kind, tier, story; } POIDEF[] = {
@@ -149,7 +149,7 @@ static int civ_type(int town) {
     static const unsigned char L[] = {AT_VAQUERO, AT_SENORA, AT_VAQUERO, AT_SENORA, AT_MAN3, AT_MAN5, AT_WOMAN3, AT_RICH};
     static const unsigned char Pd[] = {AT_MAN3, AT_MINER, AT_VAQUERO, AT_WOMAN3, AT_MAN5, AT_MAN2};
     if (town == TN_LAZARO) return L[wr() % 8];
-    if (town == TN_PERDITION) return Pd[wr() % 6];
+    if (town == TN_PERDITION || town == TN_HOLE) return Pd[wr() % 6];
     if (town == TN_COPPER && wr() % 3 == 0) return AT_MINER;
     return A[wr() % 10];
 }
@@ -316,7 +316,7 @@ static void gen_town(int ti, const int *rowA, int nA, const int *rowB, int nB, i
     street_furniture(ti, x0, x1, cy, by, !t->lawless);
     // houses in a loose ring
     static const int HK[3][3] = {{BK_HOUSEA, BK_HOUSEB, BK_HOUSEC}, {BK_ADOBEA, BK_ADOBEB, BK_ADOBEA}, {BK_CABIN, BK_HOUSEA, BK_CABIN}};
-    int set = ti == TN_LAZARO ? 1 : ti == TN_PERDITION ? 2 : 0, placed = 0;
+    int set = ti == TN_LAZARO ? 1 : (ti == TN_PERDITION || ti == TN_HOLE) ? 2 : 0, placed = 0;
     for (int tries = 0; tries < 200 && placed < 6; tries++) {
         int k = HK[set][wr() % 3];
         const BldDef *d = &BLD[k];
@@ -343,7 +343,7 @@ static void gen_town(int ti, const int *rowA, int nA, const int *rowB, int nB, i
     int nciv = ti == TN_PERDITION ? 9 : 10;
     for (int i = 0; i < nciv; i++) add_spawn(civ_type(ti), cx + wri(-half, half), cy + wri(0, 2), -1, ti, 255, 0, SF_WANDER);
     // a few more faces (placed without touching the world's dice, so the map stays as it was)
-    static const short MORE[NTOWN][4] = {{AT_MAN2, AT_WOMAN1, AT_MAN4, AT_WOMAN3}, {AT_MINER, AT_MAN1, AT_WOMAN2, AT_MINER}, {AT_VAQUERO, AT_SENORA, AT_MAN3, AT_SENORA}, {AT_MAN5, AT_MAN3, AT_MAN1, AT_WOMAN4}, {AT_MAN2, AT_WOMAN1, AT_MAN4, AT_MAN5}};
+    static const short MORE[NTOWN][4] = {{AT_MAN2, AT_WOMAN1, AT_MAN4, AT_WOMAN3}, {AT_MINER, AT_MAN1, AT_WOMAN2, AT_MINER}, {AT_VAQUERO, AT_SENORA, AT_MAN3, AT_SENORA}, {AT_MAN5, AT_MAN3, AT_MAN1, AT_WOMAN4}, {AT_MAN2, AT_WOMAN1, AT_MAN4, AT_MAN5}, {AT_MAN5, AT_MAN3, AT_VAQUERO, AT_MAN2}};
     for (int i = 0; i < 4; i++) {
         unsigned hv = (unsigned)(ti * 7919 + i * 104729 + 12345) * 2654435761u;
         add_spawn(MORE[ti][i], cx - half + (int)((hv >> 8) % (unsigned)(2 * half + 1)), cy + (int)((hv >> 20) % 3), -1, ti, 255, 0, SF_WANDER);
@@ -677,6 +677,16 @@ static void scatter(void) {
     }
 }
 
+// inside the Hole's wall: rock on both sides along the row
+static bool hole_inside(int x, int y) {
+    bool l = false, r = false;
+    for (int k = 1; k < 45 && !(l && r); k++) {
+        if (!l && x - k >= 0 && wal[y][x - k] == W_CLIFF) l = true;
+        if (!r && x + k < MAP_W && wal[y][x + k] == W_CLIFF) r = true;
+    }
+    return l && r;
+}
+
 static void gen_map_texture(void) {
     static const Color TC[T_COUNT] = {{217, 180, 122, 255}, {236, 208, 154, 255}, {203, 162, 122, 255}, {235, 230, 216, 255}, {189, 107, 72, 255}, {176, 164, 96, 255},
                                       {195, 154, 104, 255}, {150, 112, 72, 255}, {63, 149, 181, 255}, {122, 82, 50, 255}, {160, 140, 110, 255}, {140, 136, 130, 255}, {170, 100, 66, 255}};
@@ -695,6 +705,9 @@ static void gen_map_texture(void) {
             else if (obj[y][x] && PROPDEF[obj[y][x]].col == 4) c = rgba(150, 112, 86, 255);
             else if (obj[y][x] >= PR_CACTUS1 && obj[y][x] <= PR_PEAR) c = rgba(120, 160, 90, 255);
             else if ((x + y) & 1) { c.r = (unsigned char)(c.r * 0.97f); c.g = (unsigned char)(c.g * 0.97f); c.b = (unsigned char)(c.b * 0.97f); }
+            // until you have ridden into the Hole, the map shows only a mesa where it stands
+            if (!towns[TN_HOLE].found && wal[y][x] != W_CLIFF && abs(x - towns[TN_HOLE].x) < 40 && y > 118 && y < 172 && (tfl[y][x] & TF_TOWN || bldAt[y][x] || hole_inside(x, y)))
+                c = rgba(178, 104, 76, 255);
             px[y * MAP_W + x] = c;
         }
     if (getenv("DG_CATDUMP")) {
@@ -758,7 +771,7 @@ static bool plot_ok(int x, int y, int w, int h, int ti) {
 }
 
 static void gen_trades(void) {
-    static const short KIND[NTOWN][2] = {{BK_TAILOR, BK_ARMORY}, {BK_TAILOR, BK_ARMORY}, {BK_SASTRE, BK_ARMERIA}, {BK_TAILOR, BK_ARMORY}, {-1, -1}};
+    static const short KIND[NTOWN][2] = {{BK_TAILOR, BK_ARMORY}, {BK_TAILOR, BK_ARMORY}, {BK_SASTRE, BK_ARMERIA}, {BK_TAILOR, BK_ARMORY}, {-1, -1}, {-1, -1}};
     for (int ti = 0; ti < NTOWN; ti++)
         for (int k = 0; k < 2; k++) {
             int kind = KIND[ti][k];
@@ -776,7 +789,7 @@ static void gen_trades(void) {
                 }
             if (bx < 0) { TraceLog(LOG_WARNING, "TRADES: no plot for kind %d in town %d", kind, ti); continue; }
             for (int yy = by - 1; yy <= by + d->h + 1; yy++) for (int xx = bx - 1; xx <= bx + d->w; xx++) obj[yy][xx] = 0;
-            int bi = place_building(kind, bx, by, ti, ti == TN_COPPER ? 2 : ti == TN_PERDITION ? 1 : 0, true);
+            int bi = place_building(kind, bx, by, ti, ti == TN_COPPER ? 2 : (ti == TN_PERDITION || ti == TN_HOLE) ? 1 : 0, true);
             if (bi < 0) continue;
             // a doorstep of boards, as the other shops have
             int dxs = bld[bi].doorX, dys = by + d->h;
@@ -787,6 +800,70 @@ static void gen_trades(void) {
 
 bool worldReady;
 void world_map_refresh(void) { if (worldReady) gen_map_texture(); }
+
+// ---------------------------------------------------------------- Hole in the Wall
+// The outlaw town. It is set down after everything else in the world, so its own throws of the dice come last
+// and every older save finds the rest of the map as it left it: a ring of red rock with one gap in it, and a
+// trail from the gap up to the Copperhead road.
+static void gen_hole(void) {
+    static const int HA[] = {BK_CANTINA, BK_PAWN, BK_GUNSMITH, BK_TAILOR}, HB[] = {BK_SALOON, BK_STABLE, BK_DOCTOR, BK_ARMORY};
+    Town *t = &towns[TN_HOLE];
+    int cx = t->x, cy = t->y;
+    enum { R = 70 };
+    // the trail in: which tiles it adds to the roads is what the wall leaves open
+    static unsigned char trail[2 * R + 1][2 * R + 1];
+    memset(trail, 0, sizeof trail);
+    for (int y = -R; y <= R; y++) for (int x = -R; x <= R; x++) if (inb(cx + x, cy + y) && (tfl[cy + y][cx + x] & TF_ROAD)) trail[y + R][x + R] = 2;
+    carve((Vector2){cx - 31.f, cy + 1.f}, (Vector2){cx - 25.f, 101.f}, 1, 41, false);
+    for (int y = -R; y <= R; y++) for (int x = -R; x <= R; x++) if (inb(cx + x, cy + y) && (tfl[cy + y][cx + x] & TF_ROAD) && !trail[y + R][x + R]) trail[y + R][x + R] = 1;
+    gen_town(TN_HOLE, HA, 4, HB, 4, 1, 2);
+    // the wall: a band of rock a few paces outside everything the town built, open only where the trail runs out
+    static unsigned char dist[2 * R + 1][2 * R + 1];
+    memset(dist, 255, sizeof dist);
+    for (int y = -R; y <= R; y++)
+        for (int x = -R; x <= R; x++) {
+            int wx = cx + x, wy = cy + y;
+            if (!inb(wx, wy)) continue;
+            bool ours = (tfl[wy][wx] & TF_TOWN) || (bldAt[wy][wx] && bld[bldAt[wy][wx] - 1].town == TN_HOLE);
+            if (ours) dist[y + R][x + R] = 0;
+        }
+    // how far each tile is from the town, a ring at a time
+    static short q[(2 * R + 1) * (2 * R + 1)];
+    int qh = 0, qt = 0;
+    for (int i = 0; i < (2 * R + 1) * (2 * R + 1); i++) if (dist[i / (2 * R + 1)][i % (2 * R + 1)] == 0) q[qt++] = (short)i;
+    while (qh < qt) {
+        int i = q[qh++], y = i / (2 * R + 1), x = i % (2 * R + 1), d = dist[y][x];
+        if (d >= 20) continue;
+        for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++) {
+                int yy = y + dy, xx = x + dx;
+                if (yy < 0 || xx < 0 || yy > 2 * R || xx > 2 * R || dist[yy][xx] <= d + 1) continue;
+                dist[yy][xx] = (unsigned char)(d + 1);
+                q[qt++] = (short)(yy * (2 * R + 1) + xx);
+            }
+    }
+    for (int y = -R; y <= R; y++)
+        for (int x = -R; x <= R; x++) {
+            int wx = cx + x, wy = cy + y, d = dist[y + R][x + R];
+            if (!inb(wx, wy) || d < 3) continue;
+            int thick = 4 + (int)(vnoise(wx / 5.f, wy / 5.f, 913) * 4);
+            if (d > 3 + thick) continue;
+            if ((tfl[wy][wx] & (TF_TOWN | TF_RAIL | TF_KEEP)) || bldAt[wy][wx] || ter[wy][wx] == T_WATER) continue;
+            bool gap = (tfl[wy][wx] & TF_ROAD) != 0;
+            for (int dy = -3; dy <= 3 && !gap; dy++)
+                for (int dx = -3; dx <= 3; dx++) {
+                    int yy = y + dy + R, xx = x + dx + R;
+                    if (yy >= 0 && xx >= 0 && yy <= 2 * R && xx <= 2 * R && trail[yy][xx] == 1) { gap = true; break; }
+                }
+            if (gap) continue;
+            obj[wy][wx] = 0; dec[wy][wx] = 0;
+            wal[wy][wx] = W_CLIFF; ter[wy][wx] = T_ROCK;
+        }
+    // the ones who live here keep the peace inside the wall, mostly
+    static const short OUT[] = {AT_BANDIT, AT_RIFLEMAN, AT_SHOTGUNNER, AT_KNIFER, AT_SHARP, AT_BANDIT, AT_RIFLEMAN, AT_BRUTE, AT_BANDIT, AT_SHOTGUNNER};
+    int half = 26;
+    for (int i = 0; i < 10; i++) add_spawn(OUT[i], cx + wri(-half, half), cy + wri(0, 2), -1, TN_HOLE, 255, 0, SF_WANDER);
+}
 
 // ---------------------------------------------------------------- the railroad
 // Laid after the last throw of the world's dice, so an older save finds its world as it left it, plus the track.
@@ -1051,6 +1128,7 @@ void world_gen(void) {
     }
     for (int i = 0; i < 26; i++) add_spawn(AT_VULTURE, wri(40, MAP_W - 40), wri(40, MAP_H - 40), -1, 255, 255, 0, SF_WANDER);
     gen_trades();
+    gen_hole();
     rail_build();
     coach_routes();
     worldReady = true;
@@ -1059,6 +1137,7 @@ void world_gen(void) {
 }
 
 int town_at(Vector2 p) {
+    if (p.y / TILE > 109 && p.x / TILE > 318 && p.x / TILE < 420 && p.y / TILE < 180) return fabsf(p.x / TILE - towns[TN_HOLE].x) < towns[TN_HOLE].r && fabsf(p.y / TILE - towns[TN_HOLE].y - 3) < towns[TN_HOLE].r * 0.72f ? TN_HOLE : -1;   // south of the tracks is the Hole's country, not Copperhead's
     for (int i = 0; i < NTOWN; i++)
         if (fabsf(p.x / TILE - towns[i].x) < towns[i].r && fabsf(p.y / TILE - towns[i].y - 3) < towns[i].r * 0.72f) return i;
     return -1;

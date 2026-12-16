@@ -136,6 +136,7 @@ void bigmap_draw(void) {
     }
     for (int i = 0; i < NTOWN; i++) {
         Town *t = &towns[i];
+        if (i == TN_HOLE && !t->found) continue;
         map_icon(i == TN_FORT ? MI_FORT : MI_TOWN, mx + t->x / 2.f, my + t->y / 2.f);
         const char *nm = t->name;
         int w = text_w(nm, 10);

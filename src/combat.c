@@ -186,7 +186,8 @@ void damage_actor(Actor *a, float dmg, Vector2 dir, bool lethal, bool byPlayer) 
         } else if (a->faction == FA_OUTLAW) {
             bool crossfire = a->foe1 && act[a->foe1 - 1].faction == FA_LAW && !actor_hostile(a);
             if (!crossfire) {
-                if (a->town == TN_PERDITION || notorious()) { a->flags |= AF_ANGRY; if (a->town != TN_PERDITION) outlaws_rally(a->pos, 300); }
+                if (a->town == TN_HOLE) hole_breach();
+                else if (a->town == TN_PERDITION || notorious()) { a->flags |= AF_ANGRY; if (a->town != TN_PERDITION) outlaws_rally(a->pos, 300); }
                 actor_alert(a, P.pos);
             }
         } else if (a->type == AT_COW && kill && a->spawn >= 0) { crime(CR_VANDAL, a->pos); honor_add(-2); }

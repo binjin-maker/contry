@@ -321,6 +321,20 @@ void test_cmd(const char *c) {
         }
     }
     else if (!strcmp(c, "trains")) trains_debug();
+    else if (!strcmp(c, "holeres")) {
+        int n = 0, hostile = 0;
+        Actor *near = NULL; float nd = 1e9f;
+        for (int i = 0; i < MAX_ACT; i++) {
+            Actor *a = &act[i];
+            if (!a->on || a->town != TN_HOLE || a->faction != FA_OUTLAW) continue;
+            n++; hostile += actor_hostile(a);
+            float d = vdist(a->pos, P.pos);
+            if (a->alive && d < nd) { nd = d; near = a; }
+        }
+        if (near) { testAimOn = true; testAimW = (Vector2){near->pos.x, near->pos.y - 6}; }
+        fprintf(stderr, "HOLERES outlaws %d hostile %d nearest %.0f\n", n, hostile, nd);
+    }
+    else if (!strcmp(c, "tat")) fprintf(stderr, "TAT pos %.2f,%.2f town_at %d cur %d hole %d,%d r %d\n", P.pos.x / TILE, P.pos.y / TILE, town_at(P.pos), G.curTown, towns[TN_HOLE].x, towns[TN_HOLE].y, towns[TN_HOLE].r);
     else if (!strcmp(c, "spawnchk")) {
         int bad = 0, rail = 0;
         for (int i = 0; i < nspawn; i++) {

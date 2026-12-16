@@ -912,7 +912,7 @@ void player_update(float dt) {
     if (t != G.curTown) {
         G.curTown = t;
         if (t >= 0) {
-            if (!towns[t].found) { towns[t].found = true; ui_banner(towns[t].name, towns[t].lawless ? "No law here. Mind your back." : t == TN_FORT ? "United States Marshals" : region_name(P.pos)); sfx(SFX_fanfare, 0.3f, 1); }
+            if (!towns[t].found) { towns[t].found = true; if (t == TN_HOLE) world_map_refresh(); ui_banner(towns[t].name, t == TN_HOLE ? "Nobody draws inside the wall." : towns[t].lawless ? "No law here. Mind your back." : t == TN_FORT ? "United States Marshals" : region_name(P.pos)); sfx(SFX_fanfare, 0.3f, 1); }
             board_refresh(t, false);
             if (G.heat == 0) save_write();
             static float bugleT = -1000;

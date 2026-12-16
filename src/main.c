@@ -107,6 +107,7 @@ void game_new(void) {
 void game_continue(void) {
     reset_state();
     if (!save_read()) { game_new(); return; }
+    world_map_refresh();
     G.state = ST_PLAY;
     spawnNow = true;
     for (int k = 0; k < WR_COUNT; k++) wear_give(P.wear[k]);

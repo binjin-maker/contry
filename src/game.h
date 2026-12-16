@@ -9,7 +9,7 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.9.0"
+#define GAME_VERSION "1.10.0"
 #define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
@@ -32,7 +32,7 @@
 #define MAX_BOUNTY 20
 #define MAX_RP 1500
 #define MAX_CP 420
-#define NTOWN 5
+#define NTOWN 6
 #define NCHAPTER 7
 #define NHEIST 5
 
@@ -55,7 +55,7 @@ enum { TF_RAIL = 1, TF_TOWN = 2, TF_INSIDE = 4, TF_ROAD = 8, TF_KEEP = 16, TF_DO
 enum { ST_TITLE, ST_PLAY, ST_DEAD, ST_END };
 enum { PA_DOT, PA_SPARK, PA_SMOKE, PA_RING, PA_FLASH, PA_SQUARE, PA_EMBER, PA_SHARD, PA_DUST };
 enum { FA_CIV, FA_LAW, FA_OUTLAW, FA_ANIMAL };
-enum { TN_GULCH, TN_COPPER, TN_LAZARO, TN_PERDITION, TN_FORT };
+enum { TN_GULCH, TN_COPPER, TN_LAZARO, TN_PERDITION, TN_FORT, TN_HOLE };
 
 // actor types
 enum {
@@ -645,6 +645,7 @@ float law_escape_time(void);
 bool surrendering(void);
 void player_arrest(void);
 void outlaws_rally(Vector2 p, float r);
+void hole_breach(void);
 float price_mul(int town);
 
 // quests.c

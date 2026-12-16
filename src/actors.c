@@ -134,7 +134,7 @@ bool actor_hostile(Actor *a) {
     if (a->flags & AF_ANGRY) return true;
     if (a->faction == FA_OUTLAW) {
         if ((a->flags & (AF_TARGET | AF_PURSUER)) || a->type == AT_BHUNTER) return true;   // the one you hunt, and the ones hunting you
-        return a->town != TN_PERDITION && !notorious();
+        return a->town != TN_PERDITION && a->town != TN_HOLE && !notorious();
     }
     if (a->faction == FA_LAW) return G.heat > 0;
     return false;
