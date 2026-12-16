@@ -269,6 +269,46 @@ for wi, b in enumerate(WALLS):
     group(f"CAP{wi}", [wall_cap(b, m) for m in range(16)], 0, 0)
     group(f"FACE{wi}", [wall_face(b, v) for v in range(4)], 0, 0)
 
+def roost_gate():
+    # three tiles of barred double door for the palisade: planks, iron straps, a chain and a padlock you can see from the saddle
+    im = new(48, 24); p = im.load()
+    post, postl = hx("3e2a1a"), hx("5a3e26")
+    plank, plankl, seam = hx("9a6e40"), hx("b08450"), hx("5a3a22")
+    iron, rivet = hx("34303c"), hx("7a7684")
+    for y in range(24):
+        for x in range(48):
+            if x < 3 or x > 44: c = postl if x in (1, 46) else post
+            elif y < 3: c = postl if y == 1 else post
+            else:
+                k = (x - 3) % 5
+                c = seam if k == 4 else plankl if k == 0 else plank
+                if y in (7, 8, 17, 18): c = iron
+            p[x, y] = c
+    for x in range(5, 44, 5):
+        for y in (7, 17): p[x, y] = rivet
+    for y in range(3, 24): p[23, y] = p[24, y] = hx("2a1c12")
+    for y in range(24): p[0, y] = p[47, y] = OUTLINE
+    for x in range(48): p[x, 0] = OUTLINE; p[x, 23] = shade(plank, 0.45)
+    # chain
+    for x in range(14, 34):
+        if x in (23, 24): continue
+        p[x, 12 + (1 if (x // 2) % 2 else 0)] = hx("b4b8c4") if x % 2 else hx("6a6e7a")
+    # padlock
+    brass, brassl, brassd = hx("e8b22a"), hx("ffe27a"), hx("9a6a14")
+    for y in range(11, 18):
+        for x in range(20, 28): p[x, y] = OUTLINE
+    for y in range(12, 17):
+        for x in range(21, 27): p[x, y] = brass
+    for x in range(21, 27): p[x, 12] = brassl
+    for x in range(21, 27): p[x, 16] = brassd
+    p[23, 14] = p[24, 14] = hx("1b1424"); p[23, 15] = hx("1b1424")
+    for (x, y) in ((21, 10), (26, 10), (21, 9), (26, 9), (22, 8), (23, 8), (24, 8), (25, 8)): p[x, y] = hx("c8ccd8")
+    for (x, y) in ((20, 10), (27, 10), (20, 9), (27, 9), (21, 8), (26, 8), (22, 7), (23, 7), (24, 7), (25, 7)):
+        if p[x, y] not in (iron, rivet): p[x, y] = OUTLINE
+    return im
+add("ROOSTGATE", roost_gate(), 0, 0)
+defines.append(f"#define SP_ROOSTGATE {len(sprites) - 1}")
+
 def shadow_tile(h, a0):
     im = new(16, 16); p = im.load()
     for y in range(h):

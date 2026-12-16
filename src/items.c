@@ -430,6 +430,26 @@ void resources_place(void) {
             int x = spawns[i].tx + dx, y = spawns[i].ty + dy;
             if (x >= 0 && y >= 0 && x < MAP_W && y < MAP_H) taken[y][x] = 1;
         }
+    // Only ground you can walk to from Dry Gulch gets ore: a mesa top with no way up is no place for a seam to wink at you.
+    // The Roost counts as open for this, whatever its gate is doing.
+    static unsigned char reach[MAP_H][MAP_W];
+    static int rq[MAP_W * MAP_H];
+    memset(reach, 0, sizeof reach);
+    {
+        int qh = 0, qt = 0, sx = towns[0].x, sy = towns[0].y + 1;
+        reach[sy][sx] = 1; rq[qt++] = sy * MAP_W + sx;
+        while (qh < qt) {
+            int cx = rq[qh] % MAP_W, cy = rq[qh] / MAP_W; qh++;
+            static const int DX[4] = {1, -1, 0, 0}, DY[4] = {0, 0, 1, -1};
+            for (int k = 0; k < 4; k++) {
+                int nx = cx + DX[k], ny = cy + DY[k];
+                if (nx < 1 || ny < 1 || nx >= MAP_W - 1 || ny >= MAP_H - 1 || reach[ny][nx]) continue;
+                bool gate = ny == roostGateY && nx >= roostGateX && nx < roostGateX + 3;
+                if (!gate && !nav_pass(nx, ny)) continue;
+                reach[ny][nx] = 1; rq[qt++] = ny * MAP_W + nx;
+            }
+        }
+    }
     // chance in 10000 per tile, and what the rock holds, by region: coal copper iron silver gold
     static const short DENS[10] = {8, 6, 9, 22, 10, 9, 17, 8, 21, 24};
     static const unsigned char MIX[10][5] = {
@@ -439,7 +459,7 @@ void resources_place(void) {
     int placed = 0;
     for (int y = 4; y < MAP_H - 5; y++)
         for (int x = 4; x < MAP_W - 4; x++) {
-            if (taken[y][x] || !ground_free(x, y)) continue;
+            if (taken[y][x] || !ground_free(x, y) || !reach[y][x]) continue;
             unsigned h = rhash((unsigned)x * 73856093u ^ (unsigned)y * 19349663u ^ 0x0e5a11u);
             int reg = region_index((Vector2){x * TILE + 8.f, y * TILE + 8.f});
             int dens = DENS[reg];

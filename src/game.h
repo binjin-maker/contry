@@ -9,7 +9,7 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.4.0"
+#define GAME_VERSION "1.4.1"
 #define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
@@ -310,7 +310,7 @@ typedef struct {
     int coachA, coachB;
     float saveT, combatT, bossT;
     int bossType;
-    bool newGame, warWagon;
+    bool newGame, warWagon, gateBlown;
     int bank;
 } Game;
 enum { UI_NONE, UI_SHOP, UI_BOARD, UI_DIALOG, UI_MAP, UI_STABLE, UI_TRAVEL, UI_CHOICE, UI_TALK, UI_INV };
@@ -470,6 +470,9 @@ extern int nrpts;
 extern short coachPath[2][MAX_CP];
 extern int coachPathN[2];
 extern int roostGateX, roostGateY;
+bool roost_gate_open(void);
+void roost_gate_blast(Vector2 p, float r, float dmg);
+void world_map_refresh(void);
 int road_point_near(Vector2 p, float mind, float maxd);
 enum { DK_ACTOR, DK_HORSE, DK_VEH, DK_PLAYER, DK_ROOF };
 void dq_add(int kind, int idx, float y);

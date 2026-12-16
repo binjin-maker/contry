@@ -683,6 +683,7 @@ static void gen_map_texture(void) {
                 bool edge = y + 1 < MAP_H && wal[y + 1][x] != W_CLIFF;
                 c = edge ? rgba(108, 54, 44, 255) : (y > 0 && wal[y - 1][x] != W_CLIFF) ? rgba(226, 150, 108, 255) : rgba(178, 104, 76, 255);
             } else if (bldAt[y][x]) c = rgba(96, 60, 44, 255);
+            else if (wal[y][x] && y == roostGateY && x >= roostGateX && x < roostGateX + 3) c = rgba(232, 178, 42, 255);   // the barred gate
             else if (wal[y][x]) c = rgba(84, 60, 44, 255);
             else if (tfl[y][x] & TF_RAIL) c = (x & 1) ? rgba(90, 90, 100, 255) : rgba(70, 60, 56, 255);
             else if (obj[y][x] && PROPDEF[obj[y][x]].col == 4) c = rgba(150, 112, 86, 255);
@@ -696,7 +697,11 @@ static void gen_map_texture(void) {
     UnloadImage(im);
 }
 
+static bool worldReady;
+void world_map_refresh(void) { if (worldReady) gen_map_texture(); }
+
 void world_gen(void) {
+    worldReady = false;
     ws = 0xD17C01D;
     memset(wal, 0, sizeof wal); memset(obj, 0, sizeof obj); memset(ost, 0, sizeof ost); memset(dec, 0, sizeof dec);
     memset(tfl, 0, sizeof tfl); memset(bldAt, 0, sizeof bldAt);
@@ -764,6 +769,7 @@ void world_gen(void) {
                 if (inb(x, y) && !bldAt[y][x] && (x == bb->doorX || (tfl[bb->y + bb->h - 1][x] & TF_DOOR))) { if (obj[y][x] && PROPDEF[obj[y][x]].col) obj[y][x] = 0; if (wal[y][x] == W_CLIFF) wal[y][x] = 0; }
     }
     for (int i = 0; i < 26; i++) add_spawn(AT_VULTURE, wri(40, MAP_W - 40), wri(40, MAP_H - 40), -1, 255, 255, 0, SF_WANDER);
+    worldReady = true;
     gen_map_texture();
     resources_place();
 }

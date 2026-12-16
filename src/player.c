@@ -330,6 +330,15 @@ static void find_interact(void) {
             ui_hint(9, "Press E next to anyone to talk. Folks know where things are, and who is hiding where.");
         }
     }
+    // the barred gate of the Roost says why it will not open
+    if (IT.kind == IN_NONE && !IT.text[0] && !roost_gate_open()) {
+        Vector2 gc = {(roostGateX + 1.5f) * TILE, (roostGateY + 1) * TILE};
+        if (fabsf(P.pos.x - gc.x) < 46 && P.pos.y > gc.y - 4 && P.pos.y < gc.y + 44) {
+            snprintf(IT.text, sizeof IT.text, "Chained shut. Needs the key, or dynamite.");
+            ui_hint(13, G.chapter >= 5 ? "Vulture's Roost is barred from inside. Rosa Delgado in Perdition carries the key. Three sticks of dynamite would open it too."
+                                       : "Vulture's Roost is barred from inside. Crane's right hand carries the key. Three sticks of dynamite would open it too.");
+        }
+    }
 }
 
 const char *interact_prompt(void) {

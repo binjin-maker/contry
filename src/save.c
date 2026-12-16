@@ -77,6 +77,7 @@ void save_write(void) {
     for (int i = 0; i < WP_COUNT; i++) if (P.owned[i]) fprintf(f, "wpn=%d,%d\n", i, P.mag[i]);
     fprintf(f, "bags=%d,%d\n", P.satchel, P.backpack);
     for (int i = 0; i < MAX_INV; i++) if (P.inv[i].item) fprintf(f, "inv=%d,%d,%d\n", i, P.inv[i].item, P.inv[i].n);
+    if (G.gateBlown) fprintf(f, "gate=1\n");
     resources_save(f);
     if (P.myHorse >= 0 && horses[P.myHorse].on) { Horse *h = &horses[P.myHorse]; fprintf(f, "horse=%d,%.1f,%.1f,%.1f\n", h->breed, h->pos.x, h->pos.y, h->hp); }
     if (P.myVeh >= 0 && veh[P.myVeh].on && veh[P.myVeh].dieT <= 0) { Vehicle *v = &veh[P.myVeh]; fprintf(f, "veh=%d,%.1f,%.1f,%.1f\n", v->kind, v->pos.x, v->pos.y, v->hp); }
@@ -144,6 +145,7 @@ bool save_read(void) {
         else if (!strcmp(line, "horse")) sscanf(v, "%d,%f,%f,%f", &hbreed, &hp_.x, &hp_.y, &hhp);
         else if (!strcmp(line, "veh")) sscanf(v, "%d,%f,%f,%f", &vkind, &vp.x, &vp.y, &vhp);
         else if (!strcmp(line, "chapter")) G.chapter = iv;
+        else if (!strcmp(line, "gate")) G.gateBlown = iv != 0;
         else if (!strcmp(line, "honor")) G.honor = iv;
         else if (!strcmp(line, "lawearned")) G.lawEarned = iv;
         else if (!strcmp(line, "loot")) G.loot = iv;

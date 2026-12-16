@@ -111,6 +111,45 @@ void test_cmd(const char *c) {
     else if (!strcmp(c, "dlg")) { if (G.ui == UI_DIALOG) { G.dlgI++; if (G.dlgI >= G.dlgN) { void (*f)(void) = G.dlgDone; G.dlgDone = NULL; G.ui = UI_NONE; if (f) f(); } } }
     else if (!strcmp(c, "close")) ui_close();
     else if (sscanf(c, "pick:%d", &n) == 1) ui_test_pick(n);
+    else if (!strcmp(c, "reach")) {
+        // which places can a man on foot get to from the main street of Dry Gulch?
+        static unsigned char seen[MAP_H][MAP_W];
+        static int qx[MAP_W * MAP_H], qy[MAP_W * MAP_H];
+        memset(seen, 0, sizeof seen);
+        int qh = 0, qt = 0, sx = towns[0].x, sy = towns[0].y + 1;
+        seen[sy][sx] = 1; qx[qt] = sx; qy[qt++] = sy;
+        while (qh < qt) {
+            int x = qx[qh], y = qy[qh++];
+            static const int DX[4] = {1, -1, 0, 0}, DY[4] = {0, 0, 1, -1};
+            for (int k = 0; k < 4; k++) {
+                int nx = x + DX[k], ny = y + DY[k];
+                if (nx < 1 || ny < 1 || nx >= MAP_W - 1 || ny >= MAP_H - 1 || seen[ny][nx] || !nav_pass(nx, ny)) continue;
+                seen[ny][nx] = 1; qx[qt] = nx; qy[qt++] = ny;
+            }
+        }
+        int open = 0; for (int y = 0; y < MAP_H; y++) for (int x = 0; x < MAP_W; x++) open += nav_pass(x, y) && !seen[y][x];
+        fprintf(stderr, "REACH %d tiles reached, %d open tiles cut off\n", qt, open);
+        for (int i = 0; i < npoi; i++) {
+            int got = 0, tot = 0;
+            for (int dy = -4; dy <= 4; dy++) for (int dx = -4; dx <= 4; dx++) { int x = pois[i].x + dx, y = pois[i].y + dy; if (x < 1 || y < 1 || x >= MAP_W - 1 || y >= MAP_H - 1 || !nav_pass(x, y)) continue; tot++; got += seen[y][x]; }
+            if (got < tot) fprintf(stderr, "REACH poi %d '%s' kind %d at %d,%d: %d of %d open tiles near it reached\n", i, pois[i].name, pois[i].kind, pois[i].x, pois[i].y, got, tot);
+        }
+        int badSp = 0;
+        for (int i = 0; i < nspawn; i++) { int x = spawns[i].tx, y = spawns[i].ty; if (x > 0 && y > 0 && x < MAP_W && y < MAP_H && nav_pass(x, y) && !seen[y][x]) { badSp++; if (badSp <= 30) fprintf(stderr, "REACH spawn %d type %s at %d,%d poi %d town %d bld %d cut off\n", i, ADEF[spawns[i].type].name, x, y, spawns[i].poi, spawns[i].town, spawns[i].bld); } }
+        int badB = 0;
+        for (int i = 0; i < nbld; i++) { int x = bld[i].doorX, y = bld[i].y + bld[i].h; if (x >= 0 && !seen[y][x] && !seen[y - 1][x]) { badB++; fprintf(stderr, "REACH building %d kind %d town %d door at %d,%d cut off\n", i, bld[i].kind, bld[i].town, x, y); } }
+        int badL = 0;
+        for (int y = 1; y < MAP_H - 1; y++) for (int x = 1; x < MAP_W - 1; x++) {
+            int o = obj[y][x];
+            if (o != PR_STRONGBOX && o != PR_SAFE && o != PR_CAMPFIRE && !(o >= PR_ORE_COAL && o <= PR_ORE_GOLD)) continue;
+            if (seen[y][x + 1] || seen[y][x - 1] || seen[y + 1][x] || seen[y - 1][x]) continue;
+            badL++; if (badL <= 40) fprintf(stderr, "REACH prop %d at %d,%d cut off\n", o, x, y);
+        }
+        fprintf(stderr, "REACH totals: spawns %d buildings %d props %d\n", badSp, badB, badL);
+    }
+    else if (!strncmp(c, "boom:", 5)) { int dx = 0, dy = 0; sscanf(c + 5, "%d,%d", &dx, &dy); explode((Vector2){P.pos.x + dx, P.pos.y + dy}, 48, 130, true); }
+    else if (!strcmp(c, "tpgate")) { P.pos = (Vector2){(roostGateX + 1.5f) * TILE, (roostGateY + 2) * TILE + 8.f}; P.inside = false; update_camera(0, true); fprintf(stderr, "GATE open %d at %d,%d\n", roost_gate_open(), roostGateX, roostGateY); }
+    else if (!strcmp(c, "gate")) fprintf(stderr, "GATE open %d blown %d\n", roost_gate_open(), G.gateBlown);
     else if (!strcmp(c, "shoplist")) ui_test_list();
     else if (!strncmp(c, "objat:", 6)) { int x = 0, y = 0; sscanf(c + 6, "%d,%d", &x, &y); fprintf(stderr, "OBJAT %d,%d = %d (rubble %d stump %d cactstump %d)\n", x, y, obj[y][x], PR_RUBBLE, PR_STUMP, PR_CACTSTUMP); }
     else if (!strncmp(c, "days:", 5)) { G.day += (float)atof(c + 5); }

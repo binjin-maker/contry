@@ -60,9 +60,39 @@ int story_poi(int ch) {
     return -1;
 }
 
+#define GATE_HP 330.f   // three sticks of dynamite
+static float gateHp;
 static void roost_gate(bool open) {
     gateOpen = open;
     for (int k = 0; k < 3; k++) wal[roostGateY][roostGateX + k] = open ? 0 : W_LOG;
+    if (!open) gateHp = GATE_HP;
+    world_map_refresh();
+}
+bool roost_gate_open(void) { return gateOpen; }
+
+// Anything that goes off against the gate counts: a thrown stick, a powder crate, a burning motor.
+void roost_gate_blast(Vector2 p, float r, float dmg) {
+    if (gateOpen) return;
+    float gx0 = roostGateX * TILE, gx1 = gx0 + 3 * TILE, gy = roostGateY * TILE + 8.f;
+    Vector2 near = {clampf(p.x, gx0, gx1), gy};
+    if (vdist(p, near) > r * 0.7f + 10) return;
+    gateHp -= dmg;
+    Vector2 c = {gx0 + 1.5f * TILE, gy};
+    part_burst(c, 16, 120, 0.8f, 2.5f, rgba(154, 110, 64, 255), PA_SQUARE);
+    part_burst(c, 8, 70, 0.7f, 3, rgba(90, 62, 38, 255), PA_SQUARE);
+    if (gateHp > 0) {
+        ui_msg(gateHp > GATE_HP * 0.5f ? "The gate shudders. It will take more than that." : "The gate is hanging off its straps. One more.");
+        return;
+    }
+    roost_gate(true);
+    G.gateBlown = true;
+    part_burst(c, 34, 190, 1.1f, 3.5f, rgba(154, 110, 64, 255), PA_SQUARE);
+    part_burst(c, 14, 60, 1.2f, 6, rgba(70, 60, 60, 255), PA_SMOKE);
+    dust_puff(c, 14, 90);
+    shake_add(9);
+    sfx_at(SFX_wall, c, 1.0f, 0.7f);
+    ui_banner("THE GATE IS DOWN", "Vulture's Roost lies open");
+    noise_at(c, 600, true);
 }
 
 void quests_init(void) {
@@ -115,11 +145,11 @@ static void story_post(void) {
     b->town = TN_GULCH;
     snprintf(b->name, sizeof b->name, "%s", ADEF[CH[G.chapter].type].name);
     bounty_place(0);
-    if (G.chapter >= 6 && !gateOpen) roost_gate(true);
+    if ((G.chapter >= 6 || G.gateBlown) && !gateOpen) roost_gate(true);
 }
 
 void story_spawn_check(void) {
-    if (G.chapter >= 6 && !gateOpen) roost_gate(true);
+    if ((G.chapter >= 6 || G.gateBlown) && !gateOpen) roost_gate(true);
     for (int i = 0; i < MAX_BOUNTY; i++) {
         Bounty *b = &bounties[i];
         if (b->state != BS_ACTIVE && b->state != BS_ALIVE) continue;

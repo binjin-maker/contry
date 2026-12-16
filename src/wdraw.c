@@ -446,6 +446,7 @@ void world_draw(void) {
                 } else {
                     spr(CAPS[k - 1] + cap_mask(x, y), x * TILE, y * TILE - 8, false, WHITE);
                     if (open) spr(FACES[k - 1] + (tvar[y][x] & 3), x * TILE, y * TILE + 8, false, WHITE);
+                    if (y == roostGateY && x == roostGateX + 2 && !roost_gate_open()) spr(SP_ROOSTGATE, roostGateX * TILE, y * TILE - 8, false, WHITE);
                 }
                 continue;
             }

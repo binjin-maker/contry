@@ -189,6 +189,7 @@ void explode(Vector2 p, float r, float dmg, bool byPlayer) {
     shake_add(7);
     sfx_at(SFX_exp_big, p, 0.9f, frange(0.9f, 1.05f));
     G.flashT = 0.1f; G.flashCol = rgba(255, 240, 200, 60);
+    roost_gate_blast(p, r, dmg);
     for (int i = 0; i < MAX_ACT; i++) {
         Actor *a = &act[i];
         if (!a->on || a->state == AS_DEAD || a->type == AT_VULTURE) continue;
