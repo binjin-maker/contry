@@ -297,7 +297,8 @@ void inv_draw(void) {
     }
     // the rest of what is on you
     text(TextFormat("Tonics %d    Dynamite %d    Knives %d    Gold bars %d", P.tonics, P.dynamite, P.knives, P.gold), px + 10, by, 10, UI_TXT);
-    text(TextFormat("Rounds: pistol %d   rifle %d   shells %d", P.ammo[AM_PISTOL], P.ammo[AM_RIFLE], P.ammo[AM_SHELL]), px + 10, by + 11, 10, UI_TXT);
+    text(P.ammo[AM_BOOM] > 0 || P.owned[WP_BRIMSTONE] ? TextFormat("Rounds: pistol %d   rifle %d   shells %d   explosive %d", P.ammo[AM_PISTOL], P.ammo[AM_RIFLE], P.ammo[AM_SHELL], P.ammo[AM_BOOM])
+                                                      : TextFormat("Rounds: pistol %d   rifle %d   shells %d", P.ammo[AM_PISTOL], P.ammo[AM_RIFLE], P.ammo[AM_SHELL]), px + 10, by + 11, 10, UI_TXT);
     text(TextFormat("Hip: %s    Back: %s", WDEF[P.slot[0]].name, P.slot[1] >= 0 ? WDEF[P.slot[1]].name : "nothing"), px + 10, by + 22, 10, UI_DIM);
     text("[E] use / eat    [X] put down (SHIFT: all)    [I] close", px + 10, py + ph - 13, 10, rgba(120, 104, 96, 255));
 }

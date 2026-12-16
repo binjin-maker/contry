@@ -411,7 +411,7 @@ void test_cmd(const char *c) {
     }
     else if (!strncmp(c, "gun:", 4)) {
         int w = atoi(c + 4);
-        if (wpn_is_gun(w)) { give_gun(w, true); P.wcur = WDEF[w].slot; P.mag[w] = WDEF[w].mag; P.ammo[0] = P.ammo[1] = P.ammo[2] = 500; P.reloadT = 0; P.fireCd = 0; fprintf(stderr, "GUN %d %s\n", w, WDEF[w].name); }
+        if (wpn_is_gun(w)) { give_gun(w, true); P.wcur = WDEF[w].slot; P.mag[w] = WDEF[w].mag; P.ammo[0] = P.ammo[1] = P.ammo[2] = P.ammo[3] = 500; P.reloadT = 0; P.fireCd = 0; fprintf(stderr, "GUN %d %s\n", w, WDEF[w].name); }
     }
     else if (!strcmp(c, "guntable")) {
         for (int k = 0; k < GUN_ORDER_N; k++) {

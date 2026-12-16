@@ -9,7 +9,7 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.7.0"
+#define GAME_VERSION "1.7.1"
 #define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
@@ -76,7 +76,7 @@ enum { AS_IDLE, AS_WANDER, AS_FLEE, AS_COWER, AS_FIGHT, AS_HUNT, AS_SURRENDER, A
 enum { RO_NONE, RO_STORE, RO_GUNS, RO_SALOON, RO_DOC, RO_BANK, RO_STABLE, RO_SHERIFF, RO_STAGE, RO_GARAGE, RO_FENCE, RO_HOTEL, RO_STATION, RO_TAILOR, RO_ARMOR };
 // weapons
 enum { WC_PISTOL, WC_RIFLE, WC_SHOTGUN, WC_THROW, WC_LASSO, WC_GATLING };
-enum { AM_PISTOL, AM_RIFLE, AM_SHELL, AM_NONE };
+enum { AM_PISTOL, AM_RIFLE, AM_SHELL, AM_BOOM, AM_NONE };
 enum {
     WP_RUSTY, WP_CATTLEMAN, WP_SCHOFIELD, WP_PEACEMAKER, WP_MAUSER, WP_GOLDEN, WP_SAWED,
     WP_VARMINT, WP_REPEATER, WP_BOLT, WP_BUFFALO, WP_LONGTOM, WP_DOUBLE, WP_PUMP,
@@ -88,11 +88,13 @@ enum {
     WP_WEASEL, WP_TORMENTA, WP_HOWLER, WP_GOODWORD, WP_SWEEPER, WP_GEMELAS, WP_COLONEL,
     // 1.7.0 - the full-auto guns
     WP_GATPISTOL, WP_SCHNELL, WP_BERGMANN, WP_TYPEWRITER, WP_PEROSA, WP_GARDNER, WP_MADSEN, WP_LEWIS, WP_MAXIM, WP_CAMEL, WP_DRUMSG,
+    WP_BRIMSTONE,
     WP_COUNT
 };
 // WF_PIERCE: carries on through a body it drops. WF_PUNCH: goes through bodies regardless. WF_DUAL: one in each hand.
 // WF_HEAVY: slows you while it is out. WF_UNIQUE: taken off a bounty, never sold. WF_CRANK: barrels spin up while the trigger is held.
-enum { WF_PIERCE = 1, WF_PUNCH = 2, WF_DUAL = 4, WF_HEAVY = 8, WF_UNIQUE = 16, WF_CRANK = 32 };
+// WF_BOOM: every round bursts where it lands.
+enum { WF_PIERCE = 1, WF_PUNCH = 2, WF_DUAL = 4, WF_HEAVY = 8, WF_UNIQUE = 16, WF_CRANK = 32, WF_BOOM = 64 };
 enum { ST_G = 1, ST_C = 2, ST_L = 4, ST_P = 8, ST_F = 16, ST_ALL = 15 };   // which towns stock it
 typedef struct {
     const char *name, *desc;
@@ -182,7 +184,7 @@ typedef struct {
     unsigned char faction, lethal;
     short lastHit;
 } Bullet;
-enum { BU_BULLET, BU_DYNAMITE, BU_KNIFE };
+enum { BU_BULLET, BU_DYNAMITE, BU_KNIFE, BU_SHELL };
 
 typedef struct {
     bool on;
@@ -277,7 +279,7 @@ typedef struct {
     int dualSide;
     InvSlot inv[MAX_INV];
     bool satchel, backpack;
-    int mag[WP_COUNT], ammo[3], knives, dynamite, tonics, gold;
+    int mag[WP_COUNT], ammo[AM_NONE], knives, dynamite, tonics, gold;
     float fireCd, reloadT, recoil, meleeT, meleeAng; float lmbBuf;
     int horse, myHorse, veh, myVeh, carry;
     float invT, hurtFlash, dodgeT, walkT, stepT, deadT, whistleT, holdupT, useT, regenT, lassoT, tieT;

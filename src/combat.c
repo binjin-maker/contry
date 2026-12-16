@@ -65,8 +65,9 @@ const WeaponDef WDEF[WP_COUNT] = {
     [WP_MAXIM] = {"Maxim Gun", "A hundred-round belt. The devil's paintbrush.", WC_RIFLE, AM_RIFLE, 100, 1, 4, WS_MAXIM, SFX_shot_maxim, 1, 30, 3900, 10, 4.5f, 0.06f, 440, 740, WF_HEAVY, ST_P | ST_F},
     [WP_CAMEL] = {"Camel Gatling", "Six barrels off a cavalry mount. Crank and pray.", WC_RIFLE, AM_RIFLE, 120, 1, 4, WS_CAMEL, SFX_shot_gatling, 1, 22, 4800, 15, 5.0f, 0.10f, 400, 680, WF_HEAVY | WF_CRANK, ST_P},
     [WP_DRUMSG] = {"Drum Shotgun", "Twelve shells in a drum. Fires till it's dry.", WC_SHOTGUN, AM_SHELL, 12, 7, 4, WS_DRUMSG, SFX_shotgun_drum, 1, 11, 2800, 5, 3.2f, 0.20f, 185, 500, 0, ST_P},
+    [WP_BRIMSTONE] = {"Brimstone Minigun", "Six barrels on a clockwork motor. Every round goes bang.", WC_RIFLE, AM_BOOM, 150, 1, 4, WS_BRIMSTONE, SFX_shot_maxim, 1, 12, 6500, 16, 5.5f, 0.11f, 220, 430, WF_HEAVY | WF_CRANK | WF_BOOM, ST_P},
 };
-const short GUN_ORDER[] = {WP_RUSTY, WP_DERRINGER, WP_PEPPERBOX, WP_CATTLEMAN, WP_NAVY, WP_SCHOFIELD, WP_VOLCANIC, WP_DRAGOON, WP_MARESLEG, WP_LEMAT, WP_PEACEMAKER, WP_HANDCANNON, WP_MAUSER, WP_GATPISTOL, WP_SCHNELL, WP_TWIN, WP_LUGER, WP_GEMELAS, WP_WEASEL, WP_TORMENTA, WP_GOLDEN, WP_SAWED, WP_HOWLER, WP_SQUIRREL, WP_VARMINT, WP_TRAPDOOR, WP_CARBINE, WP_REPEATER, WP_HENRY, WP_SHARPS, WP_BOLT, WP_EVANS, WP_BUFFALO, WP_LONGTOM, WP_AUTOLOADER, WP_ELEPHANT, WP_MG, WP_GARDNER, WP_BERGMANN, WP_MADSEN, WP_PEROSA, WP_TYPEWRITER, WP_LEWIS, WP_MAXIM, WP_CAMEL, WP_COLONEL, WP_GOODWORD, WP_BLUNDERBUSS, WP_DOUBLE, WP_PUMP, WP_LEVERSG, WP_GOOSE, WP_HUMPBACK, WP_DRUMSG, WP_SWEEPER};
+const short GUN_ORDER[] = {WP_RUSTY, WP_DERRINGER, WP_PEPPERBOX, WP_CATTLEMAN, WP_NAVY, WP_SCHOFIELD, WP_VOLCANIC, WP_DRAGOON, WP_MARESLEG, WP_LEMAT, WP_PEACEMAKER, WP_HANDCANNON, WP_MAUSER, WP_GATPISTOL, WP_SCHNELL, WP_TWIN, WP_LUGER, WP_GEMELAS, WP_WEASEL, WP_TORMENTA, WP_GOLDEN, WP_SAWED, WP_HOWLER, WP_SQUIRREL, WP_VARMINT, WP_TRAPDOOR, WP_CARBINE, WP_REPEATER, WP_HENRY, WP_SHARPS, WP_BOLT, WP_EVANS, WP_BUFFALO, WP_LONGTOM, WP_AUTOLOADER, WP_ELEPHANT, WP_MG, WP_GARDNER, WP_BERGMANN, WP_MADSEN, WP_PEROSA, WP_TYPEWRITER, WP_LEWIS, WP_MAXIM, WP_CAMEL, WP_BRIMSTONE, WP_COLONEL, WP_GOODWORD, WP_BLUNDERBUSS, WP_DOUBLE, WP_PUMP, WP_LEVERSG, WP_GOOSE, WP_HUMPBACK, WP_DRUMSG, WP_SWEEPER};
 const int GUN_ORDER_N = (int)(sizeof GUN_ORDER / sizeof GUN_ORDER[0]);
 Bullet *bullet_add(int owner, int wpn, Vector2 p, float ang, bool enemy) {
     static int next;
@@ -97,12 +98,13 @@ void fire_weapon(int wpn, Vector2 from, float ang, int owner, bool enemy, float 
         Bullet *b = bullet_add(owner, wpn, from, ang + frange(-spread, spread) * (d->pellets > 1 ? 1 : 0.5f) * (d->pellets > 1 || !enemy ? 1 : 0), enemy);
         if (!b) break;
         b->dmg *= dmgMul;
+        if (d->flags & WF_BOOM) b->kind = BU_SHELL;
         if (d->pellets > 1) { float k = frange(0.85f, 1.1f); b->vel = Vector2Scale(b->vel, k); }
     }
     bool far = enemy && vdist(from, P.pos) > 330 && d->cls != WC_GATLING;
-    float pm = wpn == WP_PEROSA ? 1.14f : wpn == WP_LEWIS ? 0.93f : wpn == WP_TYPEWRITER ? 0.94f : wpn == WP_GARDNER ? 1.08f : wpn == WP_CAMEL ? 0.9f : wpn == WP_GATPISTOL ? 1.12f : 1;
-    sfx_at(far ? SFX_shot_enemy : d->sfx, from, far ? 0.9f : enemy ? 0.6f : 0.85f, frange(0.95f, 1.05f) * pm * (enemy ? 0.96f : 1));
-    muzzle_flash(from, ang, d->cls == WC_SHOTGUN || d->dmg > 60 ? 2 : d->cls == WC_RIFLE || d->cls == WC_GATLING ? 1 : 0);
+    float pm = wpn == WP_PEROSA ? 1.14f : wpn == WP_LEWIS ? 0.93f : wpn == WP_TYPEWRITER ? 0.94f : wpn == WP_GARDNER ? 1.08f : wpn == WP_CAMEL ? 0.9f : wpn == WP_GATPISTOL ? 1.12f : wpn == WP_BRIMSTONE ? 0.78f : 1;
+    sfx_at(far ? SFX_shot_enemy : d->sfx, from, far ? 0.9f : enemy ? 0.6f : wpn == WP_BRIMSTONE ? 0.55f : 0.85f, frange(0.95f, 1.05f) * pm * (enemy ? 0.96f : 1));
+    muzzle_flash(from, ang, d->cls == WC_SHOTGUN || d->dmg > 60 || (d->flags & WF_BOOM) ? 2 : d->cls == WC_RIFLE || d->cls == WC_GATLING ? 1 : 0);
     part_add(PA_SMOKE, from, vpolar(ang, 20), 0.35f, 1.6f, rgba(230, 226, 220, 150));
 }
 
@@ -231,7 +233,45 @@ void explode(Vector2 p, float r, float dmg, bool byPlayer) {
     if (byPlayer) { int t = town_at(p); if (t >= 0 && !towns[t].lawless) crime(CR_VANDAL, p); }
 }
 
+#define SHELL_R 22
+#define SHELL_DMG 24
+static void shell_burst(Vector2 p) {
+    part_add(PA_FLASH, p, (Vector2){0, 0}, 0.1f, SHELL_R * 0.6f, rgba(255, 240, 190, 255));
+    part_add(PA_RING, p, (Vector2){0, 0}, 0.25f, SHELL_R, rgba(255, 170, 80, 230));
+    part_burst(p, 8, 120, 0.4f, 2, rgba(255, 150, 50, 255), PA_SPARK);
+    part_burst(p, 4, 40, 0.7f, 4, rgba(60, 54, 60, 220), PA_SMOKE);
+    part_burst(p, 4, 80, 0.5f, 2, rgba(120, 90, 60, 255), PA_SQUARE);
+    part_add(PA_EMBER, p, (Vector2){frange(-20, 20), frange(-50, -20)}, frange(0.4f, 0.8f), 1, rgba(255, 190, 90, 255));
+    glow_add(p.x, p.y, SHELL_R, rgba(255, 170, 70, 200));
+    light_add(p.x, p.y, SHELL_R * 3, rgba(255, 210, 150, 255));
+    shake_add(2.2f);
+    sfx_at(rand() & 1 ? SFX_exp_s : SFX_exp_s2, p, 0.36f, frange(0.95f, 1.2f));
+    roost_gate_blast(p, SHELL_R, SHELL_DMG);
+    for (int i = 0; i < MAX_ACT; i++) {
+        Actor *a = &act[i];
+        if (!a->on || a->state == AS_DEAD || a->state == AS_CARRIED || a->state == AS_JAILED) continue;
+        float d = vdist(a->pos, p);
+        if (d > SHELL_R + 5) continue;
+        a->hitBy = 3;
+        damage_actor(a, SHELL_DMG * (1 - 0.6f * clampf(d / SHELL_R, 0, 1)), Vector2Normalize(Vector2Subtract(a->pos, p)), true, true);
+        a->stun = fmaxf(a->stun, 0.3f);
+    }
+    for (int i = 0; i < MAX_VEH; i++)
+        if (veh[i].on && i != P.veh && vdist(veh[i].pos, p) < SHELL_R + 12) veh_damage(&veh[i], SHELL_DMG * (veh[i].kind == VK_WAR ? 1.6f : 1));
+    for (int i = 0; i < MAX_HORSE; i++)
+        if (horses[i].on && i != P.horse && vdist(horses[i].pos, p) < SHELL_R) { horses[i].hp -= SHELL_DMG * 0.5f; horses[i].spook = 3; }
+    explode_tiles(p, SHELL_R * 0.7f);
+    noise_at(p, 520, true);
+    int t = town_at(p);
+    if (t >= 0 && !towns[t].lawless) crime(CR_VANDAL, p);
+}
+
 static void impact(Bullet *b, bool wall) {
+    if (b->kind == BU_SHELL) {
+        b->on = false;
+        shell_burst(wall ? Vector2Subtract(b->pos, Vector2Scale(Vector2Normalize(b->vel), 4)) : b->pos);
+        return;
+    }
     Vector2 back = Vector2Scale(Vector2Normalize(b->vel), -1);
     part_burst(b->pos, 3, 60, 0.2f, 1, rgba(255, 220, 150, 255), PA_SPARK);
     if (wall) part_add(PA_DUST, b->pos, Vector2Scale(back, 14), 0.3f, 1.6f, rgba(226, 198, 150, 255));
@@ -259,7 +299,7 @@ void bullets_update(float dt) {
             continue;
         }
         b->life -= dt;
-        if (b->life <= 0) { b->on = false; continue; }
+        if (b->life <= 0) { b->on = false; if (b->kind == BU_SHELL) shell_burst(b->pos); continue; }
         float len = Vector2Length(b->vel) * dt;
         int steps = (int)(len / 5.f) + 1;
         Vector2 st = Vector2Scale(b->vel, dt / steps);
@@ -300,6 +340,7 @@ void bullets_update(float dt) {
                 int wf = WDEF[b->wpn].flags;
                 if ((wf & WF_PUNCH) || ((wf & WF_PIERCE) && a->hp <= 0)) { b->dmg *= 0.6f; b->lastHit = (short)(k + 1); if (b->dmg > 8) continue; }
                 b->on = false;
+                if (b->kind == BU_SHELL) shell_burst(b->pos);
             }
             for (int k = 0; k < MAX_VEH && b->on; k++) {
                 Vehicle *v = &veh[k];
@@ -311,6 +352,7 @@ void bullets_update(float dt) {
                 part_burst(b->pos, 4, 70, 0.25f, 1, rgba(255, 230, 170, 255), PA_SPARK);
                 sfx_at(SFX_armor, b->pos, 0.3f, frange(0.9f, 1.2f));
                 b->on = false;
+                if (b->kind == BU_SHELL) shell_burst(b->pos);
             }
         }
     }
@@ -333,6 +375,14 @@ void bullets_draw(void) {
             continue;
         }
         if (b->kind == BU_KNIFE) { spr_rot(SP_PROJ + 2, b->pos.x, b->pos.y, b->ang, false, WHITE); continue; }
+        if (b->kind == BU_SHELL) {
+            Vector2 d = Vector2Scale(Vector2Normalize(b->vel), 7);
+            DrawLineV((Vector2){x - d.x, y - d.y}, (Vector2){x, y}, rgba(255, 120, 40, 170));
+            DrawRectangle((int)x - 1, (int)y - 1, 3, 3, rgba(255, 200, 90, 255));
+            DrawRectangle((int)x, (int)y, 1, 1, rgba(255, 250, 220, 255));
+            glow_add(b->pos.x, b->pos.y, 7, rgba(255, 140, 50, 190));
+            continue;
+        }
         Vector2 d = Vector2Scale(Vector2Normalize(b->vel), b->enemy ? 5 : 9);
         Color c = b->enemy ? rgba(255, 120, 70, 255) : rgba(255, 236, 150, 255);
         DrawLineV((Vector2){x - d.x, y - d.y}, (Vector2){x, y}, cfade(c, 0.6f));

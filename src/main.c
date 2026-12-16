@@ -134,7 +134,7 @@ static void test_setup(void) {
     if ((e = getenv("DG_CH"))) G.chapter = atoi(e);
     if ((e = getenv("DG_HEAT"))) { G.heat = atoi(e); G.bounty = 200; G.seenT = 5; }
     if (strstr(testMode, "mount") && P.myHorse >= 0) { horses[P.myHorse].pos = P.pos; player_mount(P.myHorse); }
-    if (strstr(testMode, "guns")) { for (int i = 0; i < WP_COUNT; i++) give_weapon(i); P.ammo[0] = P.ammo[1] = P.ammo[2] = 200; P.dynamite = 9; P.knives = 9; P.slot[0] = WP_PEACEMAKER; P.slot[1] = WP_REPEATER; }
+    if (strstr(testMode, "guns")) { for (int i = 0; i < WP_COUNT; i++) give_weapon(i); P.ammo[0] = P.ammo[1] = P.ammo[2] = P.ammo[3] = 200; P.dynamite = 9; P.knives = 9; P.slot[0] = WP_PEACEMAKER; P.slot[1] = WP_REPEATER; }
     if ((e = getenv("DG_GEAR"))) {
         int g = atoi(e);
         static const int SIDE[5] = {WP_RUSTY, WP_CATTLEMAN, WP_SCHOFIELD, WP_PEACEMAKER, WP_GOLDEN}, LONG[5] = {-1, WP_VARMINT, WP_REPEATER, WP_BOLT, WP_LONGTOM};

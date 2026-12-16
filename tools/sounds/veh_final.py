@@ -82,3 +82,17 @@ env = np.convolve(np.abs(h), np.ones(256) / 256, 'same'); s0 = int(np.argmax(env
 seg = h[s0:s0 + int(0.8 * SR)].copy(); tt = np.arange(len(seg)) / SR
 seg *= np.minimum(1, tt / 0.012) * np.minimum(1, (tt[-1] - tt) / 0.4)
 save_sfx('steam_start', seg, 0.60)
+
+# the Brimstone's barrels turning: a motor's whine, a dry rattle as the barrels pass, a little air; all on whole cycles of one second
+def whirr_loop():
+    n = SR; t = np.arange(n) / SR
+    rng = np.random.default_rng(31); fq = np.fft.rfftfreq(n, 1 / SR)
+    whine = sum(np.sin(2 * np.pi * 120 * k * t + rng.uniform(0, 6)) / k ** 1.3 for k in range(1, 9))
+    rattle = np.zeros(n)
+    for k in range(40):
+        i0 = int(k * SR / 40); L = int(0.004 * SR)
+        rattle[i0:i0 + L] += rng.standard_normal(L) * np.exp(-np.arange(L) / (0.0012 * SR)) * rng.uniform(0.6, 1.0)
+    rattle = np.fft.irfft(np.fft.rfft(rattle) * (1 / (1 + (2500 / np.maximum(fq, 1)) ** 2)), n)
+    air = np.fft.irfft(np.fft.rfft(rng.standard_normal(n)) * np.exp(-((np.log2(np.maximum(fq, 1)) - np.log2(1800)) / 0.9) ** 2), n)
+    return 0.7 * norm(whine, 1) + 0.3 * norm(rattle, 1) + 0.1 * norm(air * (0.5 + 0.5 * np.cos(2 * np.pi * 40 * t)), 1)
+save_loop('whirr', whirr_loop(), -20)

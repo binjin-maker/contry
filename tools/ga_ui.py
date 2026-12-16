@@ -75,6 +75,7 @@ wpn("LEWIS", [".....CCCCCC.........", "......hmmmmmmmmmmmm.", "gggggMMMMMMMMMMMM
 wpn("MAXIM", ["....CCCC............", "...hyyyyyyyyyyyyyhm.", "ggMYYYYYYYYYYYYYYYmm", "ggMYYYYYYYYYYYYYYY..", ".yyt.....C..........", ".yy......C.........."], dict(BR, Y="b08a20"), (2, 3), (20, 2))
 wpn("CAMEL", ["....mmmmmmmmmmmmmmm", "CCCChhhhhhhhhhhhhhM", "CyyCmmmmmmmmmmmmmmm", "CCCCMMMMMMMMMMMMMMM", "y.gg.t.............", "yy................."], dict(BR, m="9a9eaa", M="6a6e7a"), (5, 3), (19, 1))
 wpn("DRUMSG", ["......hmmmmmmmmmmm", "gggggMMMMMMMMMMMMM", "ggGgg.tCCCC.......", "gG....CCCCCC......", ".......CCCC......."], DK, (6, 2), (18, 0))
+wpn("BRIMSTONE", ["..RRRR..............", "CRRRRRmmmmmmmmmmmmmmm", "CRhhRRhhhhhhhhhhhhhhM", "CRRRRRmmmmmmmmmmmmmmm", "CCCCCCMMMMMMMMMMMMMMM", "y.gg.t...............", "yy..................."], dict(DK, R="9a2a1e", y="d8a830"), (5, 4), (21, 2))
 defines.append("enum { " + ", ".join(f"WS_{k}" for k, _, _ in WS) + ", WS_COUNT };")
 extra_h.append("static const short WSPR[WS_COUNT] = {" + ",".join(f"SP_W_{k}" for k, _, _ in WS) + "};")
 extra_h.append("static const signed char WMUZ[WS_COUNT][2] = {" + ",".join(f"{{{mx},{my}}}" for _, mx, my in WS) + "};")

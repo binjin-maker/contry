@@ -200,10 +200,15 @@ static void fire(float dt) {
     const WeaponDef *d = &WDEF[w];
     bool down = mdown(MOUSE_BUTTON_LEFT) || testFire || P.lmbBuf > 0, press = mpress(MOUSE_BUTTON_LEFT) || testFire || P.lmbBuf > 0;
     if (inputLock && !testFire) return;
-    if (d->flags & WF_CRANK) P.spin = down ? fminf(1, P.spin + dt / 0.6f) : fmaxf(0, P.spin - dt * 1.5f);
+    bool boom = d->flags & WF_BOOM;
+    if (d->flags & WF_CRANK) {
+        P.spin = down ? fminf(1, P.spin + dt / (boom ? 1.f : 0.6f)) : fmaxf(0, P.spin - dt * (boom ? 0.9f : 1.5f));
+        if (boom && P.spin > 0.02f) loop_at(LP_whirr, 1, P.pos, 0.16f + 0.3f * P.spin, 0.45f + 0.75f * P.spin);
+    } else P.spin = 0;
     if (!down || P.fireCd > 0) return;
+    if (boom && P.spin < 0.35f) return;   // the barrels must be turning before it feeds
     P.lmbBuf = 0;
-    float rate = d->rate * (P.deadeye ? 1.3f : 1) * (d->flags & WF_CRANK ? 0.55f + 0.45f * P.spin : 1);
+    float rate = d->rate * (P.deadeye ? 1.3f : 1) * (boom ? 0.25f + 0.75f * P.spin : d->flags & WF_CRANK ? 0.55f + 0.45f * P.spin : 1);
     if (d->cls == WC_GATLING) {
         if (P.gover || P.veh < 0) return;
         Vehicle *v = &veh[P.veh];

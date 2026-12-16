@@ -41,7 +41,7 @@ Rename `Drygulch.ex_` to `Drygulch.exe` after downloading, then run it. It check
 - **Outlaw.** Aim at anyone and press F to rob them. Hold up shopkeepers and bank tellers, crack safes, blow vault doors with dynamite, shoot at a stagecoach to stop it and break open its strongbox, steal horses and parked motors. Five named heists pay a bonus the first time. Gold bars sell at the Trading Post in Perdition.
 - **Notorious.** Steal $3500 and your name is known. Gangs stop shooting at you: you can ride through their camps, sit at their fires and talk to them. Shoot one of them, rope one, open their strongbox, or go after the man they ride for, and the whole bunch turns on you. The law goes the other way: every sheriff, deputy, marshal, guard and trooper who gets a look at you draws on sight, bounty or no bounty. Whisper at the Trading Post in Perdition sells a governor's pardon that wipes the slate clean both ways.
 - **Wanted.** Crimes seen by a witness put up to five stars on you and a price on your head. Get out of sight to lose the stars; the price stays until you pay it at a sheriff's desk, bribe it away in Perdition or die with it. Lawmen who look at you long enough will recognize you, and once the price is high, bounty hunters come looking. The bandana cuts what a crime adds to your price.
-- **Progression.** Tougher regions sell better gear: 55 guns (see the list below), permanent health and Dead Eye tonics, eight breeds of horse and three motors. Lawman rank (Greenhorn to Legend of the Law) and outlaw rank (Drifter to Legend of the Badlands) both give discounts and bigger payouts. Honor moves prices in honest towns and in Perdition in opposite directions.
+- **Progression.** Tougher regions sell better gear: 56 guns (see the list below), permanent health and Dead Eye tonics, eight breeds of horse and three motors. Lawman rank (Greenhorn to Legend of the Law) and outlaw rank (Drifter to Legend of the Badlands) both give discounts and bigger payouts. Honor moves prices in honest towns and in Perdition in opposite directions.
 - **Horses.** Each breed has its own speed and health, and gallops for as long as you hold SHIFT. H whistles yours over. Wild ones in Mustang Valley can be broken: mount up and lean against the bucking with A and D. The Black Stallion can't be bought any other way.
 - **Motors.** Steam Buggy, Motor Wagon and Curved-Dash Runabout from the Motor Works in Copperhead and San Lazaro. Fast on roads and salt, slow in sand, and they soak bullets for you. Finish chapter 5 and Iron Ike's War Wagon is yours, Gatling and all: on the wagon your gun is the Gatling, firing from its mount with no ammunition to run out of, but hold the trigger too long and the barrels overheat until they cool. Every motor, stagecoach, cart and horse makes its own noise: the motors chug, the steam cars chuff and hiss, hooves trot and gallop, and wheels rumble behind.
 - **Townsfolk.** Everyone in town has a name, a trade and somewhere to be: they walk to the shops, the well, the bounty board and the saloon, go home at night, and Perdition stays up late. Press E beside anyone to talk. They'll tell you the news (which often puts a camp, a ranch or a bounty's hide-out on your map), point you to any shop in town, or tell you about themselves. They clam up if you're masked or have robbed them, lawmen have their own advice, and people who think well of you sometimes hand you a tonic or cartridges.
@@ -62,12 +62,13 @@ The game saves on its own when you enter a town, sleep or turn in a bounty, and 
 
 ## Guns
 
-Fifty-five of them. You carry one on the hip and one on your back. Each gunsmith stocks a different rack, the quartermaster at Fort Caldwell sells army surplus,
+Fifty-six of them. You carry one on the hip and one on your back. Each gunsmith stocks a different rack, the quartermaster at Fort Caldwell sells army surplus,
 and every story bounty carries a gun that is yours once you bring them in. Swap between the guns you own at any gunsmith or from your campfire (hold C, then *Your guns*).
 A few are special: the Buffalo Rifle, the Sharps, the Hand Cannon and The Good Word carry on through anyone they drop, the Elephant Gun goes through everybody in the line,
 the Twin Colts and Las Gemelas are a pistol in each hand, and the machine guns (from the Gatling Pistol and the Schnellfeuer up to the Maxim and the Camel Gatling)
 keep firing as long as you hold the button. The heavy ones slow you down while they are out, and the cranked ones (Gatling Pistol, Gardner Gun, Camel Gatling)
-wind up over the first half second. Gunsmiths sell ammunition by the crate as well as by the box.
+wind up over the first half second. The Brimstone Minigun has to spin up before it fires at all, and every round it fires bursts where it lands;
+it takes its own explosive rounds, which the gunsmith in Perdition sells, and every gunsmith once you own one. Gunsmiths sell ammunition by the crate as well as by the box.
 
 | Gun | Carried | Shots | Where |
 | --- | --- | --- | --- |
@@ -116,6 +117,7 @@ wind up over the first half second. Gunsmiths sell ammunition by the crate as we
 | **Lewis Gun** - Forty-seven rounds in a pan on top. | back | 47 | Perdition, Fort Caldwell ($2600) |
 | **Maxim Gun** - A hundred-round belt. The devil's paintbrush. | back | 100 | Perdition, Fort Caldwell ($3900) |
 | **Camel Gatling** - Six barrels off a cavalry mount. Crank and pray. | back | 120 | Perdition ($4800) |
+| **Brimstone Minigun** - Six barrels on a clockwork motor. Every round goes bang. | back | 150 | Perdition ($6500) |
 | **The Colonel** - Crane's own. Gold where it shows. | back | 8 | Taken off Colonel Crane |
 | **The Good Word** - The Preacher's rifle. Chapter and verse. | back | 5 | Taken off the Preacher |
 | **Blunderbuss** - Loads with anything. Hits everything. | back, shotgun | 1 | Dry Gulch, Perdition ($50) |
@@ -206,6 +208,6 @@ the steam with a synthesised boiler hiss over it and a valve let go from [Steam 
 Trotting hooves are [Horse Trotting](https://opengameart.org/content/horse-trotting) by EZduzziteh (CC0); galloping ones are
 [Horse Gallop Loop](https://opengameart.org/content/horse-gallop-loop) by AntumDeluge from recordings by Alan McKinney (alanmcki),
 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Wheels are synthesised. Each is cut to whole strides or beats so it loops without a seam,
-and the game plays it faster and louder as the thing making it speeds up.
+and the game plays it faster and louder as the thing making it speeds up. The Brimstone's whirr is synthesised.
 
 Everything else: *The Essential Retro Video Game Sound Effects Collection* by [Juhani Junkala (SubspaceAudio)](https://opengameart.org/users/subspaceaudio), CC0.

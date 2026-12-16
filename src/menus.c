@@ -8,7 +8,7 @@ static const Color UI_GOLD = {255, 214, 90, 255};
 
 enum { IK_LEAVE, IK_AMMO_P, IK_AMMO_R, IK_AMMO_S, IK_TONIC, IK_KNIVES, IK_DYN, IK_VIGOR, IK_EYE, IK_WEAPON, IK_HORSE, IK_HORSE_GET, IK_VEH, IK_VEH_GET, IK_REPAIR,
        IK_TRAVEL, IK_ROOM, IK_DRINK, IK_HEAL, IK_DEPOSIT, IK_WITHDRAW, IK_TURNIN, IK_PAYBOUNTY, IK_BOARD, IK_NEXT, IK_SELLGOLD, IK_REST_MORN, IK_REST_NIGHT, IK_DUEL, IK_BRIBE,
-       IK_GUNS, IK_BACK, IK_TOOL, IK_SACK, IK_SELL, IK_SELLALL, IK_COOK, IK_WEAR, IK_ARMOR, IK_MEND, IK_CLOTHES, IK_CART, IK_CART_GET, IK_HITCH, IK_UNHITCH, IK_UNLOAD, IK_CARGO, IK_PARDON };
+       IK_GUNS, IK_BACK, IK_TOOL, IK_SACK, IK_SELL, IK_SELLALL, IK_COOK, IK_WEAR, IK_ARMOR, IK_MEND, IK_CLOTHES, IK_CART, IK_CART_GET, IK_HITCH, IK_UNHITCH, IK_UNLOAD, IK_CARGO, IK_PARDON, IK_AMMO_X };
 typedef struct { char name[44], desc[100]; int price, kind, arg, spr; bool ok; } Item;
 #define MAX_ITEMS 64
 #define SHOP_VIS 11
@@ -137,6 +137,10 @@ static void build(void) {
         add(IK_AMMO_P, 1, pr(17), "Crate of pistol rounds x60", "For the guns that never stop.", true);
         add(IK_AMMO_R, 1, pr(21), "Crate of rifle rounds x40", "A belt's worth, near enough.", true);
         add(IK_AMMO_S, 1, pr(21), "Crate of shells x30", "Feeds a drum twice and a half.", true);
+        if (t == TN_PERDITION || P.owned[WP_BRIMSTONE]) {
+            add(IK_AMMO_X, 0, pr(54), "Explosive rounds x30", TextFormat("For the Brimstone. You have %d.", P.ammo[AM_BOOM]), true);
+            add(IK_AMMO_X, 1, pr(240), "Belt of explosive rounds x150", "A full belt. Stand well back.", true);
+        }
         if (t == TN_PERDITION) add(IK_DYN, 0, pr(14), "Dynamite", TextFormat("No questions asked. You have %d.", P.dynamite), true);
         break;
     case RO_SALOON:
@@ -327,6 +331,7 @@ static void buy(int idx) {
     case IK_AMMO_P: P.ammo[AM_PISTOL] += it->arg ? 60 : 12; break;
     case IK_AMMO_R: P.ammo[AM_RIFLE] += it->arg ? 40 : 8; break;
     case IK_AMMO_S: P.ammo[AM_SHELL] += it->arg ? 30 : 6; break;
+    case IK_AMMO_X: P.ammo[AM_BOOM] += it->arg ? 150 : 30; break;
     case IK_TONIC: P.tonics++; break;
     case IK_KNIVES: P.knives += 3; break;
     case IK_DYN: P.dynamite++; break;

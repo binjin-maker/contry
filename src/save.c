@@ -73,7 +73,7 @@ void save_write(void) {
     if (!f) return;
     fprintf(f, "v=1\nday=%.4f\nmoney=%d\nbank=%d\ngold=%d\nhp=%.1f\nhpmax=%.1f\neyemax=%.1f\nhpup=%d\neyeup=%d\n", G.day, P.money, G.bank, P.gold, P.hp, P.hpMax, P.eyeMax, P.hpUp, P.eyeUp);
     Vector2 pp = P.pos;
-    fprintf(f, "pos=%.1f,%.1f\nammo=%d,%d,%d\nknives=%d\ndynamite=%d\ntonics=%d\nslots=%d,%d\nmasked=%d\n", pp.x, pp.y, P.ammo[0], P.ammo[1], P.ammo[2], P.knives, P.dynamite, P.tonics, P.slot[0], P.slot[1], P.masked);
+    fprintf(f, "pos=%.1f,%.1f\nammo=%d,%d,%d,%d\nknives=%d\ndynamite=%d\ntonics=%d\nslots=%d,%d\nmasked=%d\n", pp.x, pp.y, P.ammo[0], P.ammo[1], P.ammo[2], P.ammo[3], P.knives, P.dynamite, P.tonics, P.slot[0], P.slot[1], P.masked);
     for (int i = 0; i < WP_COUNT; i++) if (P.owned[i]) fprintf(f, "wpn=%d,%d\n", i, P.mag[i]);
     fprintf(f, "bags=%d,%d\n", P.satchel, P.backpack);
     for (int i = 0; i < MAX_INV; i++) if (P.inv[i].item) fprintf(f, "inv=%d,%d,%d\n", i, P.inv[i].item, P.inv[i].n);
@@ -136,7 +136,7 @@ bool save_read(void) {
         else if (!strcmp(line, "hpup")) P.hpUp = iv;
         else if (!strcmp(line, "eyeup")) P.eyeUp = iv;
         else if (!strcmp(line, "pos")) sscanf(v, "%f,%f", &P.pos.x, &P.pos.y);
-        else if (!strcmp(line, "ammo")) sscanf(v, "%d,%d,%d", &P.ammo[0], &P.ammo[1], &P.ammo[2]);
+        else if (!strcmp(line, "ammo")) sscanf(v, "%d,%d,%d,%d", &P.ammo[0], &P.ammo[1], &P.ammo[2], &P.ammo[3]);
         else if (!strcmp(line, "knives")) P.knives = iv;
         else if (!strcmp(line, "dynamite")) P.dynamite = iv;
         else if (!strcmp(line, "tonics")) P.tonics = iv;
