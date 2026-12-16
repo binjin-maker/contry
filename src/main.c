@@ -67,6 +67,7 @@ static void intro_done(void) {
 }
 
 static void reset_state(void) {
+    loops_hush();
     memset(&G, 0, sizeof G);
     G.timeScale = 1;
     G.day = 8 / 24.f;
@@ -263,6 +264,7 @@ int main(void) {
         }
         music_think(dt);
         music_update(dt);
+        loops_update(dt);
 
         gfx_begin_world();
         if (G.state == ST_TITLE) {

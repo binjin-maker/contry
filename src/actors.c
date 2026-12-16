@@ -132,7 +132,10 @@ void actor_say(Actor *a, const char *s) {
 bool actor_hostile(Actor *a) {
     if (a->state == AS_DEAD || a->state == AS_TIED || a->state == AS_CARRIED || a->state == AS_DOWN || a->state == AS_SURRENDER || a->state == AS_JAILED) return false;
     if (a->flags & AF_ANGRY) return true;
-    if (a->faction == FA_OUTLAW) return a->town != TN_PERDITION || (a->flags & AF_TARGET);
+    if (a->faction == FA_OUTLAW) {
+        if ((a->flags & (AF_TARGET | AF_PURSUER)) || a->type == AT_BHUNTER) return true;   // the one you hunt, and the ones hunting you
+        return a->town != TN_PERDITION && !notorious();
+    }
     if (a->faction == FA_LAW) return G.heat > 0;
     return false;
 }
@@ -188,7 +191,22 @@ int horse_spawn(int breed, Vector2 p, int owner) {
     return -1;
 }
 
+static void horse_sounds(void) {
+    for (int i = 0; i < MAX_HORSE; i++) {
+        Horse *h = &horses[i];
+        if (!h->on) continue;
+        float sp = Vector2Length(h->vel);
+        if (sp < 22) continue;
+        float vol = h->rider == -2 ? 0.5f : h->rider >= 0 ? 0.55f : 0.45f;
+        float g = clampf((sp - 118) / 40.f, 0, 1);
+        g = g * g * (3 - 2 * g);
+        loop_at(LP_hoof_trot, i, h->pos, vol * (1 - 0.25f * g) * clampf(sp / 60.f, 0.4f, 1), clampf(sp / 110.f, 0.6f, 1.5f));
+        if (g > 0) loop_at(LP_hoof_gallop, i, h->pos, vol * g, clampf(sp / 185.f, 0.75f, 1.3f));
+    }
+}
+
 void horses_update(float dt) {
+    horse_sounds();
     for (int i = 0; i < MAX_HORSE; i++) {
         Horse *h = &horses[i];
         if (!h->on) continue;
@@ -368,6 +386,27 @@ void coach_loot(Vehicle *v) {
     part_burst((Vector2){v->pos.x, v->pos.y - 8}, 8, 60, 0.4f, 1.5f, rgba(190, 150, 100, 255), PA_DOT);
 }
 
+// what a motor, a steam car or the stage sounds like going along
+static void veh_sounds(Vehicle *v, int i, float dt) {
+    const VehDef *d = &VDEF[v->kind];
+    float t = clampf(v->spd / d->top, 0, 1.2f);
+    bool running = v->driver != -1 && v->dieT <= 0;
+    v->engT = running ? fminf(1, v->engT + dt * 1.1f) : 0;
+    if (running && (v->kind == VK_MOTOR || v->kind == VK_RUNABOUT)) {
+        float base = v->kind == VK_RUNABOUT ? 1.1f : 0.92f;
+        loop_at(LP_eng_gas, i, v->pos, (0.34f + 0.5f * t) * (0.25f + 0.75f * v->engT), base * (0.8f + 0.55f * t) * (0.6f + 0.4f * v->engT));
+    } else if (running && (v->kind == VK_BUGGY || v->kind == VK_WAR)) {
+        float base = v->kind == VK_WAR ? 0.78f : 1.f, m = clampf(v->spd / 25.f, 0, 1);
+        loop_at(LP_simmer, i, v->pos, 0.5f * v->engT, base);
+        if (m > 0) loop_at(LP_eng_steam, i, v->pos, (0.32f + 0.45f * t) * m * (v->kind == VK_WAR ? 1.25f : 1), base * (0.55f + 0.75f * t));
+    } else if (v->kind == VK_COACH && v->spd > 10) {
+        float r = fmaxf(0.55f, v->spd / 110.f), k = clampf(v->spd / 60.f, 0.3f, 1);
+        loop_at(LP_hoof_trot, 3000 + i, v->pos, 0.6f * k, r);
+        loop_at(LP_hoof_trot, 3100 + i, v->pos, 0.5f * k, r * 1.045f);
+    }
+    if (v->spd > 8) loop_at(LP_wheels, 4000 + i, v->pos, 0.2f * clampf(v->spd / 110.f, 0.2f, 1), 0.75f + 0.6f * clampf(v->spd / 160.f, 0, 1.2f));
+}
+
 void vehs_update(float dt) {
     for (int i = 0; i < MAX_VEH; i++) {
         Vehicle *v = &veh[i];
@@ -463,6 +502,7 @@ void vehs_update(float dt) {
                 }
         }
         if (v->hp < v->hpMax * 0.35f && frand() < dt * 8) part_add(PA_SMOKE, (Vector2){v->pos.x + frange(-6, 6), v->pos.y - 14}, (Vector2){frange(-6, 6), -22}, 0.7f, 3, rgba(50, 46, 54, 255));
+        veh_sounds(v, i, dt);
     }
 }
 

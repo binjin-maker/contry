@@ -253,6 +253,7 @@ const char *actor_job(const Actor *a) {
     if (a->type == AT_DEPUTY) return "deputy";
     if (a->type == AT_SOLDIER) return "trooper";
     if (a->type >= AT_MAN1 && a->type <= AT_SENORA) return job_of(a)->job;
+    if (a->faction == FA_OUTLAW) return a->town == TN_PERDITION ? "Perdition" : "rides with a gang";
     return "";
 }
 
@@ -305,7 +306,8 @@ bool talk_ok(const Actor *a) {
     if (!a->on || !a->alive || a->mount >= 0 || a->role != RO_NONE) return false;
     if (a->state != AS_IDLE && a->state != AS_WANDER && a->state != AS_SIT && a->state != AS_RETURN) return false;
     if (a->faction == FA_CIV) return a->type >= AT_MAN1 && a->type <= AT_SENORA;
-    if (a->faction == FA_LAW) return G.heat == 0 && (a->type == AT_DEPUTY || a->type == AT_SOLDIER || a->type == AT_GUARD);
+    if (a->faction == FA_LAW) return G.heat == 0 && !notorious() && (a->type == AT_DEPUTY || a->type == AT_SOLDIER || a->type == AT_GUARD);
+    if (a->faction == FA_OUTLAW) return a->town != TN_PERDITION && notorious() && !(a->flags & (AF_ANGRY | AF_TARGET | AF_PURSUER)) && a->type != AT_BHUNTER && a->type != AT_GATLING;
     return false;
 }
 
@@ -371,7 +373,7 @@ static void say_news(void) {
     unsigned h = hash32(a->seed + (unsigned)TK.asked * 7717u + (unsigned)(G.day * 3));
     char b[240];
     TK.asked++; a->told++;
-    bool cold = G.honor <= -30 || G.bounty > 100, bad = a->town == TN_PERDITION;
+    bool cold = G.honor <= -30 || G.bounty > 100 || notorious(), bad = a->town == TN_PERDITION;
     if (a->told > 3) { set_line(PICK(((const char *[]){"That's all I know, and more than I ought to say.", "I've talked myself dry. Buy me a drink sometime.", "Nothing else worth the breath."}), h)); return; }
     if (a->faction == FA_LAW) {
         static const char *LAWNEWS[] = {
@@ -384,7 +386,7 @@ static void say_news(void) {
         set_line(G.bounty > 0 && (h & 1) ? "I've seen a face like yours on paper. Settle it at the sheriff's desk before somebody settles it for you." : PICK(LAWNEWS, h >> 3));
         return;
     }
-    if (cold && !bad) { set_line(PICK(((const char *[]){"I've got nothing to tell the likes of you.", "Ask the sheriff. He's been wanting a word with you anyway.", "You want news? There's a rope with your name on it. That's the news."}), h)); return; }
+    if (cold && !bad && a->faction != FA_OUTLAW) { set_line(PICK(((const char *[]){"I've got nothing to tell the likes of you.", "Ask the sheriff. He's been wanting a word with you anyway.", "You want news? There's a rope with your name on it. That's the news."}), h)); return; }
     Vector2 here = a->pos;
     int kind = (int)(h % 100);
     // somewhere you have not been
@@ -513,7 +515,11 @@ void talk_start(int ai) {
     else if (P.masked && lawful) { set_line("Take that rag off your face and maybe we'll talk."); full = false; }
     else if (law) set_line(G.bounty > 60 ? "You match a poster I've seen. Walk careful." : PICK(LAWHI, h));
     else if (bad) set_line(PICK(BADHI, h));
-    else if (G.honor <= -30 || G.bounty > 100) set_line(PICK(COLD, h));
+    else if (a->faction == FA_OUTLAW) {
+        static const char *GANG[] = {"You've got sand, riding in here. Sit down before somebody gets nervous.", "We read about you. Half of it's lies, I reckon. Which half?", "No law out here but us. What do you want?", "Any friend of the Wanted posters is a friend of ours."};
+        set_line(PICK(GANG, h));
+    }
+    else if (G.honor <= -30 || G.bounty > 100 || notorious()) set_line(PICK(COLD, h));
     else if (G.honor >= 35 && (h & 1)) {
         set_line(PICK(WARM, h >> 2));
         // a thank-you from grateful folk, once a day each

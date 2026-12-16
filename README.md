@@ -39,10 +39,11 @@ Rename `Drygulch.ex_` to `Drygulch.exe` after downloading, then run it. It check
 - **Bounty hunter.** Sheriff Holt gives you the story: seven chapters, one name each, from Weasel Pete up to Colonel Crane's fortress. Every town also has a bounty board with three fresh posters. Alive pays full and dead pays half, so knock them down, hold E to hogtie, sling them over your horse and haul them to any sheriff. The lasso (5) takes them without a shot.
 - **Vulture's Roost.** Crane's fortress on the mesa is a log palisade with one chained gate. The story hands you the key near the end. Three sticks of dynamite against the gate open it any time you like, and it stays open.
 - **Outlaw.** Aim at anyone and press F to rob them. Hold up shopkeepers and bank tellers, crack safes, blow vault doors with dynamite, shoot at a stagecoach to stop it and break open its strongbox, steal horses and parked motors. Five named heists pay a bonus the first time. Gold bars sell at the Trading Post in Perdition.
+- **Notorious.** Steal $3500 and your name is known. Gangs stop shooting at you: you can ride through their camps, sit at their fires and talk to them. Shoot one of them, rope one, open their strongbox, or go after the man they ride for, and the whole bunch turns on you. The law goes the other way: every sheriff, deputy, marshal, guard and trooper who gets a look at you draws on sight, bounty or no bounty. Whisper at the Trading Post in Perdition sells a governor's pardon that wipes the slate clean both ways.
 - **Wanted.** Crimes seen by a witness put up to five stars on you and a price on your head. Get out of sight to lose the stars; the price stays until you pay it at a sheriff's desk, bribe it away in Perdition or die with it. Lawmen who look at you long enough will recognize you, and once the price is high, bounty hunters come looking. The bandana cuts what a crime adds to your price.
-- **Progression.** Tougher regions sell better gear: 44 guns (see the list below), permanent health and Dead Eye tonics, eight breeds of horse and three motors. Lawman rank (Greenhorn to Legend of the Law) and outlaw rank (Drifter to Legend of the Badlands) both give discounts and bigger payouts. Honor moves prices in honest towns and in Perdition in opposite directions.
+- **Progression.** Tougher regions sell better gear: 55 guns (see the list below), permanent health and Dead Eye tonics, eight breeds of horse and three motors. Lawman rank (Greenhorn to Legend of the Law) and outlaw rank (Drifter to Legend of the Badlands) both give discounts and bigger payouts. Honor moves prices in honest towns and in Perdition in opposite directions.
 - **Horses.** Each breed has its own speed and health, and gallops for as long as you hold SHIFT. H whistles yours over. Wild ones in Mustang Valley can be broken: mount up and lean against the bucking with A and D. The Black Stallion can't be bought any other way.
-- **Motors.** Steam Buggy, Motor Wagon and Curved-Dash Runabout from the Motor Works in Copperhead and San Lazaro. Fast on roads and salt, slow in sand, and they soak bullets for you. Finish chapter 5 and Iron Ike's War Wagon is yours, Gatling and all.
+- **Motors.** Steam Buggy, Motor Wagon and Curved-Dash Runabout from the Motor Works in Copperhead and San Lazaro. Fast on roads and salt, slow in sand, and they soak bullets for you. Finish chapter 5 and Iron Ike's War Wagon is yours, Gatling and all: on the wagon your gun is the Gatling, firing from its mount with no ammunition to run out of, but hold the trigger too long and the barrels overheat until they cool. Every motor, stagecoach, cart and horse makes its own noise: the motors chug, the steam cars chuff and hiss, hooves trot and gallop, and wheels rumble behind.
 - **Townsfolk.** Everyone in town has a name, a trade and somewhere to be: they walk to the shops, the well, the bounty board and the saloon, go home at night, and Perdition stays up late. Press E beside anyone to talk. They'll tell you the news (which often puts a camp, a ranch or a bounty's hide-out on your map), point you to any shop in town, or tell you about themselves. They clam up if you're masked or have robbed them, lawmen have their own advice, and people who think well of you sometimes hand you a tonic or cartridges.
 - **The tailor.** Dry Gulch, Copperhead, San Lazaro and Perdition each have one, with different stock: nine hats, ten sets of clothes (dusters, ponchos, buckskins, a Sunday suit), bandanas in five colours, a skull bandana, a flour-sack hood, and extras like a moustache, an eyepatch or a cigar. The figure beside the list shows how you would look, bandana down and up, before you pay. It changes your look and nothing else. What you own you can change into for nothing at any tailor or at your campfire (*Your clothes*).
 - **The armorer.** Armor gets hit before you do: every point of damage comes off the armor first, and when it runs out the armor is scrap and you buy another. Mend it at any armorer while it still holds together, which costs far less than a new one. Leather Vest (40), Bison-Hide Coat (70), Silk Vest (100, worn under your shirt), Steel Breastplate (150) and Boiler-Plate Armor (240, and it slows you). Each town sells a different pair or three, and the quartermaster at Fort Caldwell sells army surplus and mends too. The blue bar over your health is your armor.
@@ -61,10 +62,12 @@ The game saves on its own when you enter a town, sleep or turn in a bounty, and 
 
 ## Guns
 
-Forty-four of them. You carry one on the hip and one on your back. Each gunsmith stocks a different rack, the quartermaster at Fort Caldwell sells army surplus,
+Fifty-five of them. You carry one on the hip and one on your back. Each gunsmith stocks a different rack, the quartermaster at Fort Caldwell sells army surplus,
 and every story bounty carries a gun that is yours once you bring them in. Swap between the guns you own at any gunsmith or from your campfire (hold C, then *Your guns*).
 A few are special: the Buffalo Rifle, the Sharps, the Hand Cannon and The Good Word carry on through anyone they drop, the Elephant Gun goes through everybody in the line,
-the Twin Colts and Las Gemelas are a pistol in each hand, and the Potato Digger is a belt-fed machine gun that slows you down while it is out.
+the Twin Colts and Las Gemelas are a pistol in each hand, and the machine guns (from the Gatling Pistol and the Schnellfeuer up to the Maxim and the Camel Gatling)
+keep firing as long as you hold the button. The heavy ones slow you down while they are out, and the cranked ones (Gatling Pistol, Gardner Gun, Camel Gatling)
+wind up over the first half second. Gunsmiths sell ammunition by the crate as well as by the box.
 
 | Gun | Carried | Shots | Where |
 | --- | --- | --- | --- |
@@ -81,6 +84,8 @@ the Twin Colts and Las Gemelas are a pistol in each hand, and the Potato Digger 
 | **Peacemaker** - The gun that won the West. | hip | 6 | San Lazaro, Perdition ($430) |
 | **Hand Cannon** - Two bores you could lose a thumb in. | hip | 2 | San Lazaro, Perdition ($560) |
 | **Broomhandle** - Ten shots, fast as you can pull. | hip | 10 | San Lazaro, Perdition ($700) |
+| **Gatling Pistol** - Four barrels and a crank. A madman in Copperhead makes them. | hip | 24 | Copperhead, San Lazaro ($520) |
+| **Schnellfeuer** - A Broomhandle with the selector filed loose. Hang on. | hip | 20 | Perdition ($1450) |
 | **Twin Colts** - One in each hand. | hip | 12 | San Lazaro, Perdition ($820) |
 | **Parabellum** - Straight off a ship from Hamburg. | hip | 8 | Perdition ($980) |
 | **Las Gemelas** - Rosa's twins. They never jam. | hip | 12 | Taken off Rosa |
@@ -102,7 +107,15 @@ the Twin Colts and Las Gemelas are a pistol in each hand, and the Potato Digger 
 | **Long Tom** - Scoped. Reaches across the valley. | back | 5 | Perdition ($1150) |
 | **Autoloader** - Fires as fast as you can squeeze. | back | 5 | Perdition ($1350) |
 | **Elephant Gun** - Goes through two men and a door. | back | 2 | Perdition ($1700) |
-| **Potato Digger** - Belt-fed. Heavy as sin. | back | 40 | Perdition ($2600) |
+| **Potato Digger** - Belt-fed. Heavy as sin. | back | 60 | Perdition ($2600) |
+| **Gardner Gun** - Two barrels and a crank. Turn it like a coffee mill. | back | 40 | Copperhead, San Lazaro, Fort Caldwell ($900) |
+| **Bergmann** - Thirty-two in a snail drum. Pistol rounds. | back | 32 | San Lazaro, Perdition ($1150) |
+| **Madsen** - Danish light machine gun. Light, the man said. | back | 30 | San Lazaro, Fort Caldwell ($1650) |
+| **Twin Perosa** - Two barrels, two magazines, one long burst. | back | 50 | Perdition ($1900) |
+| **Typewriter** - Fifty in the drum. Types fast, never edits. | back | 50 | Perdition ($2300) |
+| **Lewis Gun** - Forty-seven rounds in a pan on top. | back | 47 | Perdition, Fort Caldwell ($2600) |
+| **Maxim Gun** - A hundred-round belt. The devil's paintbrush. | back | 100 | Perdition, Fort Caldwell ($3900) |
+| **Camel Gatling** - Six barrels off a cavalry mount. Crank and pray. | back | 120 | Perdition ($4800) |
 | **The Colonel** - Crane's own. Gold where it shows. | back | 8 | Taken off Colonel Crane |
 | **The Good Word** - The Preacher's rifle. Chapter and verse. | back | 5 | Taken off the Preacher |
 | **Blunderbuss** - Loads with anything. Hits everything. | back, shotgun | 1 | Dry Gulch, Perdition ($50) |
@@ -111,6 +124,7 @@ the Twin Colts and Las Gemelas are a pistol in each hand, and the Potato Digger 
 | **Lever Shotgun** - Five shells on a lever. | back, shotgun | 5 | San Lazaro, Perdition ($500) |
 | **Goose Gun** - Ten gauge. Reaches out. | back, shotgun | 1 | San Lazaro ($650) |
 | **Humpback** - Self-loading. Five as fast as you like. | back, shotgun | 5 | Perdition ($920) |
+| **Drum Shotgun** - Twelve shells in a drum. Fires till it's dry. | back, shotgun | 12 | Perdition ($2800) |
 | **Street Sweeper** - Iron Ike's pump. Seven shells. | back, shotgun | 7 | Taken off Iron Ike |
 
 ## Building
@@ -186,5 +200,12 @@ revolvers, lever and bolt rifles and shotguns. Handling sounds come from [Equipm
 [III](https://opengameart.org/content/equipment-clicks-iii) by LFA, [Handgun Reload](https://opengameart.org/content/handgun-reload-sound-effect) by zer0_sol,
 [Gun reload sounds](https://opengameart.org/content/gun-reload-sounds) by SpringySpringo and [Gunshots](https://opengameart.org/content/gunshots) by kurt, all CC0.
 The scripts that cut them are in `tools/sounds/`. The horse whistle is synthesised.
+
+Running sounds: the petrol motors are machine loop 6 and the steam cars machine loop 8 from [30 CC0 SFX loops](https://opengameart.org/content/30-cc0-sfx-loops) by rubberduck (CC0),
+the steam with a synthesised boiler hiss over it and a valve let go from [Steam release sounds](https://opengameart.org/content/steam-release-sounds) by bart (CC0).
+Trotting hooves are [Horse Trotting](https://opengameart.org/content/horse-trotting) by EZduzziteh (CC0); galloping ones are
+[Horse Gallop Loop](https://opengameart.org/content/horse-gallop-loop) by AntumDeluge from recordings by Alan McKinney (alanmcki),
+[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Wheels are synthesised. Each is cut to whole strides or beats so it loops without a seam,
+and the game plays it faster and louder as the thing making it speeds up.
 
 Everything else: *The Essential Retro Video Game Sound Effects Collection* by [Juhani Junkala (SubspaceAudio)](https://opengameart.org/users/subspaceaudio), CC0.

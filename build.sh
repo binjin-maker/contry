@@ -13,7 +13,7 @@ python3 tools/gen_assets.py
 python3 - > build/res_stamp.h <<'PY'
 import hashlib, glob
 h = hashlib.sha1()
-for f in sorted(glob.glob('res/atlas.png') + glob.glob('res/sfx/*.ogg') + glob.glob('res/music/*.ogg')):
+for f in sorted(glob.glob('res/atlas.png') + glob.glob('res/sfx/*.ogg') + glob.glob('res/loops/*.wav') + glob.glob('res/music/*.ogg')):
     h.update(f.encode()); h.update(open(f, 'rb').read())
 print('#define RES_STAMP "%s"' % h.hexdigest())
 PY

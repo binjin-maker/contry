@@ -194,9 +194,15 @@ static void ai_civ(Actor *a, float dt) {
         a->stT -= dt;
         float dp = vdist(a->pos, P.pos);
         if (a->role != RO_NONE && dp < 60) a->face = P.pos.x >= a->pos.x ? 1 : -1;
+        if (dp < 40 && a->barkT <= 0 && a->faction == FA_OUTLAW && a->town != TN_PERDITION && notorious() && frand() < dt * 0.3f) {
+            static const char *KNOWN[] = {"Didn't think we'd see you out here.", "That's the one did the bank job.", "You're welcome at our fire.", "Heard you're worth more than all of us put together.", "Keep that iron holstered, friend.", "Easy, boys. That's the %s."};
+            int k = rand() % 6;
+            actor_say(a, k == 5 ? TextFormat(KNOWN[5], outlaw_rank()) : KNOWN[k]);
+            a->barkT = 10;
+        }
         if (dp < 34 && a->barkT <= 0 && a->faction == FA_CIV && a->type != AT_COW && a->type != AT_CHICKEN && frand() < dt * 0.25f && G.heat == 0) {
             if (P.masked && a->town < NTOWN && !towns[a->town].lawless) actor_say(a, "Why the mask, mister?");
-            else if (G.honor <= -30 || G.bounty > 100) actor_say(a, COLD[rand() % 5]);
+            else if (G.honor <= -30 || G.bounty > 100 || notorious()) actor_say(a, COLD[rand() % 5]);
             else if (G.honor >= 35 && rand() % 2) actor_say(a, WARM[rand() % 4]);
             else actor_say(a, HOWDY[rand() % 8]);
             a->barkT = 9;
@@ -301,7 +307,7 @@ static void boss_logic(Actor *a, float dt, float dist, bool los) {
         if (hpf < 0.5f && a->phase == 0) {
             a->phase = 1;
             actor_say(a, "Brothers! Deliver me!");
-            for (int k = 0; k < 3; k++) { int ai = actor_spawn(AT_RIFLEMAN, find_free((Vector2){a->pos.x + (k - 1) * 40.f, a->pos.y + 50}, 60)); if (ai >= 0) actor_alert(&act[ai], P.pos); }
+            for (int k = 0; k < 3; k++) { int ai = actor_spawn(AT_RIFLEMAN, find_free((Vector2){a->pos.x + (k - 1) * 40.f, a->pos.y + 50}, 60)); if (ai >= 0) { act[ai].flags |= AF_ANGRY; actor_alert(&act[ai], P.pos); } }
         }
         break;
     case AT_ROSA:
@@ -318,6 +324,7 @@ static void boss_logic(Actor *a, float dt, float dist, bool los) {
                 if (ai < 0) continue;
                 int h = horse_spawn(1 + k % 3, p, HO_NPC);
                 if (h >= 0) { act[ai].mount = (short)h; horses[h].rider = ai; }
+                act[ai].flags |= AF_ANGRY;
                 actor_alert(&act[ai], P.pos);
             }
         }
@@ -352,6 +359,7 @@ static void ai_gun(Actor *a, float dt) {
         if (law || (a->flags & AF_PURSUER)) G.seenT = 0;
     } else a->seeT += dt;
     if (a->flags & AF_BOSS) boss_logic(a, dt, dist, los);
+    if (los && (a->flags & AF_TARGET) && !a->rallied && a->faction == FA_OUTLAW) { a->rallied = true; outlaws_rally(a->pos, 300); }
 
     float spd = d->speed * a->speedMul * terrain_speed(a->pos, mounted ? 1 : 0);
     if (mounted) spd = BREED[horses[a->mount].breed].gallop * 0.82f;

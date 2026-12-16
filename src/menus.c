@@ -8,7 +8,7 @@ static const Color UI_GOLD = {255, 214, 90, 255};
 
 enum { IK_LEAVE, IK_AMMO_P, IK_AMMO_R, IK_AMMO_S, IK_TONIC, IK_KNIVES, IK_DYN, IK_VIGOR, IK_EYE, IK_WEAPON, IK_HORSE, IK_HORSE_GET, IK_VEH, IK_VEH_GET, IK_REPAIR,
        IK_TRAVEL, IK_ROOM, IK_DRINK, IK_HEAL, IK_DEPOSIT, IK_WITHDRAW, IK_TURNIN, IK_PAYBOUNTY, IK_BOARD, IK_NEXT, IK_SELLGOLD, IK_REST_MORN, IK_REST_NIGHT, IK_DUEL, IK_BRIBE,
-       IK_GUNS, IK_BACK, IK_TOOL, IK_SACK, IK_SELL, IK_SELLALL, IK_COOK, IK_WEAR, IK_ARMOR, IK_MEND, IK_CLOTHES, IK_CART, IK_CART_GET, IK_HITCH, IK_UNHITCH, IK_UNLOAD, IK_CARGO };
+       IK_GUNS, IK_BACK, IK_TOOL, IK_SACK, IK_SELL, IK_SELLALL, IK_COOK, IK_WEAR, IK_ARMOR, IK_MEND, IK_CLOTHES, IK_CART, IK_CART_GET, IK_HITCH, IK_UNHITCH, IK_UNLOAD, IK_CARGO, IK_PARDON };
 typedef struct { char name[44], desc[100]; int price, kind, arg, spr; bool ok; } Item;
 #define MAX_ITEMS 64
 #define SHOP_VIS 11
@@ -134,6 +134,9 @@ static void build(void) {
         add(IK_AMMO_P, 0, pr(4), "Pistol rounds x12", TextFormat("You have %d.", P.ammo[AM_PISTOL]), true);
         add(IK_AMMO_R, 0, pr(5), "Rifle rounds x8", TextFormat("You have %d.", P.ammo[AM_RIFLE]), true);
         add(IK_AMMO_S, 0, pr(5), "Shotgun shells x6", TextFormat("You have %d.", P.ammo[AM_SHELL]), true);
+        add(IK_AMMO_P, 1, pr(17), "Crate of pistol rounds x60", "For the guns that never stop.", true);
+        add(IK_AMMO_R, 1, pr(21), "Crate of rifle rounds x40", "A belt's worth, near enough.", true);
+        add(IK_AMMO_S, 1, pr(21), "Crate of shells x30", "Feeds a drum twice and a half.", true);
         if (t == TN_PERDITION) add(IK_DYN, 0, pr(14), "Dynamite", TextFormat("No questions asked. You have %d.", P.dynamite), true);
         break;
     case RO_SALOON:
@@ -207,6 +210,7 @@ static void build(void) {
         add(IK_KNIVES, 0, pr(8), "Throwing knives x3", TextFormat("You have %d.", P.knives), true);
         add(IK_TONIC, 0, pr(8), "Health tonic", TextFormat("You have %d.", P.tonics), true);
         if (G.bounty >= 1) add(IK_BRIBE, 0, (int)ceilf(G.bounty * 1.3f), "Make my posters disappear", "A man at the telegraph office owes Whisper a favor.", true);
+        if (notorious()) add(IK_PARDON, 0, pardon_price(), "Buy a governor's pardon", "Your slate wiped clean. The law forgets your face - and the gangs forget your name.", true);
         break;
     case RO_SHERIFF:
         snprintf(uiTitle, sizeof uiTitle, t == TN_FORT ? "U.S. MARSHAL" : "SHERIFF'S OFFICE");
@@ -320,9 +324,9 @@ static void buy(int idx) {
     int t = G.uiTown;
     bool charge = true;
     switch (it->kind) {
-    case IK_AMMO_P: P.ammo[AM_PISTOL] += 12; break;
-    case IK_AMMO_R: P.ammo[AM_RIFLE] += 8; break;
-    case IK_AMMO_S: P.ammo[AM_SHELL] += 6; break;
+    case IK_AMMO_P: P.ammo[AM_PISTOL] += it->arg ? 60 : 12; break;
+    case IK_AMMO_R: P.ammo[AM_RIFLE] += it->arg ? 40 : 8; break;
+    case IK_AMMO_S: P.ammo[AM_SHELL] += it->arg ? 30 : 6; break;
     case IK_TONIC: P.tonics++; break;
     case IK_KNIVES: P.knives += 3; break;
     case IK_DYN: P.dynamite++; break;
@@ -395,6 +399,7 @@ static void buy(int idx) {
     case IK_TURNIN: ui_close(); bounty_turn_in(t); return;
     case IK_PAYBOUNTY: law_pay(); charge = false; ui_msg("Your name is clear. Keep it that way."); break;
     case IK_BRIBE: G.bounty = 0; ui_msg("\"What posters?\""); break;
+    case IK_PARDON: G.pardonLoot = G.loot; G.bounty = 0; law_clear(); ui_banner("PARDONED", "Signed and sealed in Fort Caldwell"); ui_msg("\"The governor owed a man who owed me. You're nobody again.\""); break;
     case IK_BOARD: G.ui = UI_BOARD; G.uiSel = 0; return;
     case IK_NEXT: ui_close(); say1(t == TN_GULCH ? "Sheriff Holt" : "Sheriff", CH_SHERIFF, objective_text()[0] ? objective_text() : "Nothing on my desk. Check the board, or go make the roads safer."); return;
     case IK_SELLGOLD: P.gold--; break;

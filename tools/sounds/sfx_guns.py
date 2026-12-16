@@ -123,6 +123,14 @@ shot('shotgun_lever', 0.86, [(F('CD', 'H_21P.wav'), 3.073, 1.0, 1.0), (F('Nova',
 shot('shotgun_auto', 0.62, [(F('Nova', 'O_17P.wav'), 3.707, 1.0, 1.0), (F('Nova', 'O_21P.wav'), 3.462, 0.6, 1.0)], drive=5.5, decay=0.15, peak=0.84, thump=0.25)
 shot('shotgun_big', 1.15, [(F('Model 12', 'K_17P.wav'), 0.903, 1.0, 0.72), (F('Mossberg', 'N_26P.wav'), 4.570, 0.8, 0.75)], drive=7.0, decay=0.36, peak=0.92, thump=0.5)
 
+
+# ---- 1.7.0: the full-auto guns. Short takes, so a burst stacks into a rattle instead of a smear.
+shot('shot_machpistol', 0.30, [(F('PPSh', 'P_30P.wav'), 4.389, 1.0, 1.08), (F('Ruger Mark III', 'R_30P.wav'), 0.454, 0.5, 1.05)], drive=3.5, decay=0.065, peak=0.74)
+shot('shot_drum', 0.36, [(F('PPSh', 'P_16P.wav'), 5.258, 1.0, 0.90), (F('Carl Gustav M45', 'G_31P.wav'), 3.503, 0.6, 0.95)], drive=4.0, decay=0.085, peak=0.78, thump=0.12)
+shot('shot_lmg', 0.40, [(F('AR-15', 'D_32P.wav'), 0.711, 1.0, 0.90), (F('AR-15', 'D_24P.wav'), 0.584, 0.6, 0.90)], drive=4.5, decay=0.10, peak=0.80, thump=0.15)
+shot('shot_maxim', 0.42, [(F('Mosin Nagant', 'M_26P.wav'), 6.121, 1.0, 0.85), (F('AK-47', 'C_28P.wav'), 6.023, 0.6, 0.85)], drive=5.0, decay=0.10, peak=0.82, thump=0.25)
+shot('shotgun_drum', 0.55, [(F('Nova', 'O_21P.wav'), 3.468, 1.0, 0.95), (F('Mossberg', 'N_30P.wav'), 4.963, 0.6, 1.0)], drive=5.5, decay=0.13, peak=0.84, thump=0.25)
+
 # ---- dynamite: big shots slowed right down so the crack becomes a boom and the echo a rumble
 shot('exp_big', 1.70, [(F('Tikka', 'W_24P.wav'), 0.753, 1.0, 0.40), (F('Arisaka', 'E_25P.wav'), 0.524, 0.9, 0.50), (F('Model 12', 'K_17P.wav'), 0.903, 0.7, 0.45), (F('Mossberg', 'N_26P.wav'), 0.783, 0.5, 0.55)], drive=8.0, decay=0.50, peak=0.92, thump=0.6, hp=28)
 

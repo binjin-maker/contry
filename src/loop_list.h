@@ -1,0 +1,6 @@
+X(eng_gas)
+X(eng_steam)
+X(simmer)
+X(hoof_trot)
+X(hoof_gallop)
+X(wheels)

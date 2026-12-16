@@ -177,6 +177,8 @@ void bigmap_draw(void) {
     y += 4;
     text("OUTLAW", tx, y, 10, rgba(255, 120, 100, 255)); y += 11;
     text(TextFormat("%s  $%d", outlaw_rank(), G.loot), tx, y, 10, UI_TXT); y += 11;
+    if (notorious()) { text("Notorious: gangs let you be,", tx, y, 10, rgba(255, 150, 120, 255)); y += 10; text("the law shoots on sight.", tx, y, 10, rgba(255, 150, 120, 255)); y += 11; }
+    else if (G.pardonLoot > 0) { text("Pardoned.", tx, y, 10, UI_DIM); y += 11; }
     for (int i = 0; i < NHEIST && y < jy + mh - 22; i++) {
         text(TextFormat("%s %s", G.heistDone[i] ? "[x]" : "[ ]", HEIST_NAME[i]), tx, y, 10, G.heistDone[i] ? rgba(160, 255, 160, 255) : UI_DIM); y += 11;
     }
@@ -284,6 +286,12 @@ void ui_hud(void) {
     } else if (w == WP_DYNAMITE || w == WP_KNIFE) {
         snprintf(ab, sizeof ab, "%d", w == WP_DYNAMITE ? P.dynamite : P.knives);
         tiny_num(ab, (int)wx + 66, (int)wy + 5, UI_GOLD, 2);
+    } else if (w == WP_GATLING) {
+        // no ammunition to count: the barrels' heat instead
+        bool hot = P.gover, blink = hot && ((int)(gtime * 6) & 1);
+        Color c = hot ? (blink ? rgba(255, 90, 70, 255) : rgba(200, 60, 50, 255)) : P.gheat > 0.7f ? rgba(255, 150, 60, 255) : rgba(230, 200, 110, 255);
+        text(hot ? "HOT!" : "HEAT", wx + 58, wy + 3, 10, c);
+        bar(wx + 58, wy + 15, 44, 5, P.gheat, c, rgba(54, 40, 44, 255));
     }
     if (P.reloadT > 0) { bar(wx + 2, wy - 6, 102, 5, 1 - P.reloadT / d->reload, UI_GOLD, rgba(54, 40, 44, 255)); }
     for (int i = 0; i < 5; i++) {
@@ -448,7 +456,8 @@ static void ui_credits(float dt) {
     static const char *FOOT = "CC BY 4.0 and 3.0: creativecommons.org/licenses/by\nFull credits: github.com/binjin-maker/contry";
     int fh = text_wrap(FOOT, px + 10, 0, (int)pw - 20, 10, UI_DIM, false);
     text_wrap(FOOT, px + 10, py + ph - 6 - fh, (int)pw - 20, 10, UI_DIM, true);
-    int n = music_track_count();
+    static const char *XT[][3] = {{"Horse Gallop Loop (sound)", "AntumDeluge, from Alan McKinney's recordings", "CC BY 3.0"}};
+    int nm = music_track_count(), n = nm + (int)(sizeof XT / sizeof XT[0]);
     float rowH = 11, ly = py + 34 + hh, lh = ph - 34 - hh - fh - 14;
     float maxSc = fmaxf(0, n * rowH - lh);
     float mv = (kdown(KEY_S) || kdown(KEY_DOWN) ? 110.f : 0) - (kdown(KEY_W) || kdown(KEY_UP) ? 110.f : 0);
@@ -462,7 +471,8 @@ static void ui_credits(float dt) {
         if (y < ly - 1 || y > ly + lh - rowH + 1) continue;
         float a = clampf(fminf(y - (ly - 1), ly + lh - rowH + 1 - y) / 6.f, 0, 1);
         const char *t, *ar, *lic;
-        music_track_info(i, &t, &ar, &lic);
+        if (i < nm) music_track_info(i, &t, &ar, &lic);
+        else { t = XT[i - nm][0]; ar = XT[i - nm][1]; lic = XT[i - nm][2]; }
         text(t, px + 12, y, 10, cfade(nowT == t ? UI_GOLD : UI_TXT, a));
         text(TextFormat("- %s", ar), px + 12 + text_w(t, 10) + 6, y, 10, cfade(UI_DIM, a));
         text(lic, px + pw - 14 - text_w(lic, 10), y, 10, cfade(UI_DIM, a));

@@ -9,7 +9,7 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.6.0"
+#define GAME_VERSION "1.7.0"
 #define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
@@ -86,11 +86,13 @@ enum {
     WP_SQUIRREL, WP_TRAPDOOR, WP_CARBINE, WP_HENRY, WP_SHARPS, WP_EVANS, WP_AUTOLOADER, WP_ELEPHANT, WP_MG,
     WP_BLUNDERBUSS, WP_LEVERSG, WP_GOOSE, WP_HUMPBACK,
     WP_WEASEL, WP_TORMENTA, WP_HOWLER, WP_GOODWORD, WP_SWEEPER, WP_GEMELAS, WP_COLONEL,
+    // 1.7.0 - the full-auto guns
+    WP_GATPISTOL, WP_SCHNELL, WP_BERGMANN, WP_TYPEWRITER, WP_PEROSA, WP_GARDNER, WP_MADSEN, WP_LEWIS, WP_MAXIM, WP_CAMEL, WP_DRUMSG,
     WP_COUNT
 };
 // WF_PIERCE: carries on through a body it drops. WF_PUNCH: goes through bodies regardless. WF_DUAL: one in each hand.
-// WF_HEAVY: slows you while it is out. WF_UNIQUE: taken off a bounty, never sold.
-enum { WF_PIERCE = 1, WF_PUNCH = 2, WF_DUAL = 4, WF_HEAVY = 8, WF_UNIQUE = 16 };
+// WF_HEAVY: slows you while it is out. WF_UNIQUE: taken off a bounty, never sold. WF_CRANK: barrels spin up while the trigger is held.
+enum { WF_PIERCE = 1, WF_PUNCH = 2, WF_DUAL = 4, WF_HEAVY = 8, WF_UNIQUE = 16, WF_CRANK = 32 };
 enum { ST_G = 1, ST_C = 2, ST_L = 4, ST_P = 8, ST_F = 16, ST_ALL = 15 };   // which towns stock it
 typedef struct {
     const char *name, *desc;
@@ -133,7 +135,7 @@ typedef struct {
     float hp, hpMax, t, stT, fireCd, reactT, animT, flash, aim, recoil, reloadT, strafeT, barkT, stun, burn, seeT, abT, abT2, speedMul, roped;
     int face, mag, cash, strafeDir, phase, tint;
     bool sees, koed, alive;
-    bool introd;
+    bool introd, rallied;
     signed char avoidSide;
     float avoidT;
     // getting about town: a planned route, the errand in hand, and who this person is
@@ -165,7 +167,7 @@ typedef struct {
     bool on;
     unsigned char kind, owner;
     Vector2 pos, dir;
-    float spd, hp, hpMax, animT, t, smokeT, fireCd, dieT;
+    float spd, hp, hpMax, animT, t, smokeT, fireCd, dieT, engT;
     int face, driver, route, wp;
     short cargo[2];
 } Vehicle;
@@ -289,6 +291,8 @@ typedef struct {
     unsigned char wear[WR_COUNT], armor;
     float armorHp, armorFlash;
     unsigned long long ownWear;
+    float spin, gheat, gfireT;   // crank guns' barrels; the War Wagon Gatling's heat
+    bool gover;
 } Player;
 
 // trailer.c
@@ -305,7 +309,7 @@ typedef struct {
     int state;
     bool paused;
     float clock, day, timeScale, dayT;
-    int chapter, honor, lawEarned, loot, kills, captures, heists;
+    int chapter, honor, lawEarned, loot, kills, captures, heists, pardonLoot;
     bool heistDone[NHEIST];
     int heat;
     float bounty, lostT, seenT, recogT, lawSpawnT, hunterT, eventT;
@@ -617,6 +621,9 @@ const char *outlaw_rank(void);
 int law_rank_i(void);
 int outlaw_rank_i(void);
 void honor_add(int d);
+bool notorious(void);
+int pardon_price(void);
+void outlaws_rally(Vector2 p, float r);
 float price_mul(int town);
 
 // quests.c
@@ -674,6 +681,16 @@ enum {
 void audio_init(void);
 void sfx(int id, float vol, float pitch);
 void sfx_at(int id, Vector2 p, float vol, float pitch);
+// running sounds: engines, hooves, wheels. Call loop_at every frame a thing makes the sound; the loudest few are heard.
+enum {
+#define X(n) LP_##n,
+#include "loop_list.h"
+#undef X
+    LP_COUNT
+};
+void loop_at(int lp, int id, Vector2 pos, float vol, float pitch);
+void loops_update(float dt);
+void loops_hush(void);
 
 // music.c
 enum {

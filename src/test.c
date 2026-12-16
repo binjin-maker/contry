@@ -254,6 +254,23 @@ void test_cmd(const char *c) {
     else if (!strncmp(c, "horseat:", 8)) { int dx = 0, dy = 0; sscanf(c + 8, "%d,%d", &dx, &dy); if (P.myHorse >= 0) { horses[P.myHorse].pos = (Vector2){P.pos.x + dx, P.pos.y + dy}; horses[P.myHorse].vel = (Vector2){0, 0}; } }
     else if (!strcmp(c, "mount")) { if (P.myHorse >= 0) { horses[P.myHorse].pos = P.pos; player_mount(P.myHorse); } }
     else if (!strcmp(c, "dismount")) player_dismount();
+    else if (sscanf(c, "hitch:%d", &n) == 1) { trailer_hitch(n); fprintf(stderr, "HITCH %d on %d\n", n, TRL.hitch); }
+    else if (!strcmp(c, "gat")) { int n2 = 0, hp = 0; for (int i = 0; i < MAX_ACT; i++) if (act[i].on && act[i].faction == FA_OUTLAW && act[i].alive) { n2++; hp += (int)act[i].hp; } fprintf(stderr, "GAT t%.2f wpn %d %s heat %.2f over %d spin %.2f cd %.3f outlaws %d hp %d kills %d\n", gtime, cur_wpn(), WDEF[cur_wpn()].name, P.gheat, P.gover, P.spin, P.fireCd, n2, hp, G.kills); }
+    else if (!strncmp(c, "aimrel:", 7)) { sscanf(c + 7, "%f,%f", &a, &b); testAimOn = true; testAimW = (Vector2){P.pos.x + a, P.pos.y + b}; }
+    else if (sscanf(c, "loot:%d", &n) == 1) G.loot = n;
+    else if (!strcmp(c, "notor")) {
+        int o = 0, oh = 0, l = 0, lh = 0, cl = 0;
+        for (int i = 0; i < MAX_ACT; i++) {
+            Actor *q = &act[i];
+            if (!q->on || !q->alive || vdist(q->pos, P.pos) > 420) continue;
+            if (q->faction == FA_OUTLAW) { o++; oh += actor_hostile(q); if (q->state == AS_FIGHT) cl++; }
+            if (q->faction == FA_LAW) { l++; lh += actor_hostile(q); }
+        }
+        fprintf(stderr, "NOTOR t%.1f notorious %d loot %d pardon %d heat %d recog %.2f outlaws %d hostile %d fighting %d law %d hostile %d hp %.0f money %d\n", gtime, notorious(), G.loot, G.pardonLoot, G.heat, G.recogT, o, oh, cl, l, lh, P.hp, P.money);
+    }
+    else if (!strncmp(c, "track:", 6)) { tTrack = atoi(c + 6); }
+    else if (!strcmp(c, "loops")) { void loops_debug(char *, int); char b[600]; loops_debug(b, sizeof b); fprintf(stderr, "LOOPS t%.1f spd %.0f | %s\n", gtime, P.veh >= 0 ? veh[P.veh].spd : P.horse >= 0 ? Vector2Length(horses[P.horse].vel) : 0.f, b); }
+    else if (sscanf(c, "veh:%d", &n) == 1) { int v = veh_spawn(n, find_free((Vector2){P.pos.x + 30, P.pos.y}, 60), 1); if (v >= 0) player_enter_veh(v); }
     else if (!strcmp(c, "car")) { int v = veh_spawn(VK_MOTOR, find_free((Vector2){P.pos.x + 30, P.pos.y}, 60), 1); if (v >= 0) player_enter_veh(v); }
     else if (sscanf(c, "hp:%d", &n) == 1) P.hp = (float)n;
     else if (!strcmp(c, "hurt")) { G.devGod = 0; P.invT = 0; damage_player(40, P.pos); }

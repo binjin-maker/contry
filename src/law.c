@@ -14,6 +14,19 @@ int law_rank_i(void) { int r = 0; for (int i = 1; i < 5; i++) if (G.lawEarned >=
 int outlaw_rank_i(void) { int r = 0; for (int i = 1; i < 6; i++) if (G.loot >= OUTT[i]) r = i; return r; }
 const char *law_rank(void) { return LAWN[law_rank_i()]; }
 const char *outlaw_rank(void) { return OUTN[outlaw_rank_i()]; }
+// Steal enough and every gang in the territory knows your name: they let you be, and every lawman draws on sight.
+bool notorious(void) { return G.loot - G.pardonLoot >= OUTT[3]; }
+int pardon_price(void) { return 1000 + (G.loot - G.pardonLoot) / 4; }
+// shoot at one of them and the rest of the bunch remembers what you are
+void outlaws_rally(Vector2 p, float r) {
+    for (int i = 0; i < MAX_ACT; i++) {
+        Actor *a = &act[i];
+        if (!a->on || !a->alive || a->faction != FA_OUTLAW || (a->flags & AF_ANGRY) || a->town == TN_PERDITION) continue;
+        if (a->state == AS_TIED || a->state == AS_CARRIED || a->state == AS_DOWN || a->state == AS_SURRENDER || vdist(a->pos, p) > r) continue;
+        a->flags |= AF_ANGRY;
+        actor_alert(a, P.pos);
+    }
+}
 void honor_add(int d) { G.honor += d; if (G.honor > 100) G.honor = 100; if (G.honor < -100) G.honor = -100; }
 
 float price_mul(int town) {
@@ -150,6 +163,7 @@ static void events(float dt) {
         Vector2 p = rpts[rp];
         if (on_screen(p, 30)) return;
         int k = rand() % 100;
+        if (k < 42 && notorious()) k = 60;   // riders who know your name tip their hats and ride on
         if (k < 42) {
             static const unsigned char T[4][3] = {{AT_BANDIT, AT_BANDIT, AT_KNIFER}, {AT_BANDIT, AT_RIFLEMAN, AT_SHOTGUNNER}, {AT_RIFLEMAN, AT_SHOTGUNNER, AT_DYNAMITER}, {AT_SHARP, AT_BRUTE, AT_RIFLEMAN}};
             int n = 2 + tier / 2 + rand() % 2;
@@ -207,6 +221,27 @@ void law_update(float dt) {
             ui_msg(G.bounty >= 1 ? TextFormat("You lost them. There's still $%d on your head.", (int)G.bounty) : "You lost them.");
             sfx(SFX_clear, 0.5f, 1);
         }
+    } else if (!lawlessHere && !P.dead && notorious()) {
+        // a famous face: any lawman who gets a look at it opens fire
+        bool seen = false;
+        for (int i = 0; i < MAX_ACT && !seen; i++) {
+            Actor *a = &act[i];
+            if (!a->on || a->faction != FA_LAW || !a->alive || a->state == AS_DOWN || a->state == AS_TIED || a->state == AS_CARRIED || a->state == AS_JAILED) continue;
+            if (vdist(a->pos, P.pos) > (P.masked ? 110 : 210) || !line_clear((Vector2){a->pos.x, a->pos.y - 6}, (Vector2){P.pos.x, P.pos.y - 6})) continue;
+            seen = true;
+            if (G.recogT > 0.25f && a->barkT <= 0) { static const char *B[] = {"That's %s!", "It's the %s! Take him!", "Draw! That's the %s!"}; actor_say(a, TextFormat(B[rand() % 3], outlaw_rank())); }
+        }
+        if (seen) G.recogT += dt * (P.masked ? 0.7f : 1.6f);
+        else G.recogT = fmaxf(0, G.recogT - dt * 0.7f);
+        if (G.recogT > 1.0f) {
+            G.recogT = 0;
+            int h = 2 + outlaw_rank_i() - 3;
+            G.heat = h < 2 ? 2 : h > 4 ? 4 : h;
+            G.seenT = 0; G.lawSpawnT = 2.5f;
+            ui_msg("The law knows your face. They shoot on sight.");
+            ui_hint(17, "You're notorious. Gangs let you ride through their camps, but every lawman in the territory draws on sight. Whisper in Perdition can sell you a pardon.");
+            sfx(SFX_alarm, 0.5f, 1);
+        }
     } else if (!lawlessHere && !P.dead) {
         bool seen = false;
         float need = 40;
@@ -229,5 +264,10 @@ void law_update(float dt) {
             sfx(SFX_alarm, 0.5f, 1);
         }
     }
+    // crossing the line, either way
+    static int was = -1;
+    int now = notorious();
+    if (was == 0 && now) { ui_banner("NOTORIOUS", "Outlaws know your name. Lawmen shoot on sight."); sfx(SFX_fanfare, 0.45f, 0.8f); ui_hint(17, "You're notorious. Gangs let you ride through their camps, but every lawman in the territory draws on sight. Whisper in Perdition can sell you a pardon."); }
+    was = now;
     events(dt);
 }

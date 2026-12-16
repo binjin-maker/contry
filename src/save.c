@@ -84,6 +84,7 @@ void save_write(void) {
     resources_save(f);
     if (P.myHorse >= 0 && horses[P.myHorse].on) { Horse *h = &horses[P.myHorse]; fprintf(f, "horse=%d,%.1f,%.1f,%.1f\n", h->breed, h->pos.x, h->pos.y, h->hp); }
     if (P.myVeh >= 0 && veh[P.myVeh].on && veh[P.myVeh].dieT <= 0) { Vehicle *v = &veh[P.myVeh]; fprintf(f, "veh=%d,%.1f,%.1f,%.1f\n", v->kind, v->pos.x, v->pos.y, v->hp); }
+    fprintf(f, "pardon=%d\n", G.pardonLoot);
     fprintf(f, "chapter=%d\nhonor=%d\nlawearned=%d\nloot=%d\nkills=%d\ncaptures=%d\nheists=%d\nprice=%.1f\nhints=%u\nplaytime=%.0f\ndeaths=%d\nwon=%d\nwarwagon=%d\n",
             G.chapter, G.honor, G.lawEarned, G.loot, G.kills, G.captures, G.heists, G.bounty, G.hints, G.playTime, G.deaths, G.won, G.warWagon);
     unsigned hb = 0, tb = 0, pb = 0;
@@ -165,6 +166,7 @@ bool save_read(void) {
         else if (!strcmp(line, "deaths")) G.deaths = iv;
         else if (!strcmp(line, "won")) G.won = iv != 0;
         else if (!strcmp(line, "warwagon")) G.warWagon = iv != 0;
+        else if (!strcmp(line, "pardon")) G.pardonLoot = iv;
         else if (!strcmp(line, "heistbits")) { for (int i = 0; i < NHEIST; i++) G.heistDone[i] = (iv >> i) & 1; }
         else if (!strcmp(line, "townbits")) { for (int i = 0; i < NTOWN; i++) towns[i].found = (iv >> i) & 1; }
         else if (!strcmp(line, "poibits")) { unsigned u = (unsigned)strtoul(v, NULL, 10); for (int i = 0; i < npoi && i < 32; i++) pois[i].found = (u >> i) & 1; }

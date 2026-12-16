@@ -94,6 +94,10 @@ void trailer_update(float dt) {
         else if (dl < L * 0.6f) TRL.pos = Vector2Add(hit, Vector2Scale(d, L * 0.6f / dl));
         if (fabsf(hit.x - TRL.pos.x) > 4) TRL.face = hit.x > TRL.pos.x ? 1 : -1;
         TRL.animT += vdist(was, TRL.pos) * 0.12f;
+        static float tsp;
+        float sp = dl > 220 || dt <= 0 ? 0 : fminf(300, vdist(was, TRL.pos) / dt);
+        tsp += (sp - tsp) * clampf(dt * 8, 0, 1);
+        if (tsp > 12) loop_at(LP_wheels, 5000, TRL.pos, (TRL.kind ? 0.18f : 0.13f) * clampf(tsp / 100.f, 0.25f, 1), 0.7f + 0.6f * clampf(tsp / 180.f, 0, 1.2f));
         if (vdist(was, TRL.pos) > 40 * dt && rand() % 5 == 0) dust_puff((Vector2){TRL.pos.x, TRL.pos.y + 1}, 1, 16);
     }
     for (int i = 0; i < TR_CAP; i++) {
