@@ -238,7 +238,7 @@ void law_update(float dt) {
     if (G.heat > 0 && (G.hints & (1u << 8)) && G.hintT <= 0 && G.seenT < 1) ui_hint(18, "Lawmen on you? Holster your gun (X), get down and stand still to give yourself up. It costs half the price on your head instead of all of it.");
     if (G.heat > 0) {
         // hands empty, feet still: the law comes to take you in instead of shooting
-        bool still = P.holster && P.horse < 0 && P.veh < 0 && !P.dead && Vector2Length(P.vel) < 4 && P.dodgeT <= 0;
+        bool still = P.holster && P.horse < 0 && P.veh < 0 && P.train < 0 && !P.dead && Vector2Length(P.vel) < 4 && P.dodgeT <= 0;
         if (still) {
             if (G.shotLaw && G.surrT < 1 && G.surrT + dt >= 1) ui_msg("You shot at them. They aren't taking you alive.");
             G.surrT += dt;

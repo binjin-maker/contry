@@ -23,7 +23,7 @@ Rename `Drygulch.ex_` to `Drygulch.exe` after downloading, then run it. It check
 | R | Reload |
 | X | Holster or draw your gun |
 | 1-5 / Q / wheel | Sidearm, long gun, dynamite, knives, lasso |
-| E | Talk, mount, drive, loot. Hold it to hogtie, crack safes, break strongboxes, skin game, mine and chop |
+| E | Talk, mount, drive, loot, board or leave a train. Hold it to hogtie, crack safes, break strongboxes, skin game, mine and chop |
 | F | Stick 'em up (aim at somebody first). Works from the saddle and from a motor too |
 | G / T | Quick-throw dynamite / drink a tonic |
 | H | Whistle for your horse |
@@ -36,7 +36,7 @@ Rename `Drygulch.ex_` to `Drygulch.exe` after downloading, then run it. It check
 
 ## The game
 
-- **One big map.** 560 x 400 tiles of desert, dunes, salt flats, red mesas, a river and a railroad. Five towns (Dry Gulch, Copperhead, San Lazaro, lawless Perdition and Fort Caldwell) and 26 landmarks: bandit camps, a silver mine, a rail depot, a mission, a ghost town, a ranch, an oasis and a valley of wild horses. Every building has an interior you can walk into. A full day and night takes about 14 minutes.
+- **One big map.** 560 x 400 tiles of desert, dunes, salt flats, red mesas, a river and a railroad that runs into tunnels at both edges of the territory. Five towns (Dry Gulch, Copperhead, San Lazaro, lawless Perdition and Fort Caldwell) and 26 landmarks: bandit camps, a silver mine, a rail depot, a mission, a ghost town, a ranch, an oasis and a valley of wild horses. Every building has an interior you can walk into. A full day and night takes about 14 minutes.
 - **Bounty hunter.** Sheriff Holt gives you the story: seven chapters, one name each, from Weasel Pete up to Colonel Crane's fortress. Every town also has a bounty board with three fresh posters. Alive pays full and dead pays half, so knock them down, hold E to hogtie, sling them over your horse and haul them to any sheriff. The lasso (5) takes them without a shot.
 - **Vulture's Roost.** Crane's fortress on the mesa is a log palisade with one chained gate. The story hands you the key near the end. Three sticks of dynamite against the gate open it any time you like, and it stays open.
 - **Outlaw.** Aim at anyone and press F to rob them, on foot, from the saddle or from behind the wheel of a motor (not the War Wagon). Hold up shopkeepers and bank tellers, crack safes, blow vault doors with dynamite, stop a stagecoach by shooting at it or by riding up and aiming at it with F, then break open its strongbox, steal horses and parked motors. A stray bullet from some other fight that clips a passing stage doesn't count. Five named heists pay a bonus the first time. Gold bars sell at the Trading Post in Perdition.
@@ -56,6 +56,7 @@ Rename `Drygulch.ex_` to `Drygulch.exe` after downloading, then run it. It check
 - **Mining and woodcutting.** Buy a pickaxe and an axe at any general store. Grey outcrops with a seam of colour are ore: coal, iron and copper nearly everywhere, silver and gold in the hills, the badlands and around the old mines. Hold E beside one to dig it; a vein gives two or three pieces and comes back in a few days. The axe takes down mesquite, joshua trees, palms, dead trees and every kind of cactus outside the towns. Mesquite is worth the most, and prickly pears can be eaten.
 - **Your pack.** Press I. It starts with six places, and each kind of thing stacks only so high. A satchel adds three places and a backpack five, both from the general store. E eats what can be eaten, X puts one down (Shift+X the whole stack). What won't fit stays on the ground where you got it. Raw meat cooks at any campfire (hold C, *Cook your meat*) and cooked meat heals 30.
 - **Selling.** Every general store buys hides, meat, bones, ore and wood, one kind at a time or the lot at once. Prices differ by town: Fort Caldwell pays the most for hides and firewood, Copperhead the least for ore (they dig their own) and well for timber, San Lazaro pays a premium for ore and food, and Perdition pays poorly for everything but ore.
+- **The railroad.** Two trains run on it. The Territory local goes round and round a loop through Copperhead, Whistle Stop, Perdition, San Lazaro and Dry Gulch and stops at every station. The Overland Express runs the main line, stops in Copperhead, vanishes into the tunnel at the far edge of the territory and comes back the other way a while later. The loop shares the main line between its two junctions, and that stretch is single track: a train that finds it taken waits at the signal. When the local stands at a platform, walk up to a passenger car and press E to ride ($2). You ride on the roof and can shoot from up there. E gets you off at a station, or jump while it's moving and take your bruises. Stay off the track when one is coming: a train at speed knocks you flat. Stagecoaches wait at the crossings.
 - **Getting around.** The stage line sells tickets to any town you've already visited. Sleep in a saloon, a hotel or at a campfire to heal and pass the time.
 - **Duels.** Call out the house gunslinger in any saloon and the two of you step out into the street. Rest your cursor on them, keep your finger off the button until the bell rings and DRAW flashes, then click. One nervous early click is forgiven; the second gets you shot.
 - **Music.** Every region, town, saloon and landmark has its own tune, and so does trouble: gunfights, the law on your tail, hold-ups, duels and each boss.
@@ -205,7 +206,7 @@ Gunshots are real recordings, one set per gun: every shot, the reload clicks and
 revolvers, lever and bolt rifles and shotguns. Handling sounds come from [Equipment Clicks II](https://opengameart.org/content/equipment-clicks-ii) and
 [III](https://opengameart.org/content/equipment-clicks-iii) by LFA, [Handgun Reload](https://opengameart.org/content/handgun-reload-sound-effect) by zer0_sol,
 [Gun reload sounds](https://opengameart.org/content/gun-reload-sounds) by SpringySpringo and [Gunshots](https://opengameart.org/content/gunshots) by kurt, all CC0.
-The scripts that cut them are in `tools/sounds/`. The horse whistle is synthesised.
+The scripts that cut them are in `tools/sounds/`. The horse whistle and the locomotive's chime whistle are synthesised (`tools/sounds/sfx_whistle.py`, `tools/sounds/sfx_train.py`).
 
 Running sounds: the petrol motors are machine loop 6 and the steam cars machine loop 8 from [30 CC0 SFX loops](https://opengameart.org/content/30-cc0-sfx-loops) by rubberduck (CC0),
 the steam with a synthesised boiler hiss over it and a valve let go from [Steam release sounds](https://opengameart.org/content/steam-release-sounds) by bart (CC0).

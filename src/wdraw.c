@@ -411,12 +411,17 @@ void world_draw(void) {
                 if (sw > t && sw <= T_WATER && s < sw && w < sw) spr(EDGE[sw] + 10, x * TILE, y * TILE, false, WHITE);
                 if (nw > t && nw <= T_WATER && n < nw && w < nw) spr(EDGE[nw] + 11, x * TILE, y * TILE, false, WHITE);
             }
-            if (tfl[y][x] & TF_RAIL) spr(SP_RAIL + (x & 1), x * TILE, y * TILE, false, WHITE);
+            if (tfl[y][x] & TF_RAIL) {
+                int rk = rkind[y][x];
+                if (rk == RK_V) spr(SP_RAILV + (y & 1), x * TILE, y * TILE, false, WHITE);
+                else if (rk != RK_BEND) spr(SP_RAIL + (x & 1), x * TILE, y * TILE, false, WHITE);
+            }
             if (dec[y][x]) spr(SP_DECAL + dec[y][x] - 1, x * TILE + 8 + ((x * 7 + y * 3) % 5) - 2, y * TILE + 8 + ((x * 3 + y * 5) % 5) - 2, (x + y) % 2, WHITE);
             if (y > 0 && wal[y - 1][x]) spr(SP_SHADOWN + (wal[y - 1][x] == W_CLIFF), x * TILE, y * TILE, false, WHITE);
             int o = obj[y][x];
             if (o && (PROPDEF[o].flags & PF_FLAT)) spr(PROPDEF[o].spr, x * TILE + 8, y * TILE + 13, false, WHITE);
         }
+    rail_draw_bends(tx0 * TILE, ty0 * TILE, (tx1 + 1) * TILE, (ty1 + 1) * TILE);
     for (int i = 0; i < nbld; i++) {
         Building *b = &bld[i];
         if (b->alpha > 0.98f) continue;
@@ -440,10 +445,13 @@ void world_draw(void) {
                 bool open = y + 1 < MAP_H && wal[y + 1][x] != k;
                 if (k == W_CLIFF) {
                     spr(CAPS[0] + cap_mask(x, y), x * TILE, y * TILE - 24, false, WHITE);
+                    int pt = open ? rail_portal_at(x, y) : -1;
+                    if (pt >= 0 && abs(x - rportal[pt].x) <= 1) continue;
                     if (open) {
                         spr(FACES[0] + (tvar[y][x] & 3), x * TILE, y * TILE - 8, false, WHITE);
                         if (x > 0 && wal[y][x - 1] != k) DrawRectangle((int)(x * TILE - icam.x), (int)(y * TILE - 8 - icam.y), 1, 24, rgba(27, 20, 36, 255));
                         if (x < MAP_W - 1 && wal[y][x + 1] != k) DrawRectangle((int)(x * TILE + 15 - icam.x), (int)(y * TILE - 8 - icam.y), 1, 24, rgba(27, 20, 36, 255));
+                        if (pt >= 0 && x == rportal[pt].x + 2) rail_draw_portal(pt);
                     }
                 } else {
                     spr(CAPS[k - 1] + cap_mask(x, y), x * TILE, y * TILE - 8, false, WHITE);

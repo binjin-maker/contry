@@ -3,7 +3,7 @@
 import os, sys, importlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import art
-MODS = ["ga_tiles", "ga_props", "ga_people", "ga_mounts", "ga_build", "ga_ui"]
+MODS = ["ga_tiles", "ga_props", "ga_people", "ga_mounts", "ga_build", "ga_ui", "ga_train"]
 for m in MODS:
     if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), m + ".py")):
         importlib.import_module(m)

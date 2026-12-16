@@ -278,7 +278,7 @@ void test_cmd(const char *c) {
     else if (!strcmp(c, "bstat")) {
         Bounty *q = &bounties[0];
         fprintf(stderr, "BSTAT st %d actor %d", q->state, q->actor);
-        if (q->actor >= 0) { Actor *t = &act[q->actor]; fprintf(stderr, " | %s on %d st %d hp %.0f at %.0f,%.0f d %.0f", ADEF[t->type].name, t->on, t->state, t->hp, t->pos.x / TILE, t->pos.y / TILE, vdist(t->pos, P.pos)); }
+        if (q->actor >= 0) { Actor *t = &act[q->actor]; fprintf(stderr, " | %s on %d st %d hp %.0f at %.0f,%.0f d %.0f tgt %.0f,%.0f foe %d ph %d fl %x seeT %.1f", ADEF[t->type].name, t->on, t->state, t->hp, t->pos.x / TILE, t->pos.y / TILE, vdist(t->pos, P.pos), t->tgt.x / TILE, t->tgt.y / TILE, t->foe1, t->phase, t->flags, t->seeT); }
         for (int i = 0; i < MAX_PICK; i++) if (pick[i].on && pick[i].kind == PK_PROOF) fprintf(stderr, " | PROOF at %.0f,%.0f d %.0f", pick[i].pos.x / TILE, pick[i].pos.y / TILE, vdist(pick[i].pos, P.pos));
         fprintf(stderr, " | player %.0f,%.0f move %.2f,%.2f fire %d\n", P.pos.x / TILE, P.pos.y / TILE, testMove.x, testMove.y, testFire);
         for (int i = 0; i < MAX_ACT; i++) {
@@ -320,6 +320,35 @@ void test_cmd(const char *c) {
             fprintf(stderr, "TPCOACH %d at %.0f,%.0f\n", i, veh[i].pos.x / TILE, veh[i].pos.y / TILE);
         }
     }
+    else if (!strcmp(c, "trains")) trains_debug();
+    else if (!strcmp(c, "spawnchk")) {
+        int bad = 0, rail = 0;
+        for (int i = 0; i < nspawn; i++) {
+            int x = spawns[i].tx, y = spawns[i].ty;
+            if (wal[y][x] && !bldAt[y][x]) { bad++; if (bad < 6) fprintf(stderr, "SPAWN IN WALL %d at %d,%d type %d\n", i, x, y, spawns[i].type); }
+            if (rkind[y][x]) { rail++; fprintf(stderr, "SPAWN ON TRACK %d at %d,%d type %d flags %x\n", i, x, y, spawns[i].type, spawns[i].flags); }
+        }
+        int poiBad = 0;
+        for (int i = 0; i < npoi; i++) if (wal[pois[i].y][pois[i].x] == W_CLIFF) poiBad++;
+        fprintf(stderr, "SPAWNCHK spawns %d in walls %d on track %d | pois in cliffs %d\n", nspawn, bad, rail, poiBad);
+    }
+    else if (!strcmp(c, "tgap")) { static float mn = 1e9f; float g = trains_gap(); if (g < mn) mn = g; fprintf(stderr, "TGAP %.0f min %.0f\n", g, mn); }
+    else if (sscanf(c, "tptrain:%d,%f", &n, &a) == 2) trains_tp(n, a);
+    else if (sscanf(c, "tpst:%d", &n) == 1 && n >= 0 && n < NRSTA) {
+        const RailStation *st = &RSTA[n];
+        P.pos = find_free((Vector2){(st->x0 + st->x1) * 0.5f * TILE + 8.f, (st->y + st->side * 1.5f) * TILE + 8.f}, 40);
+        update_camera(0, true); spawnNow = true;
+        fprintf(stderr, "TPST %s\n", st->name);
+    }
+    else if (!strncmp(c, "stopat:", 7)) {   // put train n at its stop k, just arrived
+        int tn = 0, sk = 0;
+        if (sscanf(c + 7, "%d,%d", &tn, &sk) == 2) {
+            float u = train_stop_u(tn, 1, sk);
+            if (u >= 0) { trains_tp(tn, u); trains[tn].wait = 14; trains[tn].atStop = sk; fprintf(stderr, "STOPAT %d %d u %.0f\n", tn, sk, u); }
+        }
+    }
+    else if (!strcmp(c, "tboard")) { int ti, ck; if (train_board_spot(&ti, &ck)) { train_board(ti, ck); fprintf(stderr, "BOARD %d %d\n", ti, ck); } else fprintf(stderr, "BOARD none\n"); }
+    else if (!strcmp(c, "talight")) train_alight();
     else if (!strcmp(c, "coaches")) {
         for (int i = 0; i < MAX_VEH; i++) if (veh[i].on && veh[i].kind == VK_COACH) fprintf(stderr, "COACH %d t%.0f at %.0f,%.0f wp %d spd %.0f stuck %.1f wait %.0f\n", i, gtime, veh[i].pos.x / TILE, veh[i].pos.y / TILE, veh[i].wp, veh[i].spd, veh[i].stuckT, veh[i].t);
     }

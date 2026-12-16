@@ -58,6 +58,7 @@ void draw_entity(int kind, int idx) {
     case DK_PLAYER: player_draw(); break;
     case DK_ROOF: roof_draw(idx); break;
     case DK_TRAILER: trailer_draw(); break;
+    case DK_TRAIN: train_car_draw(idx); break;
     }
 }
 
@@ -79,6 +80,7 @@ static void reset_state(void) {
     memset(pick, 0, sizeof pick);
     memset(part, 0, sizeof part);
     memset(dnum, 0, sizeof dnum);
+    trains_reset();
     world_gen();
     quests_init();
     trailer_reset();
@@ -237,6 +239,7 @@ int main(void) {
                     actors_update(wdt);
                     horses_update(wdt);
                     vehs_update(wdt);
+                    trains_update(wdt);
                     bullets_update(wdt);
                     pickups_update(wdt);
                     law_update(wdt);
@@ -280,7 +283,8 @@ int main(void) {
             for (int i = 0; i < MAX_VEH; i++)
                 if (veh[i].on && i != P.veh && on_screen(veh[i].pos, 80)) dq_add(DK_VEH, i, veh[i].pos.y);
             if (TRL.on && on_screen(TRL.pos, 60)) dq_add(DK_TRAILER, 0, TRL.pos.y - 1);
-            dq_add(DK_PLAYER, 0, P.pos.y);
+            trains_queue();
+            dq_add(DK_PLAYER, 0, P.train >= 0 ? train_rider_key() : P.pos.y);
             world_draw();
             // anyone standing behind a mesa shows through as a faint silhouette
             if (!P.dead && behind_cliff(P.pos)) { ghost_begin(rgba(44, 26, 48, 150)); player_draw(); ghost_end(); }
@@ -324,6 +328,15 @@ int main(void) {
                     if (sscanf(tok, "%d:%n", &f, &n) >= 1 && f == testFrame) test_cmd(tok + n);
                 }
             }
+            for (int ev = 0; ev < 2; ev++)   // DG_EVERY=N:cmd|cmd runs those every N frames
+                if ((e = getenv(ev ? "DG_EVERY2" : "DG_EVERY"))) {
+                    int n = 0, k = 0;
+                    if (sscanf(e, "%d:%n", &n, &k) >= 1 && n > 0 && k > 0 && testFrame % n == 0) {
+                        static char eb[512];
+                        snprintf(eb, sizeof eb, "%s", e + k);
+                        for (char *c = eb, *bar; c && *c; c = bar ? bar + 1 : NULL) { bar = strchr(c, '|'); if (bar) *bar = 0; test_cmd(c); }
+                    }
+                }
             if ((e = getenv("DG_DUELBOT"))) { static int fired; if (G.duel == 2 && G.duelT > atoi(e) / 60.f && !fired) { test_cmd("click"); fired = 1; } if (G.duel != 2) fired = 0; }
             if ((e = getenv("DG_SHOTS"))) {
                 char key[16], buf[256];

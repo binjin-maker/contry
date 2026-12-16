@@ -353,6 +353,7 @@ static void coach_update(Vehicle *v, float dt) {
     float d = vdist(v->pos, tgt);
     if (d < 12) { v->wp++; if (idx == 0 || idx == n - 1) v->t = 14; return; }
     Vector2 dir = Vector2Scale(Vector2Subtract(tgt, v->pos), 1 / d);
+    if (train_near(Vector2Add(v->pos, Vector2Scale(dir, 34)), 30) && !train_near(v->pos, 14)) { v->spd = fmaxf(0, v->spd - 160 * dt); return; }   // let the train by
     v->dir = Vector2Normalize(Vector2Lerp(v->dir, dir, clampf(dt * 6, 0, 1)));
     v->spd = fminf(VDEF[VK_COACH].top, v->spd + 60 * dt);
     move_slide(&v->pos, Vector2Scale(v->dir, v->spd * dt), 6);

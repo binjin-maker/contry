@@ -198,6 +198,10 @@ bool save_read(void) {
     if (P.slot[1] >= WP_COUNT || (P.slot[1] >= 0 && !P.owned[P.slot[1]])) P.slot[1] = -1;
     P.hp = clampf(P.hp, 10, P.hpMax);
     P.pos = find_free(P.pos, 120);
+    if (blocked_at(P.pos, 4)) {   // the world has grown a hill where you stood: wake up in the nearest town
+        int t = nearest_town(P.pos, false);
+        P.pos = find_free((Vector2){towns[t].x * TILE + 8.f, towns[t].y * TILE + 8.f}, 160);
+    }
     if (hbreed >= 0 && hbreed < NBREED) { P.myHorse = horse_spawn(hbreed, find_free(hp_, 80), HO_PLAYER); if (P.myHorse >= 0 && hhp > 1) horses[P.myHorse].hp = hhp; }
     if (vkind >= 0 && vkind < VK_COACH) { P.myVeh = veh_spawn(vkind, find_free(vp, 80), 1); if (P.myVeh >= 0 && vhp > 1) veh[P.myVeh].hp = vhp; }
     return true;

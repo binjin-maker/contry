@@ -697,6 +697,45 @@ static void gen_map_texture(void) {
             else if ((x + y) & 1) { c.r = (unsigned char)(c.r * 0.97f); c.g = (unsigned char)(c.g * 0.97f); c.b = (unsigned char)(c.b * 0.97f); }
             px[y * MAP_W + x] = c;
         }
+    if (getenv("DG_CATDUMP")) {
+        FILE *cf = fopen(getenv("DG_CATDUMP"), "wb");
+        if (cf) {
+            for (int y = 0; y < MAP_H; y++)
+                for (int x = 0; x < MAP_W; x++) {
+                    unsigned char m = (wal[y][x] == W_CLIFF) | (wal[y][x] && wal[y][x] != W_CLIFF) << 1 | (bldAt[y][x] != 0) << 2 | (ter[y][x] == T_WATER) << 3 |
+                                      ((tfl[y][x] & TF_ROAD) != 0) << 4 | ((tfl[y][x] & TF_TOWN) != 0) << 5 | ((tfl[y][x] & TF_KEEP) != 0) << 6 | ((tfl[y][x] & TF_RAIL) != 0) << 7;
+                    unsigned char o = obj[y][x] ? (unsigned char)(1 + PROPDEF[obj[y][x]].col) : 0;
+                    fputc(m, cf); fputc(o, cf); fputc(ter[y][x], cf);
+                }
+            fclose(cf);
+        }
+    }
+    if (getenv("DG_PASSDUMP")) {
+        Image pm = GenImageColor(MAP_W, MAP_H, BLACK);
+        Color *q = (Color *)pm.data;
+        for (int y = 0; y < MAP_H; y++)
+            for (int x = 0; x < MAP_W; x++) {
+                Color c = rgba(230, 215, 180, 255);
+                if (ter[y][x] == T_WATER) c = rgba(60, 120, 220, 255);
+                if (tfl[y][x] & TF_TOWN) c = rgba(250, 235, 150, 255);
+                if (tfl[y][x] & TF_ROAD) c = rgba(170, 120, 70, 255);
+                if (tfl[y][x] & TF_KEEP) c = rgba(200, 160, 240, 255);
+                if (obj[y][x] && PROPDEF[obj[y][x]].col) c = rgba(120, 160, 90, 255);
+                if (wal[y][x] == W_CLIFF) c = rgba(150, 60, 40, 255);
+                else if (wal[y][x]) c = rgba(60, 40, 30, 255);
+                if (bldAt[y][x]) c = rgba(20, 20, 20, 255);
+                if (tfl[y][x] & TF_RAIL) c = rgba(255, 0, 0, 255);
+                q[y * MAP_W + x] = c;
+            }
+        for (int i = 0; i < npoi; i++) for (int d = -2; d <= 2; d++) { q[pois[i].y * MAP_W + pois[i].x + d] = rgba(255, 0, 255, 255); q[(pois[i].y + d) * MAP_W + pois[i].x] = rgba(255, 0, 255, 255); }
+        ExportImage(pm, getenv("DG_PASSDUMP"));
+        UnloadImage(pm);
+    }
+    if (getenv("DG_MAPDUMP")) {
+        for (int i = 0; i < npoi; i++) for (int d = -2; d <= 2; d++) { int x = pois[i].x + d, y = pois[i].y; if (x >= 0 && x < MAP_W) px[y * MAP_W + x] = rgba(255, 0, 255, 255); x = pois[i].x; y = pois[i].y + d; if (y >= 0 && y < MAP_H) px[y * MAP_W + x] = rgba(255, 0, 255, 255); }
+        for (int i = 0; i < NTOWN; i++) for (int d = -3; d <= 3; d++) { px[towns[i].y * MAP_W + towns[i].x + d] = rgba(0, 255, 0, 255); px[(towns[i].y + d) * MAP_W + towns[i].x] = rgba(0, 255, 0, 255); }
+        ExportImage(im, getenv("DG_MAPDUMP"));
+    }
     if (mapTex.id) UnloadTexture(mapTex);
     mapTex = LoadTextureFromImage(im);
     SetTextureFilter(mapTex, TEXTURE_FILTER_POINT);
@@ -746,8 +785,154 @@ static void gen_trades(void) {
         }
 }
 
-static bool worldReady;
+bool worldReady;
 void world_map_refresh(void) { if (worldReady) gen_map_texture(); }
+
+// ---------------------------------------------------------------- the railroad
+// Laid after the last throw of the world's dice, so an older save finds its world as it left it, plus the track.
+static unsigned rhash2(int x, int y) { unsigned h = (unsigned)x * 73856093u ^ (unsigned)y * 19349663u ^ 0x7a11u; h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15; return h; }
+
+static void unput(int x, int y) {
+    if (!inb(x, y) || !obj[y][x]) return;
+    int ox = x;
+    while (ox > 0 && x - ox < 4 && (obj[y][ox] == PR_BLOCK || obj[y][ox] == PR_BLOCKLOW)) ox--;
+    int o = obj[y][ox];
+    if (o == PR_BLOCK || o == PR_BLOCKLOW || ox + PROPDEF[o].wt - 1 < x) { obj[y][x] = 0; return; }
+    for (int k = 0; k < PROPDEF[o].wt; k++) {
+        if (!inb(ox + k, y)) continue;
+        obj[y][ox + k] = 0;
+        if ((PROPDEF[o].flags & PF_ROWUP) && y > 0 && obj[y - 1][ox + k] == PR_BLOCK) obj[y - 1][ox + k] = 0;
+    }
+}
+
+static bool rail_spot_free(int x, int y) {
+    return inb(x, y) && !wal[y][x] && !obj[y][x] && !bldAt[y][x] && !rkind[y][x] && ter[y][x] != T_WATER && !(tfl[y][x] & (TF_ROAD | TF_TOWN | TF_DOOR | TF_INSIDE));
+}
+
+// a hill for the line to run into at the edge of the map, with a stone mouth in its south face
+static void tunnel_mountain(int px, int py, int x0, int x1) {
+    for (int x = x0; x <= x1; x++) {
+        int top = py - 15 - (int)(rhash2(x, 7) % 4);
+        int bot = abs(x - px) <= 4 ? py : py - (int)(rhash2(x, 11) % 3) - (x == x0 || x == x1);
+        for (int y = top; y <= bot; y++) {
+            if (!inb(x, y) || bldAt[y][x]) continue;
+            unput(x, y);
+            wal[y][x] = W_CLIFF; dec[y][x] = 0; ter[y][x] = T_ROCK;
+            tfl[y][x] &= (unsigned char)~TF_ROAD;
+        }
+    }
+}
+
+static void rail_station(const RailStation *st) {
+    int y0 = st->y + st->side, y1 = st->y + st->side * 2;
+    for (int x = st->x0; x <= st->x1; x++)
+        for (int y = (y0 < y1 ? y0 : y1); y <= (y0 > y1 ? y0 : y1); y++) {
+            if (!inb(x, y) || bldAt[y][x]) continue;
+            unput(x, y);
+            if (wal[y][x]) wal[y][x] = 0;
+            ter[y][x] = T_BOARD; dec[y][x] = 0;
+            tfl[y][x] |= TF_KEEP;
+        }
+    int back = st->y + st->side * 3, mid = (st->x0 + st->x1) / 2 - 1;
+    for (int k = 0; k < 9; k++) {
+        int hx = mid + (k & 1 ? 1 : -1) * ((k + 1) / 2) * 3;
+        bool ok = true;
+        for (int dx = 0; dx < 3; dx++) {
+            int xx = hx + dx;
+            if (!inb(xx, back) || bldAt[back][xx] || wal[back][xx] || (tfl[back][xx] & (TF_ROAD | TF_DOOR)) || ter[back][xx] == T_WATER) ok = false;
+        }
+        if (!ok) continue;
+        for (int dx = 0; dx < 3; dx++) unput(hx + dx, back);
+        put(hx, back, PR_DEPOTHUT);
+        break;
+    }
+    put(st->x0 + 1, y1, PR_LAMP);
+    put(st->x1 - 1, y1, PR_LAMP);
+    put(st->x0 + 3, y1, PR_CRATE); put(st->x0 + 4, y1, PR_BARREL);
+    for (int dx = 2; dx <= 6; dx++)
+        if (rail_spot_free(st->x1 + dx, back) && rail_spot_free(st->x1 + dx + 1, back)) { put(st->x1 + dx, back, PR_WATERTOWER); break; }
+}
+
+// crossing signs where the line meets a road, and telegraph poles along it
+static void rail_trimmings(int L) {
+    bool onRoad = false;
+    int lastPole = -99;
+    for (int i = 0; i + 8 < rlN[L]; i += 2) {
+        Vector2 p = rlPt[L][i];
+        int tx = (int)floorf(p.x / TILE), ty = (int)floorf(p.y / TILE);
+        if (!inb(tx, ty)) continue;
+        Vector2 d = Vector2Normalize(Vector2Subtract(rlPt[L][i + 8], p));
+        int nx = (int)roundf(-d.y), ny = (int)roundf(d.x);
+        bool road = (tfl[ty][tx] & TF_ROAD) != 0;
+        if (road != onRoad && !(tfl[ty][tx] & TF_TOWN) && !rlBend[L][i]) {
+            Vector2 q = road ? Vector2Subtract(p, Vector2Scale(d, 16)) : p;
+            int qx = (int)floorf(q.x / TILE), qy = (int)floorf(q.y / TILE);
+            int sg = road ? 1 : -1;
+            if (rail_spot_free(qx + nx * 2 * sg, qy + ny * 2 * sg)) put(qx + nx * 2 * sg, qy + ny * 2 * sg, PR_CROSSBUCK);
+        }
+        onRoad = road;
+        if (i - lastPole >= 7 * 16 / (int)RL_STEP && !rlBend[L][i]) {
+            int sx = tx - nx * 3, sy = ty - ny * 3;
+            if (rail_spot_free(sx, sy) && !(tfl[sy][sx] & TF_KEEP)) { put(sx, sy, PR_TELEPOLE); lastPole = i; }
+        }
+    }
+}
+
+static void rail_build(void) {
+    rail_geometry();
+    // the old line ran straight off both edges of the map; now it ends in a tunnel at each
+    for (int x = 0; x < MAP_W; x++) if ((tfl[RAIL_Y][x] & TF_RAIL) && !rkind[RAIL_Y][x]) tfl[RAIL_Y][x] &= (unsigned char)~TF_RAIL;
+    for (int y = 0; y < MAP_H; y++)
+        for (int x = 0; x < MAP_W; x++) {
+            if (!rkind[y][x]) continue;
+            for (int dy = -2; dy <= 2; dy++)
+                for (int dx = -2; dx <= 2; dx++) {
+                    int xx = x + dx, yy = y + dy;
+                    if (inb(xx, yy) && wal[yy][xx] == W_CLIFF && !bldAt[yy][xx]) { wal[yy][xx] = 0; ter[yy][xx] = T_ROCK; }
+                }
+            for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) unput(x + dx, y + dy);
+            tfl[y][x] |= TF_RAIL | TF_KEEP;
+            dec[y][x] = 0;
+            if (!(tfl[y][x] & TF_ROAD)) ter[y][x] = ter[y][x] == T_WATER ? T_BOARD : T_HARD;
+        }
+    for (int y = RAIL_Y - 4; y <= RAIL_Y + 4; y++) {
+        for (int x = 0; x < 12; x++) { unput(x, y); wal[y][x] = W_CLIFF; }
+        for (int x = MAP_W - 12; x < MAP_W; x++) { unput(x, y); wal[y][x] = W_CLIFF; }
+    }
+    tunnel_mountain(rportal[0].x, rportal[0].y, 0, rportal[0].x + 16);
+    tunnel_mountain(rportal[1].x, rportal[1].y, rportal[1].x - 16, MAP_W - 1);
+    // a siding at Whistle Stop for the cars that used to stand on the main line
+    for (int x = 393; x <= 411; x++) {
+        int y = RAIL_Y + 2;
+        unput(x, y);
+        if (wal[y][x] || bldAt[y][x]) continue;
+        rkind[y][x] = RK_H; tfl[y][x] |= TF_RAIL | TF_KEEP; dec[y][x] = 0;
+        if (!(tfl[y][x] & TF_ROAD)) ter[y][x] = T_HARD;
+    }
+    put(395, RAIL_Y + 2, PR_BOXCAR); put(404, RAIL_Y + 2, PR_BOXCAR);
+    for (int k = 2; k < NRSTA; k++) rail_station(&RSTA[k]);
+    rail_trimmings(0);
+    rail_trimmings(1);
+    // nobody waits for trouble standing on the track
+    for (int i = 0; i < nspawn; i++) {
+        Spawn *s = &spawns[i];
+        bool near = false;
+        for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) if (inb(s->tx + dx, s->ty + dy) && rkind[s->ty + dy][s->tx + dx]) near = true;
+        if (!near) continue;
+        for (int r = 2; r <= 7 && near; r++)
+            for (int k = 0; k < 8 * r && near; k++) {
+                int dx = k < 2 * r ? -r + k : k < 4 * r ? r : k < 6 * r ? r - (k - 4 * r) : -r;
+                int dy = k < 2 * r ? -r : k < 4 * r ? -r + (k - 2 * r) : k < 6 * r ? r : r - (k - 6 * r);
+                int nx = s->tx + dx, ny = s->ty + dy;
+                if (!inb(nx, ny) || wal[ny][nx] || obj[ny][nx] || bldAt[ny][nx] || ter[ny][nx] == T_WATER) continue;
+                bool clear = true;
+                for (int ey = -1; ey <= 1; ey++) for (int ex = -1; ex <= 1; ex++) if (inb(nx + ex, ny + ey) && rkind[ny + ey][nx + ex]) clear = false;
+                if (!clear) continue;
+                s->tx = (short)nx; s->ty = (short)ny;
+                near = false;
+            }
+    }
+}
 
 // a spot out in the open where a stage can stand: not in a wall, a prop or anybody's house
 static bool coach_spot_ok(Vector2 p) {
@@ -866,6 +1051,7 @@ void world_gen(void) {
     }
     for (int i = 0; i < 26; i++) add_spawn(AT_VULTURE, wri(40, MAP_W - 40), wri(40, MAP_H - 40), -1, 255, 255, 0, SF_WANDER);
     gen_trades();
+    rail_build();
     coach_routes();
     worldReady = true;
     gen_map_texture();

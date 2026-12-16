@@ -9,7 +9,7 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.8.0"
+#define GAME_VERSION "1.9.0"
 #define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
@@ -284,6 +284,7 @@ typedef struct {
     int mag[WP_COUNT], ammo[AM_NONE], knives, dynamite, tonics, gold;
     float fireCd, reloadT, recoil, meleeT, meleeAng; float lmbBuf;
     int horse, myHorse, veh, myVeh, carry;
+    short train, tcar;
     float invT, hurtFlash, dodgeT, walkT, stepT, deadT, whistleT, holdupT, useT, regenT, lassoT, tieT, exposeT;
     float bal, balPush, balT;
     float useNeed;
@@ -402,6 +403,7 @@ void ghost_begin(Color c);
 void ghost_end(void);
 void spr(int id, float x, float y, bool flip, Color tint);
 void spr_crop(int id, float x, float y, bool flip, int rows, Color tint);
+void spr_crop_top(int id, float x, float y, bool flip, int skip, Color tint);
 void spr_scaled(int id, float x, float y, bool flip, float sc, Color tint);
 void spr_rot(int id, float x, float y, float ang, bool flipY, Color tint);
 void spr_rot_piv(int id, float x, float y, float px, float py, float ang, bool flipY, Color tint);
@@ -554,7 +556,7 @@ bool roost_gate_open(void);
 void roost_gate_blast(Vector2 p, float r, float dmg);
 void world_map_refresh(void);
 int road_point_near(Vector2 p, float mind, float maxd);
-enum { DK_ACTOR, DK_HORSE, DK_VEH, DK_PLAYER, DK_ROOF, DK_TRAILER };
+enum { DK_ACTOR, DK_HORSE, DK_VEH, DK_PLAYER, DK_ROOF, DK_TRAILER, DK_TRAIN };
 void dq_add(int kind, int idx, float y);
 void draw_entity(int kind, int idx);
 void roof_draw(int i);
@@ -752,3 +754,52 @@ bool save_exists(void);
 void settings_write(void);
 void settings_read(void);
 void settings_apply(void);
+
+// train.c
+#define NRL 2
+#define RLN_MAX 7200
+#define RL_STEP 2.f
+#define MAX_RARC 32
+#define NTRAIN 2
+#define NRSTA 5
+enum { RK_NONE, RK_H, RK_V, RK_BEND };
+enum { CK_LOCO, CK_BOX, CK_PASS, CK_EXPRESS };
+typedef struct { Vector2 c; float r, a0, sw; } RailArc;
+typedef struct { short x, y; } RailPortal;
+typedef struct { const char *name; short line, x0, x1, y; signed char side; } RailStation;
+typedef struct { bool on, inZone; unsigned char kind; signed char dir; float u, spd, wait, offT, whistleCd, hitCd, puffT; int atStop, leftStop; } Train;
+extern Vector2 rlPt[NRL][RLN_MAX];
+extern unsigned char rlBend[NRL][RLN_MAX];
+extern int rlN[NRL];
+extern float rlLen[NRL];
+extern RailArc rarc[MAX_RARC];
+extern int nrarc;
+extern RailPortal rportal[2];
+extern unsigned char rkind[MAP_H][MAP_W];
+extern Train trains[NTRAIN];
+extern const RailStation RSTA[NRSTA];
+extern bool worldReady;
+void rail_geometry(void);
+void trains_reset(void);
+void trains_update(float dt);
+void trains_queue(void);
+void train_car_draw(int idx);
+void rail_draw_bends(float x0, float y0, float x1, float y1);
+void rail_draw_portal(int i);
+int rail_portal_at(int tx, int ty);
+bool train_near(Vector2 p, float r);
+bool train_board_spot(int *ti, int *k);
+bool train_express_near(void);
+void train_board(int ti, int k);
+void train_alight(void);
+void train_drop_rider(void);
+bool train_riding_moving(void);
+float train_rider_key(void);
+int train_fare(void);
+void trains_map(float mx, float my, float sc);
+void trains_debug(void);
+float trains_gap(void);
+void trains_tp(int ti, float u);
+float train_route_len(int ti);
+float train_stop_u(int ti, int dir, int k);
+

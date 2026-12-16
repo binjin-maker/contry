@@ -2,7 +2,7 @@
 
 Player P;
 extern Vector2 testMove;
-enum { IN_NONE, IN_TALK, IN_MOUNT, IN_VEH, IN_TIE, IN_PICKUP, IN_DROP, IN_LOOT, IN_BOARD, IN_REST, IN_EXIT, IN_COACH, IN_CHAT, IN_HARVEST, IN_CART, IN_CARTLOAD };
+enum { IN_NONE, IN_TALK, IN_MOUNT, IN_VEH, IN_TIE, IN_PICKUP, IN_DROP, IN_LOOT, IN_BOARD, IN_REST, IN_EXIT, IN_COACH, IN_CHAT, IN_HARVEST, IN_CART, IN_CARTLOAD, IN_TRAIN, IN_TRAINOFF, IN_EXPRESS };
 void coach_loot(Vehicle *v);
 static struct { int kind, idx, tx, ty, sub; char text[48]; } IT;
 
@@ -39,6 +39,7 @@ bool has_ammo(int w) { return WDEF[w].ammo == AM_NONE || P.mag[w] > 0 || P.ammo[
 
 void player_new(void) {
     memset(&P, 0, sizeof P);
+    P.train = P.tcar = -1;
     P.hpMax = P.hp = 100;
     P.eyeMax = P.eye = 100;
     P.stam = 100;
@@ -287,8 +288,14 @@ static bool holdup_ok(Actor *a) {
 static void find_interact(void) {
     IT.kind = IN_NONE;
     IT.text[0] = 0;
+    if (P.train >= 0) { IT.kind = IN_TRAINOFF; snprintf(IT.text, sizeof IT.text, train_riding_moving() ? "[E] Jump off" : "[E] Get off"); return; }
     if (P.horse >= 0) { IT.kind = IN_EXIT; snprintf(IT.text, sizeof IT.text, "[E] Dismount"); return; }
     if (P.veh >= 0) { IT.kind = IN_EXIT; snprintf(IT.text, sizeof IT.text, "[E] Get out"); return; }
+    {
+        int ti, ck;
+        if (train_board_spot(&ti, &ck)) { IT.kind = IN_TRAIN; IT.idx = ti; IT.sub = ck; snprintf(IT.text, sizeof IT.text, "[E] Board the train ($%d)", train_fare()); return; }
+        if (P.carry < 0 && train_express_near()) { IT.kind = IN_EXPRESS; snprintf(IT.text, sizeof IT.text, "The express takes no passengers here"); return; }
+    }
     Actor *a = actor_near(P.pos, 17, tie_ok);
     if (a && P.carry < 0) { IT.kind = IN_TIE; IT.idx = (int)(a - act); snprintf(IT.text, sizeof IT.text, "[Hold E] Hogtie"); return; }
     a = actor_near(P.pos, 16, tied_ok);
@@ -451,6 +458,8 @@ static void interact(float dt) {
     P.useNeed = IT.kind == IN_TIE ? 0.85f : IT.kind == IN_COACH ? 1.6f : IT.kind == IN_HARVEST ? harvest_time(IT.sub) : IT.kind == IN_LOOT && obj[IT.ty][IT.tx] == PR_SAFE ? 1.8f : 0.7f;
     switch (IT.kind) {
     case IN_EXIT: if (press) { if (P.horse >= 0) player_dismount(); else player_exit_veh(); } break;
+    case IN_TRAIN: if (press) train_board(IT.idx, IT.sub); break;
+    case IN_TRAINOFF: if (press) train_alight(); break;
     case IN_TIE:
         if (hold) {
             P.useT += dt;
@@ -678,6 +687,7 @@ void player_die(void) {
     P.deadeye = false;
     if (P.horse >= 0) player_dismount();
     if (P.veh >= 0) player_exit_veh();
+    if (P.train >= 0) train_drop_rider();
     sfx(SFX_die_player, 0.7f, 1);
     G.deaths++;
 }
@@ -805,7 +815,7 @@ void player_update(float dt) {
     if (kpress(KEY_B)) { P.masked = !P.masked; sfx(SFX_swap, 0.3f, 1.5f); ui_msg(WEAR[P.wear[WR_MASK]].a == MK_SACK ? (P.masked ? "Hood on. Nobody can put a name to you." : "Hood off.") : P.masked ? "Bandana up. Witnesses won't pin a name on you so easy." : "Bandana down."); if (P.masked) ui_hint(19, "With a mask up, lawmen can't tell you're wanted - unless you have stars on you or they see you shoot. The flour-sack hood hides who you are entirely."); }
     if (kpress(KEY_T) && P.tonics > 0 && P.hp < P.hpMax) { P.tonics--; P.hp = fminf(P.hpMax, P.hp + 50); sfx(SFX_heal, 0.6f, 1); part_burst((Vector2){P.pos.x, P.pos.y - 8}, 8, 30, 0.6f, 2, rgba(120, 255, 140, 255), PA_DOT); }
     static float campT;
-    if (kdown(KEY_C) && P.horse < 0 && P.veh < 0 && !P.inside) {
+    if (kdown(KEY_C) && P.horse < 0 && P.veh < 0 && P.train < 0 && !P.inside) {
         campT += dt;
         if (campT > 1.1f) {
             campT = 0;
@@ -839,7 +849,8 @@ void player_update(float dt) {
     if (testMove.x || testMove.y) in = testMove;
     if (in.x || in.y) in = Vector2Normalize(in);
     bool run = kdown(KEY_LEFT_SHIFT) || kdown(KEY_RIGHT_SHIFT);
-    if (P.veh >= 0) drive(dt);
+    if (P.train >= 0) P.vel = (Vector2){0, 0};
+    else if (P.veh >= 0) drive(dt);
     else if (P.horse >= 0) ride(dt, in, run);
     else {
         if (P.dodgeT > 0) {

@@ -125,6 +125,18 @@ void spr_crop(int id, float x, float y, bool flip, int rows, Color tint) {
     DrawTextureRec(atlas, (Rectangle){(float)s->x, (float)s->y, flip ? -(float)s->w : (float)s->w, (float)rows}, d, tint);
 }
 
+void spr_crop_top(int id, float x, float y, bool flip, int skip, Color tint) {
+    if (id < 0 || id >= SPR_COUNT) return;
+    if (ghostOn) tint = ghostCol;
+    const SprRect *s = &SPR[id];
+    if (skip <= 0) { spr(id, x, y, flip, tint); return; }
+    if (skip >= s->h) return;
+    float px = flip ? (s->w - 1 - s->px) : s->px;
+    Vector2 d = {roundf(x - px) - icam.x, roundf(y - s->py) - icam.y + skip};
+    if (d.x > VW || d.y > VH || d.x + s->w < 0 || d.y + s->h < 0) return;
+    DrawTextureRec(atlas, (Rectangle){(float)s->x, (float)(s->y + skip), flip ? -(float)s->w : (float)s->w, (float)(s->h - skip)}, d, tint);
+}
+
 void spr_solid(int id, float x, float y, bool flip, Color c) {
     if (ghostOn) return;
     BeginShaderMode(solidSh);

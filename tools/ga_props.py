@@ -686,6 +686,34 @@ prop("POSTER", ascii_img(["pppppp", "prrrrp", "pp..pp", "p.kk.p", "p.kk.p", "ppr
 prop("BLOCK", new(1, 1), 4)
 prop("BLOCKLOW", new(1, 1), 3)
 
+# ---------------------------------------------------------------- the railroad (added after everything else so no older prop changes number)
+def depot_hut():
+    im = new(46, 40)
+    wd, wdd, wdl = hx("b07848"), hx("7e5030"), hx("d09a68")
+    roof, roofd = hx("5a4e4a"), hx("3e3634")
+    rect(im, 3, 14, 42, 39, wd)
+    for x in range(3, 43, 3): rect(im, x, 15, x, 39, wdd)
+    rect(im, 3, 14, 42, 14, wdl)
+    poly(im, [(0, 15), (45, 15), (41, 2), (4, 2)], roof)
+    for y in range(5, 15, 3): rect(im, 1 + (15 - y) // 3, y, 44 - (15 - y) // 3, y, roofd)
+    rect(im, 0, 14, 45, 15, hx("2a2226"))
+    rect(im, 9, 17, 36, 22, hx("efe6d0")); frame(im, 9, 17, 36, 22, hx("4a3424"))
+    for x in range(11, 35, 3): rect(im, x, 19, x + 1, 20, hx("2a2030"))
+    rect(im, 28, 25, 35, 39, hx("4a3424")); rect(im, 29, 26, 34, 30, hx("9fd0e0")); rect(im, 29, 26, 34, 26, hx("d0f0ff"))
+    rect(im, 8, 25, 17, 31, hx("9fd0e0")); frame(im, 8, 25, 17, 31, hx("4a3424")); rect(im, 12, 25, 12, 31, hx("4a3424"))
+    rect(im, 5, 34, 22, 35, hx("6e4a2e")); rect(im, 6, 36, 7, 39, hx("4e3220")); rect(im, 20, 36, 21, 39, hx("4e3220"))
+    return outline(im)
+prop("DEPOTHUT", depot_hut(), 4, 0, 3)
+
+def crossbuck():
+    im = new(15, 26)
+    rect(im, 6, 5, 8, 25, hx("6e4a2e")); rect(im, 6, 5, 6, 25, hx("8a6040"))
+    for a, b in (((0, 1), (14, 10)), ((14, 1), (0, 10))):
+        line(im, [a, b], hx("2a2030"), 4)
+        line(im, [a, b], hx("efe6d0"), 2)
+    return outline(im)
+prop("CROSSBUCK", crossbuck(), 1, 2)
+
 defines.append("enum { PR_NONE, " + ", ".join(f"PR_{p[0]}" for p in PROPS) + ", PR_COUNT };")
 for k, v in PF.items(): defines.append(f"#define PF_{k} {v}")
 extra_h.append("typedef struct { short spr; unsigned char frames, wt, col, rad, flags; } PropDef;")
