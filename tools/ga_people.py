@@ -121,6 +121,54 @@ HEADS = {
     "...osssssssso...",
     "....oooooooo....",
 ],
+"gambler": [
+    "................",
+    ".....oooooooo...",
+    ".....ohhhhhho...",
+    ".oooooBBBBBBoooo",
+    "ohhhhhhhhhhhhhho",
+    ".oHHHHHHHHHHHHo.",
+    "..oiisssesesso..",
+    "..oiisssesesso..",
+    "...osssssssso...",
+    "....oooooooo....",
+],
+"kepi": [
+    "................",
+    "................",
+    "....oooooooo....",
+    "...ohhhhhhhho...",
+    "...ohhhhhhhhooo.",
+    "...oBBBBBBBBHHHo",
+    "..oiisssesessoo.",
+    "..oiisssesesso..",
+    "...osssssssso...",
+    "....oooooooo....",
+],
+"coonskin": [
+    "................",
+    "................",
+    ".....oooooo.....",
+    "...oohhhhhhoo...",
+    "..ohhhHhhHhhho..",
+    ".ohHhhhhhhhhHo..",
+    "oHoiisssesesso..",
+    "oBoiisssesesso..",
+    ".o.osssssssso...",
+    "....oooooooo....",
+],
+"sack": [
+    "................",
+    "....oooooooo....",
+    "...occcccccco...",
+    "...ocCccccCco...",
+    "...occcccccco...",
+    "...occeeceeco...",
+    "...occcccccco...",
+    "...ocCcccccco...",
+    "...occcCcccco...",
+    "....oooooooo....",
+],
 }
 
 BODIES = {
@@ -237,6 +285,24 @@ person("ROSA", "cowboy", dict(h="2a2028", B="c0302a", i="1a1a24", a="c0302a", A=
        ed((6, "..oiiissesesso.."), (7, "..oiiissesesso.."), (8, "..oiiisssrrso..."), (9, "..oioooooooo....")))
 person("CRANE", "cowboy", dict(h="6a6e7a", B="d8a830", i="e8e4d8", m="e8e4d8", a="6a6e7a", A="3a3e4a", b="d8a830", l="4a4e5a", k="1a1a24", y="d8a830"), "coat", 0, None,
        ed((6, "..oiissseseso..."), (7, "..oiissoesesso.."), (8, "...ommmmmmmmo..."), (9, "....ommmmmmo....")))
+
+# the new trades
+person("TAILOR", "visor", dict(i="6a6a70", v="7a3a6a", a="e8e4d8", A="5a3a5a", b="d8a830", l="3a3a46", k="1a1a24", y="d8a830"), "vest", 0, None, ed((8, "...ossmmmmmmo...")))
+person("ARMORER", "bald", dict(i="2a2028", m="2a2028", a="8a8e9a", A="5a5e6a", w="7a5232", b="3a2a20", l="4a4038", k="1a1a24"), "apron", 1)
+
+# ---------------------------------------------------------------- the player's wardrobe
+# The same head, body and leg art as everyone else, handed to the game as text so that it can put the
+# player together at run time from whatever hat, clothes, bandana and armour he has on.
+WHEAD = ["cowboy", "gambler", "bowler", "tophat", "sombrero", "kepi", "coonskin", "bare", "sack"]
+WBODY = ["std", "vest", "coat", "poncho"]
+for k in WHEAD:
+    assert len(HEADS[k]) == 10 and all(len(r) == 16 for r in HEADS[k]), k
+group("C_PREVIEW", [new(16, 16), new(16, 16)], 8, 15)
+extra_h.append("enum { " + ", ".join(f"WH_{k.upper()}" for k in WHEAD) + ", WH_COUNT };")
+extra_h.append("static const char *const WHEAD[WH_COUNT][10] = {\n" + "".join("  {" + ",".join(f'"{r}"' for r in HEADS[k]) + "},\n" for k in WHEAD) + "};")
+extra_h.append("enum { " + ", ".join(f"WB_{k.upper()}" for k in WBODY) + ", WB_COUNT };")
+extra_h.append("static const char *const WBODY[WB_COUNT][4] = {\n" + "".join("  {" + ",".join(f'"{r}"' for r in BODIES[k]) + "},\n" for k in WBODY) + "};")
+extra_h.append("static const char *const WLEGS[4][2] = {\n" + "".join("  {" + ",".join(f'"{r}"' for r in LEGS[k]) + "},\n" for k in ("idle", "w1", "w2", "w3")) + "};")
 
 defines.append("enum { " + ", ".join(f"CH_{k}" for k, _ in CHARS) + ", CH_COUNT };")
 extra_h.append("static const short CHSPR[CH_COUNT] = {" + ",".join(f"SP_C_{k}" for k, _ in CHARS) + "};")

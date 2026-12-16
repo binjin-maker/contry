@@ -47,7 +47,7 @@ static void build_spots(void) {
         int fx = b->doorX, fy = b->y + b->h;
         if (is_house(b->kind)) { if (nhouse[t] < 12) house[t][nhouse[t]++] = (short)i; continue; }
         switch (b->role) {
-        case RO_STORE: case RO_GUNS: case RO_DOC: case RO_BANK: case RO_HOTEL: case RO_STAGE: case RO_STATION:
+        case RO_STORE: case RO_GUNS: case RO_DOC: case RO_BANK: case RO_HOTEL: case RO_STAGE: case RO_STATION: case RO_TAILOR: case RO_ARMOR:
             add_spot(t, fx, fy, SK_DOOR, i);
             add_spot(t, fx, fy - 2, SK_SHOP, i);
             if (b->role == RO_STORE) add_spot(t, fx + 1, fy - 3, SK_SHOP, i);
@@ -285,7 +285,7 @@ void town_on_spawn(Actor *a, int si) {
 }
 
 // ---------------------------------------------------------------- talk
-enum { TO_NEWS, TO_WHERE, TO_SELF, TO_BYE, TO_PLACE, TO_BACK };
+enum { TO_NEWS, TO_WHERE, TO_SELF, TO_BYE, TO_PLACE, TO_BACK, TO_MORE };
 static struct {
     int actor, ch, nopt, sel, page, asked;
     char who[40], sub[40], line[260], note[60];
@@ -322,17 +322,24 @@ static void main_opts(bool full) {
     add_opt(TO_BYE, 0, "So long.");
 }
 
-static const char *PLACE[] = {"", "general store", "gunsmith", "saloon", "doctor", "bank", "stable", "sheriff", "stage office", "motor works", "trading post", "hotel", "railroad station"};
+static const char *PLACE[] = {"", "general store", "gunsmith", "saloon", "doctor", "bank", "stable", "sheriff", "stage office", "motor works", "trading post", "hotel", "railroad station", "tailor", "armorer"};
 
-static void where_opts(void) {
+// more places than one page holds: the second page is behind "Somewhere else."
+static void where_opts(int page) {
     int t = act[TK.actor].town;
-    TK.nopt = 0; TK.sel = 0; TK.page = 1;
-    static const int ORDER[] = {RO_SHERIFF, RO_STORE, RO_GUNS, RO_SALOON, RO_DOC, RO_STABLE, RO_BANK, RO_STAGE};
-    for (int k = 0; k < 8; k++) {
-        bool have = false;
-        for (int i = 0; i < nbld && !have; i++) have = bld[i].town == t && bld[i].role == ORDER[k];
-        if (have && TK.nopt < 7) { char b[34]; snprintf(b, sizeof b, "The %s.", t == TN_LAZARO && ORDER[k] == RO_SALOON ? "cantina" : t == TN_FORT && ORDER[k] == RO_STORE ? "quartermaster" : PLACE[ORDER[k]]); add_opt(TO_PLACE, ORDER[k], b); }
+    TK.nopt = 0; TK.sel = 0; TK.page = 1 + page;
+    static const int ORDER[] = {RO_SHERIFF, RO_STORE, RO_GUNS, RO_TAILOR, RO_ARMOR, RO_SALOON, RO_DOC, RO_STABLE, RO_BANK, RO_STAGE};
+    int have[10], n = 0;
+    for (int k = 0; k < 10; k++)
+        for (int i = 0; i < nbld; i++) if (bld[i].town == t && bld[i].role == ORDER[k]) { have[n++] = ORDER[k]; break; }
+    int from = 0, to = n;
+    if (n > 7) { from = page ? 6 : 0; to = page ? n : 6; }
+    for (int k = from; k < to; k++) {
+        char b[34];
+        snprintf(b, sizeof b, "The %s.", t == TN_LAZARO && have[k] == RO_SALOON ? "cantina" : t == TN_FORT && have[k] == RO_STORE ? "quartermaster" : PLACE[have[k]]);
+        add_opt(TO_PLACE, have[k], b);
     }
+    if (n > 7 && !page) add_opt(TO_MORE, 0, "Somewhere else.");
     add_opt(TO_BACK, 0, "Never mind.");
 }
 
@@ -347,7 +354,8 @@ static void say_place(int role) {
     if (best < 0) { set_line("Not in this town. Try the next one over."); return; }
     float dx = bld[best].doorX * TILE + 8.f - a->pos.x, dy = (bld[best].y + bld[best].h) * TILE + 8.f - a->pos.y;
     const char *dw = dir_word(dx, dy);
-    static const char *SIGN[] = {"", "barrels out front", "a rifle on the sign", "the swinging doors", "the white door", "bars on the windows", "the corral beside it", "a star on the door", "the stage timetable outside", "", "", "", ""};
+    static const char *SIGN[] = {"", "barrels out front", "a rifle on the sign", "the swinging doors", "the white door", "bars on the windows", "the corral beside it", "a star on the door", "the stage timetable outside", "", "", "", "",
+                                 "the striped awning and the dummy in the window", "the dark shopfront with the breastplate inside"};
     char b[200];
     if (bd < 9 * TILE) snprintf(b, sizeof b, "You're near standing on it. Right there, %s of us. Look for %s.", dw, SIGN[role]);
     else if (bd < 24 * TILE) snprintf(b, sizeof b, "A short walk %s. Look for %s.", dw, SIGN[role]);
@@ -442,6 +450,9 @@ static void say_news(void) {
         "A bear stands up and roars before it comes. That's your one chance to be somewhere else.",
         "Raw meat cooks on any campfire, and cooked meat mends you near as well as a tonic.",
         "An axe will take down mesquite, joshua and cactus out in the open. Mesquite fetches the most.",
+        "The tailor will sell you a hat, a coat, a bandana in any colour you like. Changes how you look and not one thing else.",
+        "An armorer's vest gets hit before you do. Have it mended while it still holds together. That's cheaper than a new one.",
+        "Every town's tailor carries different stock. Perdition's sells the kind of thing you rob a bank in.",
     };
     static const char *OUTLAW_TIPS[] = {
         "Whisper at the trading post buys gold bars and never asks where they came from.",
@@ -530,8 +541,9 @@ static void choose(int i) {
     switch (TK.kind[i]) {
     case TO_NEWS: say_news(); main_opts(true); break;
     case TO_SELF: say_self(); main_opts(true); TK.sel = 2 < TK.nopt ? 2 : 0; break;
-    case TO_WHERE: set_line("Which place?"); where_opts(); break;
-    case TO_PLACE: say_place(TK.arg[i]); where_opts(); TK.sel = i; break;
+    case TO_WHERE: set_line("Which place?"); where_opts(0); break;
+    case TO_PLACE: { int pg = TK.page - 1; say_place(TK.arg[i]); where_opts(pg); TK.sel = i; } break;
+    case TO_MORE: set_line("Where, then?"); where_opts(1); break;
     case TO_BACK: set_line("Anything else?"); main_opts(true); TK.sel = 1; break;
     default: ui_close(); break;
     }

@@ -150,6 +150,72 @@ void test_cmd(const char *c) {
     else if (!strncmp(c, "boom:", 5)) { int dx = 0, dy = 0; sscanf(c + 5, "%d,%d", &dx, &dy); explode((Vector2){P.pos.x + dx, P.pos.y + dy}, 48, 130, true); }
     else if (!strcmp(c, "tpgate")) { P.pos = (Vector2){(roostGateX + 1.5f) * TILE, (roostGateY + 2) * TILE + 8.f}; P.inside = false; update_camera(0, true); fprintf(stderr, "GATE open %d at %d,%d\n", roost_gate_open(), roostGateX, roostGateY); }
     else if (!strcmp(c, "gate")) fprintf(stderr, "GATE open %d blown %d\n", roost_gate_open(), G.gateBlown);
+    else if (!strcmp(c, "wardrobetest")) {
+        // the default outfit, put together at run time, must match the art baked into the atlas pixel for pixel
+        Image im = LoadImage("res/atlas.png");
+        ImageFormat(&im, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+        Color *px = (Color *)im.data;
+        static Color fr[6][256];
+        int bad = 0;
+        for (int m = 0; m < 2; m++) {
+            wardrobe_frames(WEAR_DEFAULT, 0, m, fr);
+            for (int f = 0; f < 6; f++) {
+                const SprRect *s = &SPR[CHSPR[m ? CH_PLAYERM : CH_PLAYER] + f];
+                for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
+                    Color a = px[(s->y + y) * im.width + s->x + x], b = fr[f][y * 16 + x];
+                    if (a.a != b.a || (a.a && (a.r != b.r || a.g != b.g || a.b != b.b))) { if (bad < 6) fprintf(stderr, "WARDROBE differs m%d f%d at %d,%d: atlas %d,%d,%d,%d made %d,%d,%d,%d\n", m, f, x, y, a.r, a.g, a.b, a.a, b.r, b.g, b.b, b.a); bad++; }
+                }
+            }
+        }
+        UnloadImage(im);
+        fprintf(stderr, "WARDROBE default look: %d pixels differ from the baked sprites\n", bad);
+    }
+    else if (!strcmp(c, "lookbook")) {
+        // every piece on the default man, bandana down and up, then the armours, as one picture
+        int n = WEAR_COUNT + ARMOR_COUNT - 1, cols = 11, sc = 5, cw = 16 * sc + 6, chh = 2 * 16 * sc + 10;
+        Image im = GenImageColor(cols * cw, ((n + cols - 1) / cols) * chh, (Color){74, 96, 70, 255});
+        static Color fr[6][256];
+        for (int k = 0; k < n; k++) {
+            unsigned char w[WR_COUNT];
+            memcpy(w, WEAR_DEFAULT, sizeof w);
+            int arm = 0;
+            if (k < WEAR_COUNT) w[WEAR[k].slot] = (unsigned char)k; else arm = k - WEAR_COUNT + 1;
+            for (int m = 0; m < 2; m++) {
+                wardrobe_frames(w, arm, m, fr);
+                for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
+                    Color c2 = fr[0][y * 16 + x];
+                    if (c2.a) ImageDrawRectangle(&im, (k % cols) * cw + 3 + x * sc, (k / cols) * chh + 3 + m * (16 * sc + 2) + y * sc, sc, sc, c2);
+                }
+            }
+        }
+        ExportImage(im, "shots/lookbook.png");
+        UnloadImage(im);
+    }
+    else if (!strncmp(c, "wear:", 5)) wear_put_on(atoi(c + 5));
+    else if (!strncmp(c, "armor:", 6)) armor_put_on(atoi(c + 6));
+    else if (!strncmp(c, "hitme:", 6)) damage_player((float)atof(c + 6), P.pos);
+    else if (!strcmp(c, "look")) fprintf(stderr, "LOOK hat %d outfit %d mask %d face %d armor %d %.0f hp %.0f own %llx\n", P.wear[0], P.wear[1], P.wear[2], P.wear[3], P.armor, P.armorHp, P.hp, P.ownWear);
+    else if (sscanf(c, "townmap:%d", &n) == 1 && n >= 0 && n < NTOWN) {
+        Town *t = &towns[n];
+        for (int y = t->y - 30; y <= t->y + 30; y++) {
+            char row[160]; int k = 0;
+            for (int x = t->x - 50; x <= t->x + 50 && k < 150; x++) {
+                char ch = '.';
+                if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) ch = ' ';
+                else if (bldAt[y][x]) { Building *b = &bld[bldAt[y][x] - 1]; ch = b->role == RO_TAILOR ? 'T' : b->role == RO_ARMOR ? 'A' : b->role == RO_NONE ? 'h' : (char)('0' + b->role % 10); if (tfl[y][x] & TF_DOOR) ch = 'D'; }
+                else if (wal[y][x] == W_CLIFF) ch = '^';
+                else if (wal[y][x]) ch = '#';
+                else if (ter[y][x] == T_WATER) ch = '~';
+                else if (obj[y][x]) ch = PROPDEF[obj[y][x]].col ? 'o' : ',';
+                else if (ter[y][x] == T_BOARD) ch = '+';
+                else if (tfl[y][x] & TF_ROAD) ch = '=';
+                else if (tfl[y][x] & TF_TOWN) ch = ' ';
+                row[k++] = ch;
+            }
+            row[k] = 0;
+            fprintf(stderr, "TM %s\n", row);
+        }
+    }
     else if (!strcmp(c, "shoplist")) ui_test_list();
     else if (!strncmp(c, "objat:", 6)) { int x = 0, y = 0; sscanf(c + 6, "%d,%d", &x, &y); fprintf(stderr, "OBJAT %d,%d = %d (rubble %d stump %d cactstump %d)\n", x, y, obj[y][x], PR_RUBBLE, PR_STUMP, PR_CACTSTUMP); }
     else if (!strncmp(c, "days:", 5)) { G.day += (float)atof(c + 5); }

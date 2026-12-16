@@ -90,6 +90,12 @@ static Color ghostCol;
 void ghost_begin(Color c) { ghostOn = true; ghostCol = c; BeginShaderMode(solidSh); }
 void ghost_end(void) { EndShaderMode(); ghostOn = false; }
 
+// overwrite one 16x16 sprite in the atlas
+void gfx_patch(int id, const Color *px) {
+    if (id < 0 || id >= SPR_COUNT || !atlas.id || SPR[id].w != 16 || SPR[id].h != 16) return;
+    UpdateTextureRec(atlas, (Rectangle){(float)SPR[id].x, (float)SPR[id].y, 16, 16}, px);
+}
+
 void spr(int id, float x, float y, bool flip, Color tint) {
     if (id < 0 || id >= SPR_COUNT) return;
     if (ghostOn) { if (id >= SP_SHADOW && id < SP_SHADOW + SP_SHADOW_N) return; tint = ghostCol; }

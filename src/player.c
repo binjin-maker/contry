@@ -51,6 +51,8 @@ void player_new(void) {
     P.horse = P.veh = P.myVeh = P.carry = -1;
     P.holdupTgt = P.tieTgt = -1;
     P.curBld = -1;
+    wardrobe_new();
+    wardrobe_apply();
     P.pos = (Vector2){(towns[TN_GULCH].x - 40) * TILE, (towns[TN_GULCH].y + 1) * TILE + 8};
     P.myHorse = horse_spawn(0, (Vector2){P.pos.x - 26, P.pos.y + 4}, HO_PLAYER);
 }
@@ -65,6 +67,7 @@ float player_speed(void) {
     float s = P.sprint ? 106 : 76;
     if (P.carry >= 0) s *= 0.68f;
     if (WDEF[cur_wpn()].flags & WF_HEAVY) s *= 0.78f;
+    s *= 1 - armor_slow();
     return s * terrain_speed(P.pos, 0);
 }
 
@@ -264,7 +267,7 @@ static void find_interact(void) {
     if (P.carry >= 0 && P.curBld >= 0 && bld[P.curBld].role == RO_SHERIFF && bld[P.curBld].keeper >= 0 && spawns[bld[P.curBld].keeper].actor >= 0 && keeper_ok(&act[spawns[bld[P.curBld].keeper].actor]))
         a = &act[spawns[bld[P.curBld].keeper].actor];
     if (a && (a->role == RO_SHERIFF || vdist(a->pos, P.pos) < 24 || line_clear((Vector2){P.pos.x, P.pos.y - 6}, (Vector2){a->pos.x, a->pos.y - 6}))) {
-        static const char *RN[] = {"", "Shop", "Gunsmith", "Bartender", "Doctor", "Teller", "Stablemaster", "Sheriff", "Stage line", "Mechanic", "Fence", "Hotel", "Ticket clerk"};
+        static const char *RN[] = {"", "Shop", "Gunsmith", "Bartender", "Doctor", "Teller", "Stablemaster", "Sheriff", "Stage line", "Mechanic", "Fence", "Hotel", "Ticket clerk", "Tailor", "Armorer"};
         IT.kind = IN_TALK; IT.idx = (int)(a - act);
         snprintf(IT.text, sizeof IT.text, "[E] %s", a->role == RO_SHERIFF && bounty_can_turn_in() ? "Turn in bounty" : RN[a->role]);
         return;
@@ -646,6 +649,7 @@ void player_update(float dt) {
     }
     if (P.invT > 0) P.invT -= dt;
     if (P.hurtFlash > 0) P.hurtFlash -= dt;
+    if (P.armorFlash > 0) P.armorFlash -= dt;
     if (P.fireCd > 0) P.fireCd -= dt;
     if (P.recoil > 0) P.recoil -= dt * 7;
     if (P.meleeT > 0) P.meleeT -= dt;
@@ -683,7 +687,7 @@ void player_update(float dt) {
     if (P.deadeye) { P.eye -= dt * 26; if (P.eye <= 0) { P.eye = 0; P.deadeye = false; } }
     else P.eye = fminf(P.eyeMax, P.eye + dt * 3.5f);
 
-    if (kpress(KEY_B)) { P.masked = !P.masked; sfx(SFX_swap, 0.3f, 1.5f); ui_msg(P.masked ? "Bandana up. Witnesses won't pin a name on you so easy." : "Bandana down."); }
+    if (kpress(KEY_B)) { P.masked = !P.masked; sfx(SFX_swap, 0.3f, 1.5f); ui_msg(WEAR[P.wear[WR_MASK]].a == MK_SACK ? (P.masked ? "Hood on. Witnesses won't pin a name on you so easy." : "Hood off.") : P.masked ? "Bandana up. Witnesses won't pin a name on you so easy." : "Bandana down."); }
     if (kpress(KEY_T) && P.tonics > 0 && P.hp < P.hpMax) { P.tonics--; P.hp = fminf(P.hpMax, P.hp + 50); sfx(SFX_heal, 0.6f, 1); part_burst((Vector2){P.pos.x, P.pos.y - 8}, 8, 30, 0.6f, 2, rgba(120, 255, 140, 255), PA_DOT); }
     static float campT;
     if (kdown(KEY_C) && P.horse < 0 && P.veh < 0 && !P.inside) {

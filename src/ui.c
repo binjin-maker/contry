@@ -63,6 +63,7 @@ static int role_icon(int role) {
     switch (role) {
     case RO_SHERIFF: return MI_LAW; case RO_BANK: return MI_BANK; case RO_STORE: return MI_STORE; case RO_GUNS: return MI_GUN; case RO_STABLE: return MI_STABLE;
     case RO_DOC: return MI_DOC; case RO_SALOON: case RO_HOTEL: return MI_SALOON; case RO_STAGE: return MI_STAGE; case RO_GARAGE: return MI_CAR; case RO_FENCE: return MI_FENCE;
+    case RO_TAILOR: return MI_TAILOR; case RO_ARMOR: return MI_ARMOR;
     }
     return -1;
 }
@@ -72,7 +73,7 @@ void minimap_draw(float x, float y, int size) {
     float ptx = P.pos.x / TILE, pty = P.pos.y / TILE;
     float sx = floorf(ptx - size / 2.f), sy = floorf(pty - size / 2.f);
     DrawTexturePro(mapTex, (Rectangle){sx, sy, (float)size, (float)size}, (Rectangle){x, y, (float)size, (float)size}, (Vector2){0, 0}, 0, WHITE);
-    BeginScissorMode((int)x * VSCALE, (int)y * VSCALE, size * VSCALE, size * VSCALE);
+    BeginScissorMode((int)x, (int)y, size, size);   // in the virtual screen's own pixels: this is drawn into the render target
     for (int i = 0; i < nbld; i++) {
         Building *b = &bld[i];
         int ic = role_icon(b->role);
@@ -210,20 +211,24 @@ void ui_hud(void) {
         DrawRectangle(0, 0, VW, VH, rgba(255, 190, 110, 26));
         for (int i = 0; i < 5; i++) DrawRectangleLines(i, i, VW - i * 2, VH - i * 2, rgba(255, 170, 70, 90 - i * 16));
     }
-    panel(4, 4, 92, 40, UI_BG, UI_BD);
-    stat_bar(8, 8, 0, P.hp, P.hpMax, rgba(230, 60, 70, 255), true);
-    stat_bar(8, 20, 1, P.eye, P.eyeMax, rgba(255, 176, 48, 255), false);
-    stat_bar(8, 32, 2, P.stam < 0 ? 0 : P.stam, 100, rgba(110, 208, 112, 255), false);
+    // armour, when there is any, sits over the health it is saving
+    bool arm = P.armor && P.armorHp > 0;
+    float oy = arm ? 12 : 0;
+    panel(4, 4, 92, 40 + oy, UI_BG, UI_BD);
+    if (arm) stat_bar(8, 8, 5, P.armorHp, ARMORS[P.armor].hp, P.armorFlash > 0 ? WHITE : rgba(150, 172, 210, 255), true);
+    stat_bar(8, 8 + oy, 0, P.hp, P.hpMax, rgba(230, 60, 70, 255), true);
+    stat_bar(8, 20 + oy, 1, P.eye, P.eyeMax, rgba(255, 176, 48, 255), false);
+    stat_bar(8, 32 + oy, 2, P.stam < 0 ? 0 : P.stam, 100, rgba(110, 208, 112, 255), false);
     // money and law
-    panel(4, 47, 92, G.heat > 0 || G.bounty >= 1 ? 30 : 16, UI_BG, G.heat > 0 ? rgba(230, 70, 60, 255) : UI_BD);
-    spr_ui(SP_ICON + 3, 8, 51, WHITE);
-    text(TextFormat("%d", P.money), 18, 50, 10, rgba(140, 240, 140, 255));
-    if (P.tonics > 0) { spr_ui(SP_PICK + PK_TONIC - 1, 62, 50, WHITE); text(TextFormat("%d", P.tonics), 71, 50, 10, UI_TXT); }
+    panel(4, 47 + oy, 92, G.heat > 0 || G.bounty >= 1 ? 30 : 16, UI_BG, G.heat > 0 ? rgba(230, 70, 60, 255) : UI_BD);
+    spr_ui(SP_ICON + 3, 8, 51 + oy, WHITE);
+    text(TextFormat("%d", P.money), 18, 50 + oy, 10, rgba(140, 240, 140, 255));
+    if (P.tonics > 0) { spr_ui(SP_PICK + PK_TONIC - 1, 62, 50 + oy, WHITE); text(TextFormat("%d", P.tonics), 71, 50 + oy, 10, UI_TXT); }
     if (G.heat > 0 || G.bounty >= 1) {
-        for (int i = 0; i < 5; i++) spr_ui(SP_WSTAR + (i < G.heat ? (((int)(gtime * 4) & 1) && G.seenT < 1 ? 2 : 0) : 1), 7 + i * 9, 63, WHITE);
-        if (G.bounty >= 1) text(TextFormat("$%d", (int)G.bounty), 56, 63, 10, rgba(255, 110, 90, 255));
+        for (int i = 0; i < 5; i++) spr_ui(SP_WSTAR + (i < G.heat ? (((int)(gtime * 4) & 1) && G.seenT < 1 ? 2 : 0) : 1), 7 + i * 9, 63 + oy, WHITE);
+        if (G.bounty >= 1) text(TextFormat("$%d", (int)G.bounty), 56, 63 + oy, 10, rgba(255, 110, 90, 255));
     }
-    if (P.masked) text("MASKED", 8, G.heat > 0 || G.bounty >= 1 ? 80 : 66, 10, rgba(255, 120, 100, 255));
+    if (P.masked) text("MASKED", 8, (G.heat > 0 || G.bounty >= 1 ? 80 : 66) + oy, 10, rgba(255, 120, 100, 255));
     if (G.heat > 0 && G.seenT > 2) {
         float esc = 15 + 4 * G.heat;
         bar(VW / 2.f - 40, 6, 80, 6, 1 - G.seenT / esc, rgba(230, 70, 60, 255), rgba(54, 40, 44, 255));
@@ -300,7 +305,7 @@ void ui_hud(void) {
             float ex = VW / 2.f + cosf(a) * (VW / 2.f - 26), ey = VH / 2.f + sinf(a) * (VH / 2.f - 26);
             // keep it off the panels in the corners
             if (ex > VW - 78 && ey < 138) ex = VW - 78;
-            if (ex < 104 && ey < 68) ex = 104;
+            if (ex < 104 && ey < 94) ex = 104;
             if (ex > VW - 118 && ey > VH - 46) ey = VH - 46;
             Vector2 t0 = {ex + cosf(a) * 6, ey + sinf(a) * 6}, t1 = {ex + cosf(a + 2.5f) * 5, ey + sinf(a + 2.5f) * 5}, t2 = {ex + cosf(a - 2.5f) * 5, ey + sinf(a - 2.5f) * 5};
             DrawTriangle(t0, t2, t1, rgba(255, 90, 70, 230));

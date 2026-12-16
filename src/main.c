@@ -104,6 +104,8 @@ void game_continue(void) {
     if (!save_read()) { game_new(); return; }
     G.state = ST_PLAY;
     spawnNow = true;
+    for (int k = 0; k < WR_COUNT; k++) wear_give(P.wear[k]);
+    wardrobe_apply();
     story_spawn_check();
     update_camera(0, true);
     G.fade = 1; G.fadeDir = -1;

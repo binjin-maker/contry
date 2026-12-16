@@ -59,6 +59,7 @@ static const unsigned char BLD_ROLE[BK_COUNT] = {
     [BK_SHERIFF] = RO_SHERIFF, [BK_MARSHAL] = RO_SHERIFF, [BK_SALOON] = RO_SALOON, [BK_CANTINA] = RO_SALOON, [BK_STORE] = RO_STORE, [BK_TIENDA] = RO_STORE,
     [BK_GUNSMITH] = RO_GUNS, [BK_BANK] = RO_BANK, [BK_BIGBANK] = RO_BANK, [BK_DOCTOR] = RO_DOC, [BK_STABLE] = RO_STABLE, [BK_DEPOT] = RO_STAGE,
     [BK_GARAGE] = RO_GARAGE, [BK_PAWN] = RO_FENCE, [BK_STATION] = RO_STAGE, [BK_HOTEL] = RO_HOTEL,
+    [BK_TAILOR] = RO_TAILOR, [BK_SASTRE] = RO_TAILOR, [BK_ARMORY] = RO_ARMOR, [BK_ARMERIA] = RO_ARMOR,
 };
 
 // ---------------------------------------------------------------- noise
@@ -135,6 +136,7 @@ static int prop_for(char ch) {
     case 'f': return PR_STOVE; case 'B': return PR_BARS; case 'C': return PR_CELLDOOR; case 'V': return PR_VAULT; case 'S': return PR_SAFE;
     case 'x': return PR_CRATE; case 'q': return PR_BARREL; case 'h': return PR_HAY; case 'w': return PR_DRAWERS; case 'e': return PR_PEW; case 'a': return PR_ALTAR;
     case 'v': return PR_ANVIL; case 'F': return PR_FENCE_V; case 'l': return PR_STRONGBOX; case '_': return PR_BLOCKLOW;
+    case 'M': return PR_MANNEQUIN; case 'U': return PR_ARMORSTAND;
     }
     return 0;
 }
@@ -183,6 +185,7 @@ static int place_building(int kind, int x, int y, int town, int tint, bool peopl
                 case RO_BANK: t = AT_BANKER; break; case RO_STABLE: case RO_GARAGE: t = AT_SMITH; break;
                 case RO_SHERIFF: t = kind == BK_MARSHAL ? AT_MARSHAL : AT_SHERIFF; break;
                 case RO_STAGE: case RO_HOTEL: t = AT_CLERK; break; case RO_FENCE: t = AT_FENCE; break;
+                case RO_TAILOR: t = AT_TAILOR; break; case RO_ARMOR: t = AT_ARMORER; break;
                 }
                 int si = add_spawn(t, tx, ty, nbld, town, 255, role, SF_INSIDE);
                 if (b->keeper < 0) b->keeper = (short)si;
@@ -697,6 +700,49 @@ static void gen_map_texture(void) {
     UnloadImage(im);
 }
 
+// ---------------------------------------------------------------- the tailor and the armourer
+// They came to town after the map was drawn. Each is set down last, on a plot nothing else wanted, without one
+// throw of the world's dice, so every older save finds its world just as it left it, plus two new shopfronts.
+static bool plot_ok(int x, int y, int w, int h, int ti) {
+    if (!rect_free(x, y, w, h + 1, 2)) return false;
+    for (int yy = y - 1; yy <= y + h + 1; yy++)
+        for (int xx = x - 1; xx <= x + w; xx++) {
+            if (!inb(xx, yy)) return false;
+            int o = obj[yy][xx];
+            if (o && !(o >= PR_CACTUS1 && o <= PR_ROCK3)) return false;   // only brush and small rock may be cleared
+        }
+    (void)ti;
+    return true;
+}
+
+static void gen_trades(void) {
+    static const short KIND[NTOWN][2] = {{BK_TAILOR, BK_ARMORY}, {BK_TAILOR, BK_ARMORY}, {BK_SASTRE, BK_ARMERIA}, {BK_TAILOR, BK_ARMORY}, {-1, -1}};
+    for (int ti = 0; ti < NTOWN; ti++)
+        for (int k = 0; k < 2; k++) {
+            int kind = KIND[ti][k];
+            if (kind < 0) continue;
+            const BldDef *d = &BLD[kind];
+            Town *t = &towns[ti];
+            int bx = -1, by = -1; float best = 1e9f;
+            for (int y = t->y - t->r; y <= t->y + t->r; y++)
+                for (int x = t->x - t->r; x <= t->x + t->r - d->w; x++) {
+                    if (!plot_ok(x, y, d->w, d->h, ti)) continue;
+                    // near the middle of town, and the two of them on opposite sides of it
+                    float dx = x + d->w / 2.f - (t->x + (k ? 7 : -7)), dy = y + d->h - (t->y + 1);
+                    float sc = fabsf(dx) + fabsf(dy) * 1.4f;
+                    if (sc < best) { best = sc; bx = x; by = y; }
+                }
+            if (bx < 0) { TraceLog(LOG_WARNING, "TRADES: no plot for kind %d in town %d", kind, ti); continue; }
+            for (int yy = by - 1; yy <= by + d->h + 1; yy++) for (int xx = bx - 1; xx <= bx + d->w; xx++) obj[yy][xx] = 0;
+            int bi = place_building(kind, bx, by, ti, ti == TN_COPPER ? 2 : ti == TN_PERDITION ? 1 : 0, true);
+            if (bi < 0) continue;
+            // a doorstep of boards, as the other shops have
+            int dxs = bld[bi].doorX, dys = by + d->h;
+            for (int xx = dxs - 1; xx <= dxs + 1; xx++) if (inb(xx, dys) && !bldAt[dys][xx] && ter[dys][xx] != T_ROAD) ter[dys][xx] = T_BOARD;
+            TraceLog(LOG_INFO, "TRADES: %s in %s at %d,%d", d->name, t->name, bx, by);
+        }
+}
+
 static bool worldReady;
 void world_map_refresh(void) { if (worldReady) gen_map_texture(); }
 
@@ -769,6 +815,7 @@ void world_gen(void) {
                 if (inb(x, y) && !bldAt[y][x] && (x == bb->doorX || (tfl[bb->y + bb->h - 1][x] & TF_DOOR))) { if (obj[y][x] && PROPDEF[obj[y][x]].col) obj[y][x] = 0; if (wal[y][x] == W_CLIFF) wal[y][x] = 0; }
     }
     for (int i = 0; i < 26; i++) add_spawn(AT_VULTURE, wri(40, MAP_W - 40), wri(40, MAP_H - 40), -1, 255, 255, 0, SF_WANDER);
+    gen_trades();
     worldReady = true;
     gen_map_texture();
     resources_place();

@@ -121,6 +121,13 @@ void damage_player(float dmg, Vector2 from) {
         if (dmg <= 0) return;
     }
     if (P.horse >= 0 && rand() % 100 < 30) horses[P.horse].hp -= dmg * 0.6f;
+    dmg = armor_absorb(dmg);
+    if (dmg <= 0) {   // the armour took all of it
+        P.invT = 0.14f; P.regenT = 0; G.combatT = 6;
+        shake_add(2);
+        G.flashT = 0.08f; G.flashCol = rgba(210, 220, 240, 46);
+        return;
+    }
     P.hp -= dmg;
     P.hurtFlash = 0.35f;
     P.invT = 0.14f;

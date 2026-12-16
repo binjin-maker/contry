@@ -436,6 +436,12 @@ def minecart():
     ell(im, 2, 8, 6, 12, hx("3a3440")); ell(im, 9, 8, 13, 12, hx("3a3440"))
     return outline(im)
 prop("MINECART", minecart(), 3)
+prop("MANNEQUIN", outline(ascii_img([
+    "...hhhh...", "..hhhhhh..", ".HHHHHHHH.", "....ww....", "..aaaaaa..", ".aaAaaAaa.", ".aaAyyAaa.", ".aaAaaAaa.", "..aaaaaa..", "....dd....", "....dd....", "..dddddd.."],
+    {"h": hx("3a3040"), "H": hx("26202c"), "w": hx("c8a070"), "a": hx("7a3a6a"), "A": hx("5a2a4e"), "y": hx("d8a830"), "d": hx("6b4a32")})), 1, 4)
+prop("ARMORSTAND", outline(ascii_img([
+    "....ww....", "..mmmmmm..", ".mMmmmmMm.", ".mmMMMMmm.", ".mmmMMmmm.", "..mmmmmm..", "...mmmm...", "....dd....", "....dd....", "..dddddd.."],
+    {"w": hx("c8a070"), "m": hx("a8acb8"), "M": hx("e0e4f0"), "d": hx("6b4a32")})), 1, 4)
 prop("ANVIL", outline(ascii_img(["ssssssssss..", ".SSSSSSSSSss", "..sSSSSSs...", "...sSSs.....", "...sSSs.....", "..ssSSss....", ".wwwwwwww...", ".wdwwwwdw..."], {"s": hx("5a5a66"), "S": hx("7a7a88"), "w": WD, "d": WDD})), 1, 4)
 prop("ORE", outline(ascii_img(["....ss.gg...", "..ssSs.gGg..", ".sSssssggs..", "sSsgGssssSs.", "ssssggsSssss"], {"s": hx("76727e"), "S": hx("9a96a2"), "g": hx("d8a830"), "G": hx("ffe070")})), 1, 4)
 def ore_node(fleck, hi, rock="807c88", rock2="a4a0ac", dark="5c5864"):

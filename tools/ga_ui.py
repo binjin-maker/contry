@@ -205,6 +205,7 @@ group("ICON", [
     outline(ascii_img([".ggggg.", "gg...gg", "gg...gg", "gg...gg", "gg...gg", "g.....g"], P(dict(g="6fd070")))),
     outline(ascii_img(["..y..", ".yyyy", "yy...", ".yyy.", "...yy", "yyyy.", "..y.."], P(dict(y="7ad060")))),
     outline(ascii_img([".www.", "wwwww", "wewew", "wwwww", ".w.w."], P(dict(w="f0e8e0", e="1b1424")))),
+    outline(ascii_img(["mmmMmmm", "mmmMmmm", "mmMMMmm", "mmmMmmm", ".mmMmm.", "..mmm..", "...m..."], P(dict(m="9aa6c0", M="e0e8f8")))),
 ], 0, 0)
 def star(col, col2, n=9):
     im = new(n, n); c = (n - 1) / 2
@@ -246,6 +247,8 @@ MI = [
     ("CAR", [".rrr.", "rrrrr", "k.k.k"], dict(r="e05a4a", k="e8e0c8")),
     ("FORT", ["b.b.b", "bbbbb", "bbbbb", "bdbdb"], dict(b="8ab0e0", d="2f3a5a")),
     ("LOOT", ["yyyyy", "ybbby", "yyyyy", "bbbbb"], dict(y="ffd84a", b="9a5a2e")),
+    ("TAILOR", [".ppp.", ".ppp.", "ppppp", ".....", ".ttt."], dict(p="d080c0", t="e8dcc0")),
+    ("ARMOR", ["mmmmm", "mmMmm", "mmMmm", ".mmm.", "..m.."], dict(m="a8b4d0", M="f0f4ff")),
 ]
 group("MINI", [outline(ascii_img(r, P(p))) for _, r, p in MI])
 defines.append("enum { " + ", ".join(f"MI_{k}" for k, _, _ in MI) + ", MI_COUNT };")

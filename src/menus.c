@@ -8,7 +8,7 @@ static const Color UI_GOLD = {255, 214, 90, 255};
 
 enum { IK_LEAVE, IK_AMMO_P, IK_AMMO_R, IK_AMMO_S, IK_TONIC, IK_KNIVES, IK_DYN, IK_VIGOR, IK_EYE, IK_WEAPON, IK_HORSE, IK_HORSE_GET, IK_VEH, IK_VEH_GET, IK_REPAIR,
        IK_TRAVEL, IK_ROOM, IK_DRINK, IK_HEAL, IK_DEPOSIT, IK_WITHDRAW, IK_TURNIN, IK_PAYBOUNTY, IK_BOARD, IK_NEXT, IK_SELLGOLD, IK_REST_MORN, IK_REST_NIGHT, IK_DUEL, IK_BRIBE,
-       IK_GUNS, IK_BACK, IK_TOOL, IK_SACK, IK_SELL, IK_SELLALL, IK_COOK };
+       IK_GUNS, IK_BACK, IK_TOOL, IK_SACK, IK_SELL, IK_SELLALL, IK_COOK, IK_WEAR, IK_ARMOR, IK_MEND, IK_CLOTHES };
 typedef struct { char name[44], desc[100]; int price, kind, arg, spr; bool ok; } Item;
 #define MAX_ITEMS 64
 #define SHOP_VIS 11
@@ -44,6 +44,28 @@ static void add_gun(int w, bool sell) {
     else if (own) snprintf(it->name, sizeof it->name, "%s  (yours - %s)", d->name, slot);
 }
 
+static void add_wear(int id, bool sell) {
+    const WearDef *w = &WEAR[id];
+    bool own = wear_owned(id), on = P.wear[w->slot] == id;
+    Item *it = add(IK_WEAR, id, own || !sell ? 0 : pr(w->price), "", w->desc, !on);
+    snprintf(it->name, sizeof it->name, "%s: %s%s", WEAR_SLOT[w->slot], w->name, on ? "  (on)" : own ? "  (yours)" : "");
+}
+
+static void add_armor(int t) {
+    if (P.armor && P.armorHp > 0) {
+        int c = armor_mend_cost();
+        add(IK_MEND, 0, c ? pr(c) : 0, TextFormat("Mend your %s", ARMORS[P.armor].name), c ? TextFormat("%d of %d left. Mended, it is as good as new.", (int)ceilf(P.armorHp), ARMORS[P.armor].hp) : "Not a mark on it.", c > 0)->spr = SP_ICON + 5;
+    }
+    for (int a = 1; a < ARMOR_COUNT; a++) {
+        const ArmorDef *d = &ARMORS[a];
+        if (t < 0 || !(d->stock & (1 << t))) continue;
+        bool same = P.armor == a && P.armorHp >= d->hp;
+        Item *it = add(IK_ARMOR, a, pr(d->price), same ? TextFormat("%s  (on)", d->name) : d->name,
+                       TextFormat("%s Takes %d damage before it breaks.%s", d->desc, d->hp, P.armor && P.armor != a && P.armorHp > 0 ? " Replaces what you have on." : ""), !same);
+        it->spr = SP_ICON + 5;
+    }
+}
+
 static void build(void) {
     bool noLeave = false;
     nitems = 0;
@@ -55,6 +77,7 @@ static void build(void) {
         if (t == TN_FORT) {
             snprintf(uiSub, sizeof uiSub, "Army surplus, sold as seen.");
             for (int k = 0; k < GUN_ORDER_N; k++) if (WDEF[GUN_ORDER[k]].stock & ST_F) add_gun(GUN_ORDER[k], true);
+            add_armor(t);
         }
         add(IK_AMMO_P, 0, pr(4), "Pistol rounds x12", TextFormat("You have %d.", P.ammo[AM_PISTOL]), true);
         add(IK_AMMO_R, 0, pr(5), "Rifle rounds x8", TextFormat("You have %d.", P.ammo[AM_RIFLE]), true);
@@ -179,6 +202,26 @@ static void build(void) {
         add(IK_BOARD, 0, 0, "Bounty board", "See who's wanted.", G.bounty < 1);
         add(IK_NEXT, 0, 0, "What's my next move?", "", true);
         break;
+    case RO_TAILOR:
+        snprintf(uiTitle, sizeof uiTitle, t == TN_LAZARO ? "SASTRE" : "TAILOR");
+        snprintf(uiSub, sizeof uiSub, "What is yours you can change into for nothing.");
+        for (int s = 0; s < WR_COUNT; s++)
+            for (int i = 0; i < WEAR_COUNT; i++) if (WEAR[i].slot == s && (wear_owned(i) || (t >= 0 && (WEAR[i].stock & (1 << t))))) add_wear(i, true);
+        break;
+    case RO_ARMOR:
+        snprintf(uiTitle, sizeof uiTitle, t == TN_LAZARO ? "ARMERIA" : "ARMORER");
+        if (P.armor && P.armorHp > 0) snprintf(uiSub, sizeof uiSub, "You have on: %s, %d of %d.", ARMORS[P.armor].name, (int)ceilf(P.armorHp), ARMORS[P.armor].hp);
+        else snprintf(uiSub, sizeof uiSub, "It gets hit before you do, until it breaks.");
+        add_armor(t);
+        break;
+    case -4:
+        snprintf(uiTitle, sizeof uiTitle, "YOUR CLOTHES");
+        snprintf(uiSub, sizeof uiSub, "Everything you own is in the saddlebag.");
+        for (int s = 0; s < WR_COUNT; s++)
+            for (int i = 0; i < WEAR_COUNT; i++) if (WEAR[i].slot == s && wear_owned(i)) add_wear(i, false);
+        add(IK_BACK, 0, 0, "Back", "", true);
+        noLeave = true;
+        break;
     case -3:
         snprintf(uiTitle, sizeof uiTitle, "YOUR GUNS");
         snprintf(uiSub, sizeof uiSub, "One on the hip, one on your back.");
@@ -191,6 +234,7 @@ static void build(void) {
         add(IK_REST_MORN, 0, 0, "Sleep until morning", "Full health. Saves your game.", true);
         add(IK_REST_NIGHT, 0, 0, "Wait until nightfall", "Fewer eyes after dark.", true);
         add(IK_GUNS, 0, 0, "Your guns", "Unroll the bedroll and pick what you carry.", true);
+        add(IK_CLOTHES, 0, 0, "Your clothes", "Change hat, clothes, bandana and the rest.", true);
         if (inv_count(IT_MEAT)) add(IK_COOK, 0, 0, TextFormat("Cook your meat (%d)", inv_count(IT_MEAT)), "Cooked meat mends 30 health apiece. Eat it from your pack (I).", true);
         break;
     }
@@ -263,6 +307,10 @@ static void buy(int idx) {
     case IK_SELL: inv_take(it->arg, inv_count(it->arg)); break;
     case IK_SELLALL: for (int k = 1; k < IT_COUNT; k++) if (ITEM[k].kind != IKD_TOOL && ITEM[k].kind != IKD_FOOD) inv_take(k, inv_count(k)); break;
     case IK_COOK: { int n = inv_count(IT_MEAT); inv_take(IT_MEAT, n); inv_add(IT_COOKED, n); sfx(SFX_heal, 0.4f, 0.8f); ui_msg(TextFormat("%d cooked. Eat it from your pack (I).", n)); } break;
+    case IK_WEAR: wear_put_on(it->arg); if (!it->price) { charge = false; sfx(SFX_menu_sel, 0.5f, 1.2f); } break;
+    case IK_ARMOR: armor_put_on(it->arg); break;
+    case IK_MEND: P.armorHp = ARMORS[P.armor].hp; break;
+    case IK_CLOTHES: uiRole = -4; G.uiSel = 0; G.uiScroll = 0; build(); return;
     case IK_GUNS: uiRole = -3; G.uiSel = 0; G.uiScroll = 0; build(); return;
     case IK_BACK: uiRole = -2; G.uiSel = 0; G.uiScroll = 0; build(); return;
     case IK_HORSE: {
@@ -332,7 +380,7 @@ static void buy(int idx) {
     build();
 }
 
-bool ui_resting(void) { return G.ui == UI_SHOP && (uiRole == -2 || uiRole == -3); }
+bool ui_resting(void) { return G.ui == UI_SHOP && (uiRole == -2 || uiRole == -3 || uiRole == -4); }
 
 void ui_open(int role, int bldi) {
     if (role == -2) {
@@ -485,6 +533,23 @@ static void draw_shop(void) {
     y = ly + vis * 13 + (nitems > vis ? 6 : 0);
     DrawRectangle((int)px + 6, (int)y + 2, pw - 12, 1, UI_BD);
     text_wrap(items[G.uiSel].desc, px + 8, y + 6, pw - 16, 10, UI_DIM, true);
+    // how you would look with the row under the cursor
+    Item *cur = &items[G.uiSel];
+    if (uiRole == RO_TAILOR || uiRole == RO_ARMOR || uiRole == -4 || cur->kind == IK_ARMOR || cur->kind == IK_MEND) {
+        unsigned char w[WR_COUNT];
+        memcpy(w, P.wear, sizeof w);
+        int arm = P.armorHp > 0 ? P.armor : 0;
+        if (cur->kind == IK_WEAR) w[WEAR[cur->arg].slot] = (unsigned char)cur->arg;
+        if (cur->kind == IK_ARMOR) arm = cur->arg;
+        wardrobe_preview(w, arm);
+        float fx = px + pw + 4, fw = 58;
+        if (fx + fw > VW - 2) fx = VW - 2 - fw;
+        panel(fx, py, fw, 136, UI_BG, UI_BD);
+        spr_ui_scaled(SP_C_PREVIEW, fx + 5, py + 6, 3, WHITE);
+        text_c("down", fx + fw / 2, py + 55, 10, UI_DIM);
+        spr_ui_scaled(SP_C_PREVIEW + 1, fx + 5, py + 70, 3, WHITE);
+        text_c("B: up", fx + fw / 2, py + 119, 10, UI_DIM);
+    }
 }
 
 static void draw_board(void) {

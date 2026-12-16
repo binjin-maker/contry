@@ -9,7 +9,7 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.4.1"
+#define GAME_VERSION "1.5.0"
 #define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
@@ -65,14 +65,15 @@ enum {
     AT_BANDIT, AT_RIFLEMAN, AT_SHOTGUNNER, AT_BRUTE, AT_KNIFER, AT_DYNAMITER, AT_SHARP, AT_BHUNTER, AT_GATLING,
     AT_PETE, AT_DOLORES, AT_MADDOG, AT_PREACHER, AT_IKE, AT_ROSA, AT_CRANE,
     AT_SNAKE, AT_COYOTE, AT_COUGAR, AT_WOLF, AT_COW, AT_CHICKEN, AT_VULTURE,
-    AT_RABBIT, AT_PRONGHORN, AT_BOAR, AT_BISON, AT_BEAR, AT_COUNT
+    AT_RABBIT, AT_PRONGHORN, AT_BOAR, AT_BISON, AT_BEAR,
+    AT_TAILOR, AT_ARMORER, AT_COUNT
 };
 enum { AF_KEEPER = 1, AF_ARMED = 2, AF_BOSS = 4, AF_TARGET = 8, AF_PURSUER = 16, AF_ANGRY = 32, AF_ROBBED = 64, AF_STATIC = 128,
        AF_HEAVY = 256, AF_NOFLEE = 512, AF_AMBUSH = 1024, AF_TRAVELER = 2048, AF_NOLOOT = 4096, AF_ESCORT = 8192, AF_STORY = 16384 };
 // ai states
 enum { AS_IDLE, AS_WANDER, AS_FLEE, AS_COWER, AS_FIGHT, AS_HUNT, AS_SURRENDER, AS_DOWN, AS_TIED, AS_CARRIED, AS_DEAD, AS_SIT, AS_RETURN, AS_JAILED, AS_RIDE };
 // roles of keepers (what E does)
-enum { RO_NONE, RO_STORE, RO_GUNS, RO_SALOON, RO_DOC, RO_BANK, RO_STABLE, RO_SHERIFF, RO_STAGE, RO_GARAGE, RO_FENCE, RO_HOTEL, RO_STATION };
+enum { RO_NONE, RO_STORE, RO_GUNS, RO_SALOON, RO_DOC, RO_BANK, RO_STABLE, RO_SHERIFF, RO_STAGE, RO_GARAGE, RO_FENCE, RO_HOTEL, RO_STATION, RO_TAILOR, RO_ARMOR };
 // weapons
 enum { WC_PISTOL, WC_RIFLE, WC_SHOTGUN, WC_THROW, WC_LASSO, WC_GATLING };
 enum { AM_PISTOL, AM_RIFLE, AM_SHELL, AM_NONE };
@@ -249,6 +250,20 @@ typedef struct {
     float postedDay;
 } Bounty;
 
+// wardrobe.c
+enum { WR_HAT, WR_OUTFIT, WR_MASK, WR_FACE, WR_COUNT };
+enum { MK_BANDANA, MK_SKULL, MK_SACK };
+enum { FK_NONE, FK_STACHE, FK_BEARD, FK_PATCH, FK_CIGAR };
+enum { AL_NONE, AL_LEATHER, AL_BISON, AL_STEEL, AL_BOILER };
+#define WEAR_COUNT 33
+#define ARMOR_COUNT 6
+typedef struct { const char *name, *desc; short price; unsigned char slot, stock, a; unsigned c[6]; } WearDef;
+typedef struct { const char *name, *desc; short price, hp; unsigned char look, stock; float slow; } ArmorDef;
+extern const WearDef WEAR[WEAR_COUNT];
+extern const unsigned char WEAR_DEFAULT[WR_COUNT];
+extern const char *const WEAR_SLOT[WR_COUNT];
+extern const ArmorDef ARMORS[ARMOR_COUNT];
+
 typedef struct {
     Vector2 pos, vel;
     float aim;
@@ -271,6 +286,9 @@ typedef struct {
     int lassoHit, hpUp, eyeUp, holdupTgt, curBld, tieTgt;
     Vector2 camp;
     bool campOn;
+    unsigned char wear[WR_COUNT], armor;
+    float armorHp, armorFlash;
+    unsigned long long ownWear;
 } Player;
 
 typedef struct {
@@ -429,6 +447,18 @@ void inv_open(void);
 void inv_update(void);
 void inv_draw(void);
 void resources_place(void);
+void wardrobe_apply(void);
+void wardrobe_preview(const unsigned char wear[WR_COUNT], int armor);
+void wardrobe_frames(const unsigned char wear[WR_COUNT], int armor, bool masked, Color out[6][256]);
+void wardrobe_new(void);
+bool wear_owned(int id);
+void wear_give(int id);
+void wear_put_on(int id);
+void armor_put_on(int id);
+float armor_slow(void);
+int armor_mend_cost(void);
+float armor_absorb(float dmg);
+void gfx_patch(int id, const Color *px);
 void resources_update(float dt);
 void resources_save(FILE *f);
 void resources_restore(int x, int y, float day);
