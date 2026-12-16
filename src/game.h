@@ -9,7 +9,7 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.5.0"
+#define GAME_VERSION "1.6.0"
 #define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
@@ -291,6 +291,16 @@ typedef struct {
     unsigned long long ownWear;
 } Player;
 
+// trailer.c
+#define TR_KINDS 2
+#define TR_CAP 4
+#define TR_SLOTS 16
+typedef struct { const char *name, *desc; short price; unsigned char men, slots; float slow, len; } TrailerDef;
+typedef struct { bool on; unsigned char kind; signed char hitch; int face, puller; Vector2 pos; float animT; short cap[TR_CAP]; InvSlot inv[TR_SLOTS]; } Trailer;
+extern Trailer TRL;
+extern const TrailerDef TRDEF[TR_KINDS];
+
+
 typedef struct {
     int state;
     bool paused;
@@ -459,6 +469,30 @@ float armor_slow(void);
 int armor_mend_cost(void);
 float armor_absorb(float dmg);
 void gfx_patch(int id, const Color *px);
+void trailer_reset(void);
+void trailer_place(Vector2 p);
+void trailer_buy(int kind, Vector2 p);
+int trailer_captives(void);
+bool trailer_reach(float r);
+float trailer_drag(int what);
+bool trailer_can_hitch(int *what);
+void trailer_hitch(int what);
+bool trailer_load(int actor);
+int trailer_unload(int slot);
+void trailer_forget_men(void);
+void trailer_update(float dt);
+void trailer_draw(void);
+void trailer_save(FILE *f);
+void trailer_read(const char *key, const char *v);
+int cart_cap(void);
+int cart_used(void);
+int cart_count(int item);
+int cart_add(int item, int n);
+int cart_take(int item, int n);
+bool cart_handy(void);
+int goods_count(int item);
+void goods_take(int item, int n);
+void inv_open_cart(void);
 void resources_update(float dt);
 void resources_save(FILE *f);
 void resources_restore(int x, int y, float day);
@@ -504,7 +538,7 @@ bool roost_gate_open(void);
 void roost_gate_blast(Vector2 p, float r, float dmg);
 void world_map_refresh(void);
 int road_point_near(Vector2 p, float mind, float maxd);
-enum { DK_ACTOR, DK_HORSE, DK_VEH, DK_PLAYER, DK_ROOF };
+enum { DK_ACTOR, DK_HORSE, DK_VEH, DK_PLAYER, DK_ROOF, DK_TRAILER };
 void dq_add(int kind, int idx, float y);
 void draw_entity(int kind, int idx);
 void roof_draw(int i);

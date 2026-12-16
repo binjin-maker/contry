@@ -98,6 +98,10 @@ void minimap_draw(float x, float y, int size) {
         float hx = veh[P.myVeh].pos.x / TILE - sx, hy = veh[P.myVeh].pos.y / TILE - sy;
         if (hx > 2 && hy > 2 && hx < size - 2 && hy < size - 2) map_icon(MI_CAR, x + hx, y + hy);
     }
+    if (TRL.on && !TRL.hitch) {
+        float hx = TRL.pos.x / TILE - sx, hy = TRL.pos.y / TILE - sy;
+        if (hx > 2 && hy > 2 && hx < size - 2 && hy < size - 2) map_icon(MI_CART, x + hx, y + hy);
+    }
     EndScissorMode();
     Vector2 o;
     if (objective_pos(&o)) {
@@ -145,6 +149,7 @@ void bigmap_draw(void) {
     }
     if (P.myHorse >= 0 && horses[P.myHorse].on && P.horse < 0) map_icon(MI_HORSE, MX(horses[P.myHorse].pos.x), MY(horses[P.myHorse].pos.y));
     if (P.myVeh >= 0 && veh[P.myVeh].on && P.veh < 0) map_icon(MI_CAR, MX(veh[P.myVeh].pos.x), MY(veh[P.myVeh].pos.y));
+    if (TRL.on && !TRL.hitch) map_icon(MI_CART, MX(TRL.pos.x), MY(TRL.pos.y));
     float px = MX(P.pos.x), py = MY(P.pos.y);
     if ((int)(gtime * 4) & 1) DrawCircleLines((int)px, (int)py, 5, WHITE);
     DrawRectangle((int)px - 2, (int)py - 2, 4, 4, rgba(20, 12, 28, 255));

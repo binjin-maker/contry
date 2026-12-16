@@ -2,7 +2,7 @@
 
 Player P;
 extern Vector2 testMove;
-enum { IN_NONE, IN_TALK, IN_MOUNT, IN_VEH, IN_TIE, IN_PICKUP, IN_DROP, IN_LOOT, IN_BOARD, IN_REST, IN_EXIT, IN_COACH, IN_CHAT, IN_HARVEST };
+enum { IN_NONE, IN_TALK, IN_MOUNT, IN_VEH, IN_TIE, IN_PICKUP, IN_DROP, IN_LOOT, IN_BOARD, IN_REST, IN_EXIT, IN_COACH, IN_CHAT, IN_HARVEST, IN_CART, IN_CARTLOAD };
 void coach_loot(Vehicle *v);
 static struct { int kind, idx, tx, ty, sub; char text[48]; } IT;
 
@@ -262,6 +262,7 @@ static void find_interact(void) {
     Actor *a = actor_near(P.pos, 17, tie_ok);
     if (a && P.carry < 0) { IT.kind = IN_TIE; IT.idx = (int)(a - act); snprintf(IT.text, sizeof IT.text, "[Hold E] Hogtie"); return; }
     a = actor_near(P.pos, 16, tied_ok);
+    if (a && TRL.on && vdist(TRL.pos, P.pos) < 24 && vdist(TRL.pos, P.pos) < vdist(a->pos, P.pos)) a = NULL;   // the cart is the nearer thing
     if (a && P.carry < 0) { IT.kind = IN_PICKUP; IT.idx = (int)(a - act); snprintf(IT.text, sizeof IT.text, "[E] Pick up %s", a->name[0] ? a->name : "outlaw"); return; }
     a = actor_near(P.pos, 40, keeper_ok);
     if (P.carry >= 0 && P.curBld >= 0 && bld[P.curBld].role == RO_SHERIFF && bld[P.curBld].keeper >= 0 && spawns[bld[P.curBld].keeper].actor >= 0 && keeper_ok(&act[spawns[bld[P.curBld].keeper].actor]))
@@ -281,13 +282,24 @@ static void find_interact(void) {
     int htx = 0, hty = 0, hidx = -1;
     int hk = P.carry >= 0 ? -1 : harvest_find(htext, sizeof htext, &htx, &hty, &hidx);
     float hd = hk == 1 ? vdist(act[hidx].pos, P.pos) : hk > 1 ? vdist((Vector2){htx * TILE + 8.f, hty * TILE + 10.f}, P.pos) : 1e9f;
+    float cd = TRL.on ? vdist(TRL.pos, P.pos) : 1e9f;
+    if (cd < 26 && P.carry >= 0 && trailer_captives() < TRDEF[TRL.kind].men) {
+        IT.kind = IN_CARTLOAD;
+        snprintf(IT.text, sizeof IT.text, "[E] Load %.20s on the cart", act[P.carry].name[0] ? act[P.carry].name : ADEF[act[P.carry].type].name);
+        return;
+    }
     for (int i = 0; i < MAX_VEH; i++)
-        if (veh[i].on && veh[i].driver == -1 && veh[i].dieT <= 0 && veh[i].kind != VK_COACH && vdist(veh[i].pos, P.pos) < 24 && vdist(veh[i].pos, P.pos) <= hd) {
+        if (veh[i].on && veh[i].driver == -1 && veh[i].dieT <= 0 && veh[i].kind != VK_COACH && vdist(veh[i].pos, P.pos) < 24 && vdist(veh[i].pos, P.pos) <= hd && vdist(veh[i].pos, P.pos) <= cd) {
             IT.kind = IN_VEH; IT.idx = i; snprintf(IT.text, sizeof IT.text, veh[i].owner == 2 ? "[E] Steal %s" : "[E] Drive %s", VDEF[veh[i].kind].name); return;
         }
     float bd = 22; int bh = -1;
     for (int i = 0; i < MAX_HORSE; i++)
         if (horses[i].on && horses[i].rider == -1 && vdist(horses[i].pos, P.pos) < bd) { bd = vdist(horses[i].pos, P.pos); bh = i; }
+    if (cd < 24 && P.carry < 0 && cd <= hd && (bh < 0 || cd < bd)) {
+        IT.kind = IN_CART;
+        snprintf(IT.text, sizeof IT.text, TRL.kind ? "[E] Freight wagon" : "[E] Cart");
+        return;
+    }
     if (bh >= 0 && bd <= hd) {
         IT.kind = IN_MOUNT; IT.idx = bh;
         Horse *h = &horses[bh];
@@ -409,6 +421,10 @@ static void interact(float dt) {
         } else P.useT = 0;
         break;
     case IN_PICKUP: if (press) { act[IT.idx].state = AS_CARRIED; P.carry = IT.idx; sfx(SFX_pickup, 0.5f, 0.8f); } break;
+    case IN_CARTLOAD:
+        if (press && P.carry >= 0 && trailer_load(P.carry)) { P.carry = -1; sfx(SFX_pickup, 0.5f, 0.7f); ui_hint(15, "Tied men on the cart count when you see a sheriff, as long as the cart is standing close by."); }
+        break;
+    case IN_CART: if (press) ui_open(-5, -1); break;
     case IN_DROP:
         if (press && P.carry >= 0) { Actor *a = &act[P.carry]; a->state = AS_TIED; a->pos = find_free((Vector2){P.pos.x + P.face * 10, P.pos.y + 2}, 30); P.carry = -1; }
         break;
@@ -505,6 +521,7 @@ static void drive(float dt) {
     if (testMove.x || testMove.y) in = testMove;
     float top = d->top * (1 - (1 - terrain_speed(v->pos, 2)) * (1 - d->off));
     if (v->hp < v->hpMax * 0.3f) top *= 0.7f;
+    if (P.veh == P.myVeh) top *= trailer_drag(2);
     if (in.x || in.y) {
         in = Vector2Normalize(in);
         float dot = in.x * v->dir.x + in.y * v->dir.y;
@@ -575,6 +592,7 @@ static void ride(float dt, Vector2 in, bool run) {
     P.stam = fminf(100, P.stam + dt * 16);
     top *= terrain_speed(h->pos, 1);
     if (P.carry >= 0) top *= 0.9f;
+    if (P.horse == P.myHorse) top *= trailer_drag(1);
     Vector2 want = Vector2Scale(in, top);
     h->vel = Vector2Lerp(h->vel, want, clampf(dt * (in.x || in.y ? 4.5f : 6), 0, 1));
     Vector2 before = h->pos;
@@ -624,6 +642,7 @@ void player_respawn(void) {
     ai_reset();
     if (hasH) { horses[0] = hs; horses[0].rider = -1; horses[0].spook = 0; horses[0].callT = 0; horses[0].vel = (Vector2){0, 0}; horses[0].owner = HO_PLAYER; P.myHorse = 0; }
     if (hasV) { veh[0] = vs; veh[0].driver = -1; veh[0].spd = 0; P.myVeh = 0; }
+    if (TRL.hitch) TRL.puller = TRL.hitch == 1 ? P.myHorse : P.myVeh;   // still tied to the same animal or motor
     memset(bul, 0, sizeof bul);
     P.dead = false;
     P.hp = P.hpMax; P.eye = P.eyeMax; P.stam = 100;

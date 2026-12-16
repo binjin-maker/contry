@@ -165,3 +165,31 @@ for key, fn, seat in VEH:
 defines.append("enum { " + ", ".join(f"VK_{k}" for k, _, _ in VEH) + ", VK_COUNT };")
 extra_h.append("static const short VEHSPR[VK_COUNT] = {" + ",".join(f"SP_V_{k}" for k, _, _ in VEH) + "};")
 extra_h.append("static const signed char VEHSEAT[VK_COUNT][2] = {" + ",".join(f"{{{s[0]},{s[1]}}}" for _, _, s in VEH) + "};")
+
+# ---------------------------------------------------------------- trailers (side view, tongue to the right)
+def trailer_cart(f):
+    im = new(30, 20)
+    wd, wl, wk = hx("8a623c"), hx("a87c4c"), hx("5a3a22")
+    rect(im, 2, 9, 21, 12, wd); rect(im, 2, 9, 21, 9, wl); rect(im, 2, 12, 21, 12, wk)
+    for x in (2, 8, 14, 20): rect(im, x, 5, x + 1, 9, wk)
+    rect(im, 2, 5, 21, 5, wl); rect(im, 2, 7, 21, 7, wd)
+    rect(im, 21, 11, 28, 11, wk); rect(im, 27, 10, 28, 12, hx("3a3440"))
+    o = outline(im)
+    paste(o, outline(wheel(12, True, hx("c8a868"), f)), 7, 10)
+    return o
+
+def trailer_wagon(f):
+    im = new(40, 22)
+    wd, wl, wk = hx("7a5632"), hx("9a7244"), hx("4e3220")
+    rect(im, 2, 5, 30, 13, wd)
+    for y in (7, 10): rect(im, 2, y, 30, y, wk)
+    rect(im, 2, 5, 30, 5, wl); rect(im, 2, 13, 30, 13, wk)
+    for x in (2, 11, 21, 30): rect(im, x, 3, x, 13, wk)
+    rect(im, 4, 14, 28, 14, hx("3a3440"))
+    rect(im, 30, 12, 38, 12, wk); rect(im, 37, 11, 38, 13, hx("3a3440"))
+    o = outline(im)
+    paste(o, outline(wheel(11, True, hx("c8a868"), f)), 4, 12)
+    paste(o, outline(wheel(11, True, hx("c8a868"), f)), 20, 12)
+    return o
+
+group("TRAILER", [trailer_cart(0), trailer_cart(1), trailer_wagon(0), trailer_wagon(1)], "bc")

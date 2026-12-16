@@ -238,8 +238,11 @@ void bounty_target_down(Actor *a, bool dead) {
     }
 }
 
+static bool cart_close(void) { return trailer_reach(320); }
+
 bool bounty_can_turn_in(void) {
     if (P.carry >= 0 && act[P.carry].faction == FA_OUTLAW) return true;
+    for (int i = 0; i < TR_CAP && cart_close(); i++) if (TRL.cap[i] >= 0 && act[TRL.cap[i]].faction == FA_OUTLAW) return true;
     for (int i = 0; i < MAX_BOUNTY; i++) if (bounties[i].state == BS_DEAD) return true;
     return false;
 }
@@ -274,8 +277,12 @@ static void pay(int amt, const char *what) {
 void bounty_turn_in(int town) {
     float mul = 1 + 0.05f * law_rank_i();
     int story = -1;
-    if (P.carry >= 0) {
-        Actor *a = &act[P.carry];
+    // the man over your shoulder, then everyone tied on the cart outside
+    int who[1 + TR_CAP], nw = 0;
+    if (P.carry >= 0) who[nw++] = P.carry;
+    for (int i = 0; i < TR_CAP && cart_close(); i++) if (TRL.cap[i] >= 0 && act[TRL.cap[i]].faction == FA_OUTLAW) { who[nw++] = TRL.cap[i]; TRL.cap[i] = -1; }
+    for (int w = 0; w < nw; w++) {
+        Actor *a = &act[who[w]];
         int bi = a->bounty;
         if (bi >= 0 && bi < MAX_BOUNTY && (bounties[bi].state == BS_ALIVE || bounties[bi].state == BS_ACTIVE)) {
             Bounty *b = &bounties[bi];
@@ -292,7 +299,7 @@ void bounty_turn_in(int town) {
         a->flags &= ~AF_TARGET;
         if (town >= 0 && towns[town].jailX) a->pos = (Vector2){towns[town].jailX * TILE + 8.f + frange(-3, 10), towns[town].jailY * TILE + 12.f};
         else a->on = false;
-        P.carry = -1;
+        if (who[w] == P.carry) P.carry = -1;
     }
     for (int i = 0; i < MAX_BOUNTY; i++) {
         Bounty *b = &bounties[i];

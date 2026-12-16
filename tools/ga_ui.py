@@ -249,6 +249,7 @@ MI = [
     ("LOOT", ["yyyyy", "ybbby", "yyyyy", "bbbbb"], dict(y="ffd84a", b="9a5a2e")),
     ("TAILOR", [".ppp.", ".ppp.", "ppppp", ".....", ".ttt."], dict(p="d080c0", t="e8dcc0")),
     ("ARMOR", ["mmmmm", "mmMmm", "mmMmm", ".mmm.", "..m.."], dict(m="a8b4d0", M="f0f4ff")),
+    ("CART", ["wwww.", "wwwww", "wwww.", ".k.k."], dict(w="d8a868", k="f0e8d0")),
 ]
 group("MINI", [outline(ascii_img(r, P(p))) for _, r, p in MI])
 defines.append("enum { " + ", ".join(f"MI_{k}" for k, _, _ in MI) + ", MI_COUNT };")

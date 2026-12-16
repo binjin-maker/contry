@@ -45,7 +45,11 @@ static int key_code(const char *n) {
 }
 
 void actors_clear_far(void) {
-    for (int i = 0; i < MAX_ACT; i++) if (act[i].on && i != P.carry) act[i].on = false;
+    for (int i = 0; i < MAX_ACT; i++) {
+        bool keep = i == P.carry;
+        for (int k = 0; k < TR_CAP; k++) keep |= TRL.cap[k] == i;   // the men tied on your cart ride along
+        if (act[i].on && !keep) act[i].on = false;
+    }
     for (int i = 0; i < MAX_HORSE; i++) if (horses[i].on && i != P.myHorse) horses[i].on = false;
     for (int i = 0; i < MAX_VEH; i++) if (veh[i].on && i != P.myVeh && veh[i].kind != VK_COACH) veh[i].on = false;
     for (int i = 0; i < nspawn; i++) spawns[i].actor = -1;
@@ -216,6 +220,17 @@ void test_cmd(const char *c) {
             fprintf(stderr, "TM %s\n", row);
         }
     }
+    else if (!strncmp(c, "cart:", 5)) { trailer_buy(atoi(c + 5), (Vector2){P.pos.x + 30, P.pos.y + 6}); }
+    else if (!strcmp(c, "cartinfo")) {
+        fprintf(stderr, "CART on %d kind %d hitch %d at %.0f,%.0f dist %.0f men %d goods %d/%d:", TRL.on, TRL.kind, TRL.hitch, TRL.pos.x, TRL.pos.y, vdist(TRL.pos, P.pos), trailer_captives(), cart_used(), cart_cap());
+        for (int i = 0; i < TR_SLOTS; i++) if (TRL.inv[i].item) fprintf(stderr, " %s x%d", ITEM[TRL.inv[i].item].name, TRL.inv[i].n);
+        fprintf(stderr, " | drag horse %.2f motor %.2f\n", trailer_drag(1), trailer_drag(2));
+    }
+    else if (!strcmp(c, "tocart")) { P.pos = (Vector2){TRL.pos.x - 14, TRL.pos.y + 4}; }
+    else if (!strcmp(c, "opencart")) ui_open(-5, -1);
+    else if (!strcmp(c, "tiefoe")) { if (tTrack >= 0 && act[tTrack].on) { act[tTrack].state = AS_TIED; act[tTrack].hp = 10; fprintf(stderr, "TIED %s\n", ADEF[act[tTrack].type].name); } }
+    else if (!strcmp(c, "carryfoe")) { if (tTrack >= 0 && act[tTrack].on && P.carry < 0) { act[tTrack].state = AS_CARRIED; P.carry = tTrack; } }
+    else if (!strcmp(c, "speed")) fprintf(stderr, "SPEED %.0f (horse %d veh %d)\n", P.horse >= 0 ? Vector2Length(horses[P.horse].vel) : P.veh >= 0 ? fabsf(veh[P.veh].spd) : Vector2Length(P.vel), P.horse, P.veh);
     else if (!strcmp(c, "shoplist")) ui_test_list();
     else if (!strncmp(c, "objat:", 6)) { int x = 0, y = 0; sscanf(c + 6, "%d,%d", &x, &y); fprintf(stderr, "OBJAT %d,%d = %d (rubble %d stump %d cactstump %d)\n", x, y, obj[y][x], PR_RUBBLE, PR_STUMP, PR_CACTSTUMP); }
     else if (!strncmp(c, "days:", 5)) { G.day += (float)atof(c + 5); }

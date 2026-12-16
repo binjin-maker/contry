@@ -57,6 +57,7 @@ void draw_entity(int kind, int idx) {
     case DK_VEH: veh_draw(&veh[idx]); break;
     case DK_PLAYER: player_draw(); break;
     case DK_ROOF: roof_draw(idx); break;
+    case DK_TRAILER: trailer_draw(); break;
     }
 }
 
@@ -79,6 +80,7 @@ static void reset_state(void) {
     memset(dnum, 0, sizeof dnum);
     world_gen();
     quests_init();
+    trailer_reset();
     player_new();
 }
 
@@ -239,6 +241,7 @@ int main(void) {
                     law_update(wdt);
                     quests_update(wdt);
                     resources_update(wdt);
+                    trailer_update(wdt);
                     wild_update(wdt);
                     if (G.combatT > 0) G.combatT -= dt;
                     if (G.bossT > 0) G.bossT -= dt;
@@ -274,6 +277,7 @@ int main(void) {
                 if (horses[i].on && horses[i].rider == -1 && on_screen(horses[i].pos, 60)) dq_add(DK_HORSE, i, horses[i].pos.y);
             for (int i = 0; i < MAX_VEH; i++)
                 if (veh[i].on && i != P.veh && on_screen(veh[i].pos, 80)) dq_add(DK_VEH, i, veh[i].pos.y);
+            if (TRL.on && on_screen(TRL.pos, 60)) dq_add(DK_TRAILER, 0, TRL.pos.y - 1);
             dq_add(DK_PLAYER, 0, P.pos.y);
             world_draw();
             // anyone standing behind a mesa shows through as a faint silhouette

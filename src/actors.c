@@ -90,6 +90,7 @@ void actors_clear(void) {
     memset(veh, 0, sizeof veh);
     for (int i = 0; i < nspawn; i++) spawns[i].actor = -1;
     P.myHorse = P.myVeh = P.horse = P.veh = P.carry = -1;
+    trailer_forget_men();
 }
 
 int actor_spawn(int type, Vector2 p) {
@@ -262,7 +263,7 @@ void horse_draw(Horse *h, int ch, bool unused) {
     if (ch >= 0) spr_crop(CHSPR[ch], h->pos.x - h->face * 1, h->pos.y - 9 + bob, flip, 13, WHITE);
     spr(base, h->pos.x, h->pos.y, flip, WHITE);
     if (ch >= 0) {
-        unsigned lc = CHLEG[ch];
+        unsigned lc = ch == CH_PLAYER || ch == CH_PLAYERM ? WEAR[P.wear[WR_OUTFIT]].c[3] : CHLEG[ch];
         Color c = {(unsigned char)(lc >> 16), (unsigned char)(lc >> 8), (unsigned char)lc, 255};
         DrawRectangle((int)(h->pos.x - h->face * 1 - 1 - icam.x), (int)(h->pos.y - 11 + bob - icam.y), 3, 5, rgba(27, 20, 36, 255));
         DrawRectangle((int)(h->pos.x - h->face * 1 - icam.x), (int)(h->pos.y - 11 + bob - icam.y), 2, 4, c);

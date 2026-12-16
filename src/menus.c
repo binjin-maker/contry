@@ -8,7 +8,7 @@ static const Color UI_GOLD = {255, 214, 90, 255};
 
 enum { IK_LEAVE, IK_AMMO_P, IK_AMMO_R, IK_AMMO_S, IK_TONIC, IK_KNIVES, IK_DYN, IK_VIGOR, IK_EYE, IK_WEAPON, IK_HORSE, IK_HORSE_GET, IK_VEH, IK_VEH_GET, IK_REPAIR,
        IK_TRAVEL, IK_ROOM, IK_DRINK, IK_HEAL, IK_DEPOSIT, IK_WITHDRAW, IK_TURNIN, IK_PAYBOUNTY, IK_BOARD, IK_NEXT, IK_SELLGOLD, IK_REST_MORN, IK_REST_NIGHT, IK_DUEL, IK_BRIBE,
-       IK_GUNS, IK_BACK, IK_TOOL, IK_SACK, IK_SELL, IK_SELLALL, IK_COOK, IK_WEAR, IK_ARMOR, IK_MEND, IK_CLOTHES };
+       IK_GUNS, IK_BACK, IK_TOOL, IK_SACK, IK_SELL, IK_SELLALL, IK_COOK, IK_WEAR, IK_ARMOR, IK_MEND, IK_CLOTHES, IK_CART, IK_CART_GET, IK_HITCH, IK_UNHITCH, IK_UNLOAD, IK_CARGO };
 typedef struct { char name[44], desc[100]; int price, kind, arg, spr; bool ok; } Item;
 #define MAX_ITEMS 64
 #define SHOP_VIS 11
@@ -66,6 +66,18 @@ static void add_armor(int t) {
     }
 }
 
+// carts, sold wherever horses or motors are
+static void add_carts(void) {
+    for (int k = 0; k < TR_KINDS; k++) {
+        const TrailerDef *d = &TRDEF[k];
+        bool mine = TRL.on && TRL.kind == k;
+        int price = pr(d->price) - (TRL.on ? pr(TRDEF[TRL.kind].price) / 2 : 0);
+        add(IK_CART, k, mine || price < 0 ? 0 : price, mine ? TextFormat("%s  (yours)", d->name) : d->name,
+            TextFormat("Hitches to your horse or your motor and slows it by %d%%. %s", (int)(d->slow * 100), d->desc), !mine);
+    }
+    if (TRL.on) add(IK_CART_GET, 0, pr(3), TRL.kind ? "Bring my wagon round" : "Bring my cart round", "Fetched here, load and all.", true);
+}
+
 static void build(void) {
     bool noLeave = false;
     nitems = 0;
@@ -95,7 +107,7 @@ static void build(void) {
             // what you have to sell: hides, meat, ore, wood
             int total = 0, kinds = 0, first = nitems;
             for (int k = 1; k < IT_COUNT; k++) {
-                int n = ITEM[k].kind == IKD_TOOL ? 0 : inv_count(k);
+                int n = ITEM[k].kind == IKD_TOOL ? 0 : goods_count(k);
                 if (!n) continue;
                 int each = item_price(k, t);
                 Item *it = add(IK_SELL, k, -each * n, TextFormat("Sell %s x%d", ITEM[k].name, n), TextFormat("$%d apiece here. %s", each, ITEM[k].desc), true);
@@ -161,6 +173,7 @@ static void build(void) {
             if (it->price < 0) it->price = 0;
         }
         add(IK_HORSE_GET, 0, pr(5), "Fetch my horse", "Bring your horse here, rested and healed.", have);
+        add_carts();
     } break;
     case RO_GARAGE: {
         snprintf(uiTitle, sizeof uiTitle, "MOTOR WORKS");
@@ -175,6 +188,7 @@ static void build(void) {
             add(IK_REPAIR, 0, pr(cost < 1 ? 1 : cost), "Repair my motor", cost < 1 ? "She's running fine." : "Good as new.", cost >= 1);
             add(IK_VEH_GET, 0, pr(10), "Tow my motor here", "", true);
         }
+        add_carts();
     } break;
     case RO_STAGE:
         snprintf(uiTitle, sizeof uiTitle, "STAGE LINE");
@@ -214,6 +228,22 @@ static void build(void) {
         else snprintf(uiSub, sizeof uiSub, "It gets hit before you do, until it breaks.");
         add_armor(t);
         break;
+    case -5: {
+        const TrailerDef *d = &TRDEF[TRL.kind];
+        snprintf(uiTitle, sizeof uiTitle, TRL.kind ? "FREIGHT WAGON" : "BUCKBOARD CART");
+        int what = 0;
+        bool can = trailer_can_hitch(&what);
+        if (TRL.hitch) snprintf(uiSub, sizeof uiSub, "Hitched to your %s. It costs you %d%% of your speed.", TRL.hitch == 1 ? "horse" : "motor", (int)roundf((1 - trailer_drag(TRL.hitch)) * 100));
+        else snprintf(uiSub, sizeof uiSub, "Standing loose.");
+        if (TRL.hitch) add(IK_UNHITCH, 0, 0, "Unhitch", "Leave it standing here.", true);
+        else add(IK_HITCH, what, 0, can ? (what == 1 ? "Hitch to your horse" : "Hitch to your motor") : "Hitch it up", can ? "It follows wherever that goes, rider or no rider." : "Bring your horse or your motor up close first.", can);
+        add(IK_CARGO, 0, 0, TextFormat("Goods  (%d of %d)", cart_used(), cart_cap()), "Move things between your pack and the bed. A store buys straight off the cart when it stands outside.", true);
+        for (int i = 0; i < d->men; i++) {
+            if (TRL.cap[i] < 0) continue;
+            Actor *a = &act[TRL.cap[i]];
+            add(IK_UNLOAD, i, 0, TextFormat("Take %.24s down", a->name[0] ? a->name : ADEF[a->type].name), "Over your shoulder he goes.", P.carry < 0);
+        }
+    } break;
     case -4:
         snprintf(uiTitle, sizeof uiTitle, "YOUR CLOTHES");
         snprintf(uiSub, sizeof uiSub, "Everything you own is in the saddlebag.");
@@ -272,6 +302,7 @@ static void travel(int to) {
     float d = hypotf((float)(towns[to].x - towns[G.uiTown].x), (float)(towns[to].y - towns[G.uiTown].y));
     P.pos = find_free(p, 60);
     if (P.myHorse >= 0 && horses[P.myHorse].on) horses[P.myHorse].pos = find_free((Vector2){P.pos.x + 24, P.pos.y + 10}, 60);
+    trailer_update(0);   // a hitched cart comes along behind the horse
     G.day += d / 60 / 24;
     G.fade = 1; G.fadeDir = -1;
     actors_clear_far();
@@ -304,9 +335,27 @@ static void buy(int idx) {
         break;
     case IK_TOOL: if (inv_add(it->arg, 1)) { sfx(SFX_error, 0.5f, 1); ui_msg("No room in your pack."); return; } break;
     case IK_SACK: if (it->arg) P.backpack = true; else P.satchel = true; break;
-    case IK_SELL: inv_take(it->arg, inv_count(it->arg)); break;
-    case IK_SELLALL: for (int k = 1; k < IT_COUNT; k++) if (ITEM[k].kind != IKD_TOOL && ITEM[k].kind != IKD_FOOD) inv_take(k, inv_count(k)); break;
+    case IK_SELL: goods_take(it->arg, goods_count(it->arg)); break;
+    case IK_SELLALL: for (int k = 1; k < IT_COUNT; k++) if (ITEM[k].kind != IKD_TOOL && ITEM[k].kind != IKD_FOOD) goods_take(k, goods_count(k)); break;
     case IK_COOK: { int n = inv_count(IT_MEAT); inv_take(IT_MEAT, n); inv_add(IT_COOKED, n); sfx(SFX_heal, 0.4f, 0.8f); ui_msg(TextFormat("%d cooked. Eat it from your pack (I).", n)); } break;
+    case IK_CART: {
+        Vector2 p = uiRole == RO_STABLE && t >= 0 && towns[t].stableX ? (Vector2){towns[t].stableX * TILE + 30.f, towns[t].stableY * TILE + 14.f}
+                  : G.uiBld >= 0 ? (Vector2){bld[G.uiBld].doorX * TILE - 20.f, (bld[G.uiBld].y + bld[G.uiBld].h + 2) * TILE + 8.f} : P.pos;
+        bool had = TRL.on;
+        trailer_buy(it->arg, p);
+        if (!had) ui_msg(TextFormat("Your %s is waiting outside. Walk up to it and press E.", it->arg ? "wagon" : "cart"));
+        ui_hint(16, "A cart hitches to your horse or your motor: stand at it, press E, Hitch. It hauls tied men and goods, and slows whatever pulls it.");
+    } break;
+    case IK_CART_GET: {
+        Vector2 p = uiRole == RO_STABLE && t >= 0 && towns[t].stableX ? (Vector2){towns[t].stableX * TILE + 30.f, towns[t].stableY * TILE + 14.f}
+                  : G.uiBld >= 0 ? (Vector2){bld[G.uiBld].doorX * TILE - 20.f, (bld[G.uiBld].y + bld[G.uiBld].h + 2) * TILE + 8.f} : P.pos;
+        TRL.hitch = 0;
+        trailer_place(p);
+    } break;
+    case IK_HITCH: trailer_hitch(it->arg); break;
+    case IK_UNHITCH: TRL.hitch = 0; sfx(SFX_swap, 0.4f, 0.8f); break;
+    case IK_UNLOAD: { int ai = trailer_unload(it->arg); if (ai >= 0) { P.carry = ai; sfx(SFX_pickup, 0.5f, 0.8f); } ui_close(); return; }
+    case IK_CARGO: ui_close(); inv_open_cart(); return;
     case IK_WEAR: wear_put_on(it->arg); if (!it->price) { charge = false; sfx(SFX_menu_sel, 0.5f, 1.2f); } break;
     case IK_ARMOR: armor_put_on(it->arg); break;
     case IK_MEND: P.armorHp = ARMORS[P.armor].hp; break;

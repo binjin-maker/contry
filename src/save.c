@@ -79,6 +79,7 @@ void save_write(void) {
     for (int i = 0; i < MAX_INV; i++) if (P.inv[i].item) fprintf(f, "inv=%d,%d,%d\n", i, P.inv[i].item, P.inv[i].n);
     fprintf(f, "look=%d,%d,%d,%d\narmor=%d,%.1f\n", P.wear[WR_HAT], P.wear[WR_OUTFIT], P.wear[WR_MASK], P.wear[WR_FACE], P.armor, P.armorHp);
     for (int i = 0; i < WEAR_COUNT; i++) if (wear_owned(i)) fprintf(f, "wear=%d\n", i);
+    trailer_save(f);
     if (G.gateBlown) fprintf(f, "gate=1\n");
     resources_save(f);
     if (P.myHorse >= 0 && horses[P.myHorse].on) { Horse *h = &horses[P.myHorse]; fprintf(f, "horse=%d,%.1f,%.1f,%.1f\n", h->breed, h->pos.x, h->pos.y, h->hp); }
@@ -140,6 +141,7 @@ bool save_read(void) {
         else if (!strcmp(line, "tonics")) P.tonics = iv;
         else if (!strcmp(line, "slots")) sscanf(v, "%d,%d", &P.slot[0], &P.slot[1]);
         else if (!strcmp(line, "masked")) P.masked = iv != 0;
+        else if (!strcmp(line, "trailer") || !strcmp(line, "tinv")) trailer_read(line, v);
         else if (!strcmp(line, "look")) { int a[4] = {0, 0, 0, 0}; sscanf(v, "%d,%d,%d,%d", &a[0], &a[1], &a[2], &a[3]); for (int k = 0; k < WR_COUNT; k++) if (a[k] >= 0 && a[k] < WEAR_COUNT && WEAR[a[k]].slot == k) P.wear[k] = (unsigned char)a[k]; }
         else if (!strcmp(line, "wear")) wear_give(iv);
         else if (!strcmp(line, "armor")) { int a = 0; float h = 0; sscanf(v, "%d,%f", &a, &h); if (a > 0 && a < ARMOR_COUNT && h > 0) { P.armor = (unsigned char)a; P.armorHp = fminf(h, ARMORS[a].hp); } }

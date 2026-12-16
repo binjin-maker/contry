@@ -77,6 +77,42 @@ bool inv_take(int item, int n) {
     return true;
 }
 
+// ---------------------------------------------------------------- the cart's load
+int cart_cap(void) { return TRL.on ? TRDEF[TRL.kind].slots : 0; }
+int cart_used(void) { int n = 0; for (int i = 0; i < cart_cap(); i++) n += TRL.inv[i].item != IT_NONE; return n; }
+int cart_count(int item) { int n = 0; for (int i = 0; i < TR_SLOTS; i++) if (TRL.inv[i].item == item) n += TRL.inv[i].n; return n; }
+
+// returns what would not fit
+int cart_add(int item, int n) {
+    int st = ITEM[item].stack, cap = cart_cap();
+    for (int i = 0; i < cap && n > 0; i++)
+        if (TRL.inv[i].item == item && TRL.inv[i].n < st) { int k = st - TRL.inv[i].n; if (k > n) k = n; TRL.inv[i].n += (unsigned char)k; n -= k; }
+    for (int i = 0; i < cap && n > 0; i++)
+        if (TRL.inv[i].item == IT_NONE) { int k = n > st ? st : n; TRL.inv[i].item = (unsigned char)item; TRL.inv[i].n = (unsigned char)k; n -= k; }
+    return n;
+}
+
+// returns how many came off
+int cart_take(int item, int n) {
+    int got = 0;
+    for (int i = TR_SLOTS - 1; i >= 0 && n > 0; i--)
+        if (TRL.inv[i].item == item) {
+            int k = TRL.inv[i].n < n ? TRL.inv[i].n : n;
+            TRL.inv[i].n -= (unsigned char)k; n -= k; got += k;
+            if (!TRL.inv[i].n) TRL.inv[i].item = IT_NONE;
+        }
+    return got;
+}
+
+// what a storekeeper can buy off you: the pack, and the cart when it stands outside
+bool cart_handy(void) { return trailer_reach(280); }
+int goods_count(int item) { return inv_count(item) + (cart_handy() ? cart_count(item) : 0); }
+void goods_take(int item, int n) {
+    int p = inv_count(item) < n ? inv_count(item) : n;
+    inv_take(item, p);
+    if (n - p > 0 && cart_handy()) cart_take(item, n - p);
+}
+
 // anything in a slot past what the bags hold (after a load, say) is moved down or laid at your feet
 void inv_tidy(void) {
     int cap = inv_cap();
@@ -92,6 +128,11 @@ void inv_tidy(void) {
 // Add to the pack with a floating note; what will not fit drops on the ground where it was got.
 void inv_gain(int item, int n, Vector2 at) {
     int left = inv_add(item, n);
+    if (left > 0 && trailer_reach(90)) {   // the cart is right here: the rest goes on it
+        int onCart = left - cart_add(item, left);
+        if (onCart > 0) dnum_text((Vector2){at.x, at.y - 24}, TextFormat("+%d %s (cart)", onCart, ITEM[item].name), rgba(200, 220, 255, 255));
+        n -= onCart; left -= onCart;
+    }
     if (n - left > 0) ui_hint(10, "Press I to look in your pack. Any general store buys hides, meat, ore and wood.");
     if (n - left > 0) dnum_text((Vector2){at.x, at.y - 14}, TextFormat("+%d %s", n - left, ITEM[item].name), rgba(255, 236, 170, 255));
     for (int k = 0; k < left; k++) pickup_add(PK_ITEM, (Vector2){at.x + frange(-6, 6), at.y + frange(-4, 4)}, item);
@@ -113,12 +154,26 @@ int item_price(int item, int town) {
 }
 
 // ---------------------------------------------------------------- the pack on screen
-static int invSel;
-void inv_open(void) { G.ui = UI_INV; G.uiT = 0; if (invSel >= inv_cap()) invSel = 0; sfx(SFX_menu_sel, 0.3f, 1.1f); }
-
+// One cursor over two grids: 0.. is the pack, CART.. is the cart's bed when the cart is within reach.
+#define CART 100
 #define INV_COLS 7
+#define CART_COLS 8
 #define SLOT 24
-static void inv_layout(float *px, float *py, float *gx, float *gy) { *px = VW / 2.f - 158; *py = 26; *gx = *px + 10; *gy = *py + 24; }
+static int invSel;
+static bool invCart;
+
+void inv_open(void) { G.ui = UI_INV; G.uiT = 0; invCart = trailer_reach(80); if (invSel >= CART ? !invCart || invSel - CART >= cart_cap() : invSel >= inv_cap()) invSel = 0; sfx(SFX_menu_sel, 0.3f, 1.1f); }
+void inv_open_cart(void) { inv_open(); if (invCart) invSel = cart_used() && !inv_used() ? CART : 0; }
+
+static void inv_layout(float *px, float *py, float *gx, float *gy, float *cy, int *ph) {
+    int crow = invCart ? (cart_cap() + CART_COLS - 1) / CART_COLS : 0;
+    *ph = invCart ? 158 + crow * SLOT : 172;
+    *px = VW / 2.f - 158; *py = invCart ? 12 : 26;
+    *gx = *px + 10; *gy = *py + 24;
+    *cy = *gy + 2 * SLOT + 56;
+}
+
+static InvSlot *sel_slot(void) { return invSel >= CART ? &TRL.inv[invSel - CART] : &P.inv[invSel]; }
 
 static void use_slot(int i) {
     InvSlot *s = &P.inv[i];
@@ -134,40 +189,76 @@ static void use_slot(int i) {
     else ui_msg("Sell it at a general store.");
 }
 
+// the whole stack across to the other side; what will not fit stays put
+static void move_slot(void) {
+    InvSlot *s = sel_slot();
+    if (s->item == IT_NONE) return;
+    int item = s->item, n = s->n;
+    s->item = IT_NONE; s->n = 0;
+    int left = invSel >= CART ? inv_add(item, n) : cart_add(item, n);
+    if (left > 0) { s->item = (unsigned char)item; s->n = (unsigned char)left; }
+    if (left == n) { sfx(SFX_error, 0.5f, 1); ui_msg(invSel >= CART ? "No room in your pack." : "No room on the cart."); }
+    else sfx(SFX_swap, 0.35f, 1.0f);
+}
+
 void inv_update(void) {
-    int cap = inv_cap();
+    int cap = inv_cap(), ccap = cart_cap();
     if (kpress(KEY_I) || kpress(KEY_TAB)) { ui_close(); return; }
-    if (kpress(KEY_A) || kpress(KEY_LEFT)) invSel = (invSel + cap - 1) % cap;
-    if (kpress(KEY_D) || kpress(KEY_RIGHT)) invSel = (invSel + 1) % cap;
-    if ((kpress(KEY_W) || kpress(KEY_UP)) && invSel >= INV_COLS) invSel -= INV_COLS;
-    if ((kpress(KEY_S) || kpress(KEY_DOWN)) && invSel + INV_COLS < cap) invSel += INV_COLS;
-    float px, py, gx, gy;
-    inv_layout(&px, &py, &gx, &gy);
-    bool click = mpress(MOUSE_BUTTON_LEFT), rclick = mpress(MOUSE_BUTTON_RIGHT);
-    for (int i = 0; i < cap; i++) {
-        float x = gx + (i % INV_COLS) * SLOT, y = gy + (i / INV_COLS) * SLOT;
-        if (mouseV.x >= x && mouseV.x < x + SLOT && mouseV.y >= y && mouseV.y < y + SLOT && (GetMouseDelta().x != 0 || GetMouseDelta().y != 0 || click || rclick)) invSel = i;
+    if (invCart && !trailer_reach(120)) invCart = false;
+    if (invSel >= CART && (!invCart || invSel - CART >= ccap)) invSel = 0;
+    bool inCart = invSel >= CART;
+    int k = inCart ? invSel - CART : invSel, n = inCart ? ccap : cap, cols = inCart ? CART_COLS : INV_COLS;
+    if (kpress(KEY_A) || kpress(KEY_LEFT)) k = (k + n - 1) % n;
+    if (kpress(KEY_D) || kpress(KEY_RIGHT)) k = (k + 1) % n;
+    if (kpress(KEY_W) || kpress(KEY_UP)) {
+        if (k >= cols) k -= cols;
+        else if (inCart) { inCart = false; int c = k < INV_COLS ? k : INV_COLS - 1; k = ((cap - 1) / INV_COLS) * INV_COLS + c; if (k >= cap) k = cap - 1; }
+    } else if (kpress(KEY_S) || kpress(KEY_DOWN)) {
+        if (k + cols < n) k += cols;
+        else if (!inCart && invCart) { inCart = true; k = k % INV_COLS; if (k >= ccap) k = ccap - 1; }
     }
-    if (invSel >= cap) invSel = cap - 1;
-    InvSlot *s = &P.inv[invSel];
+    invSel = inCart ? CART + k : k;
+    float px, py, gx, gy, cy; int ph;
+    inv_layout(&px, &py, &gx, &gy, &cy, &ph);
+    bool click = mpress(MOUSE_BUTTON_LEFT), rclick = mpress(MOUSE_BUTTON_RIGHT);
+    bool moved = GetMouseDelta().x != 0 || GetMouseDelta().y != 0 || click || rclick;
+    for (int i = 0; i < cap && moved; i++) {
+        float x = gx + (i % INV_COLS) * SLOT, y = gy + (i / INV_COLS) * SLOT;
+        if (mouseV.x >= x && mouseV.x < x + SLOT && mouseV.y >= y && mouseV.y < y + SLOT) invSel = i;
+    }
+    for (int i = 0; i < ccap && moved && invCart; i++) {
+        float x = gx + (i % CART_COLS) * SLOT, y = cy + (i / CART_COLS) * SLOT;
+        if (mouseV.x >= x && mouseV.x < x + SLOT && mouseV.y >= y && mouseV.y < y + SLOT) invSel = CART + i;
+    }
+    InvSlot *s = sel_slot();
     if (G.uiT < 0.15f) return;
+    if (invCart && (kpress(KEY_F) || (invSel >= CART && (kpress(KEY_E) || kpress(KEY_ENTER) || click)))) { move_slot(); return; }
+    if (invSel >= CART) return;
     if (kpress(KEY_E) || kpress(KEY_ENTER) || click) use_slot(invSel);
     if ((kpress(KEY_X) || rclick) && s->item != IT_NONE) {
-        // put one down (all of them with SHIFT)
-        int n = kdown(KEY_LEFT_SHIFT) ? s->n : 1, item = s->item;
-        for (int k = 0; k < n; k++) pickup_add(PK_ITEM, (Vector2){P.pos.x + P.face * 14 + frange(-4, 4), P.pos.y + frange(-3, 5)}, item | 0x100);
-        s->n -= (unsigned char)n;
+        int cnt = kdown(KEY_LEFT_SHIFT) ? s->n : 1, item = s->item;
+        for (int q = 0; q < cnt; q++) pickup_add(PK_ITEM, (Vector2){P.pos.x + P.face * 14 + frange(-4, 4), P.pos.y + frange(-3, 5)}, item | 0x100);
+        s->n -= (unsigned char)cnt;
         if (!s->n) s->item = IT_NONE;
         sfx(SFX_swap, 0.3f, 0.9f);
     }
 }
 
+static void draw_slot(float x, float y, InvSlot *s, bool sel) {
+    DrawRectangle((int)x, (int)y, SLOT - 2, SLOT - 2, rgba(58, 44, 42, 255));
+    DrawRectangleLines((int)x, (int)y, SLOT - 2, SLOT - 2, sel ? UI_GOLD : UI_BD);
+    if (s->item == IT_NONE) return;
+    const SprRect *r = &SPR[SP_ITEM + s->item - 1];
+    spr_ui_scaled(SP_ITEM + s->item - 1, x + 11 - r->w, y + 10 - r->h, 2, WHITE);
+    if (s->n > 1) { const char *n = TextFormat("%d", s->n); text_sh(n, x + 20 - text_w(n, 10), y + 12, 10, UI_TXT); }
+}
+
 void inv_draw(void) {
-    float px, py, gx, gy;
-    inv_layout(&px, &py, &gx, &gy);
+    float px, py, gx, gy, cy; int ph;
+    inv_layout(&px, &py, &gx, &gy, &cy, &ph);
     int cap = inv_cap();
     DrawRectangle(0, 0, VW, VH, rgba(10, 6, 12, 120));
-    panel(px, py, 316, 172, UI_BG, UI_BD);
+    panel(px, py, 316, (float)ph, UI_BG, UI_BD);
     text_sh("YOUR PACK", px + 10, py + 7, 10, UI_GOLD);
     const char *c = TextFormat("%d of %d", inv_used(), cap);
     text(c, px + 76, py + 7, 10, inv_used() >= cap ? rgba(255, 120, 100, 255) : UI_DIM);
@@ -176,39 +267,39 @@ void inv_draw(void) {
     DrawRectangle((int)px + 6, (int)py + 19, 304, 1, UI_BD);
     for (int i = 0; i < MAX_INV; i++) {
         float x = gx + (i % INV_COLS) * SLOT, y = gy + (i / INV_COLS) * SLOT;
-        bool open = i < cap, sel = open && i == invSel;
-        DrawRectangle((int)x, (int)y, SLOT - 2, SLOT - 2, open ? rgba(58, 44, 42, 255) : rgba(38, 30, 32, 255));
-        DrawRectangleLines((int)x, (int)y, SLOT - 2, SLOT - 2, sel ? UI_GOLD : open ? UI_BD : rgba(70, 54, 46, 255));
-        if (!open) {
-            // what would open this place
-            int need = SP_ITEM + ((i < 9 && !P.satchel) || P.backpack ? IT_SATCHEL : IT_BACKPACK) - 1;
-            const SprRect *r = &SPR[need];
-            spr_ui_scaled(need, x + 11 - r->w, y + 11 - r->h, 2, rgba(255, 255, 255, 46));
-            continue;
-        }
-        InvSlot *s = &P.inv[i];
-        if (s->item == IT_NONE) continue;
-        const SprRect *r = &SPR[SP_ITEM + s->item - 1];
-        spr_ui_scaled(SP_ITEM + s->item - 1, x + 11 - r->w, y + 10 - r->h, 2, WHITE);
-        if (s->n > 1) { const char *n = TextFormat("%d", s->n); text_sh(n, x + 20 - text_w(n, 10), y + 12, 10, UI_TXT); }
+        if (i < cap) { draw_slot(x, y, &P.inv[i], i == invSel); continue; }
+        DrawRectangle((int)x, (int)y, SLOT - 2, SLOT - 2, rgba(38, 30, 32, 255));
+        DrawRectangleLines((int)x, (int)y, SLOT - 2, SLOT - 2, rgba(70, 54, 46, 255));
+        int need = SP_ITEM + ((i < 9 && !P.satchel) || P.backpack ? IT_SATCHEL : IT_BACKPACK) - 1;   // what would open this place
+        const SprRect *r = &SPR[need];
+        spr_ui_scaled(need, x + 11 - r->w, y + 11 - r->h, 2, rgba(255, 255, 255, 46));
     }
     float dy = gy + 2 * SLOT + 4;
     DrawRectangle((int)px + 6, (int)dy - 2, 304, 1, UI_BD);
-    InvSlot *s = &P.inv[invSel < cap ? invSel : 0];
+    InvSlot *s = sel_slot();
     if (s->item != IT_NONE) {
         const ItemDef *d = &ITEM[s->item];
         text_sh(d->name, px + 10, dy + 2, 10, UI_GOLD);
         const char *v = d->kind == IKD_TOOL ? "" : TextFormat("sells for about $%d each", d->value);
         text(v, px + 306 - text_w(v, 10), dy + 2, 10, UI_DIM);
         text_wrap(d->desc, px + 10, dy + 14, 296, 10, UI_TXT, true);
-    } else text(inv_used() ? "Empty." : "Nothing yet. Skin what you shoot, or buy a pickaxe or an axe.", px + 10, dy + 2, 10, UI_DIM);
-    // the rest of what is on you
+    } else text(inv_used() || cart_used() ? "Empty." : "Nothing yet. Skin what you shoot, or buy a pickaxe or an axe.", px + 10, dy + 2, 10, UI_DIM);
     float by = dy + 40;
     DrawRectangle((int)px + 6, (int)by - 3, 304, 1, UI_BD);
+    if (invCart) {
+        text_sh(TRL.kind ? "FREIGHT WAGON" : "CART", px + 10, by, 10, UI_GOLD);
+        const char *cc = TextFormat("%d of %d", cart_used(), cart_cap());
+        text(cc, px + (TRL.kind ? 112 : 50), by, 10, cart_used() >= cart_cap() ? rgba(255, 120, 100, 255) : UI_DIM);
+        if (trailer_captives()) { const char *tm = TextFormat("%d tied aboard", trailer_captives()); text(tm, px + 306 - text_w(tm, 10), by, 10, UI_DIM); }
+        for (int i = 0; i < cart_cap(); i++) draw_slot(gx + (i % CART_COLS) * SLOT, cy + (i / CART_COLS) * SLOT, &TRL.inv[i], invSel == CART + i);
+        text(invSel >= CART ? "[E] or [F] take off the cart    [I] close" : "[E] use / eat   [F] onto the cart   [X] put down   [I] close", px + 10, py + ph - 13, 10, rgba(120, 104, 96, 255));
+        return;
+    }
+    // the rest of what is on you
     text(TextFormat("Tonics %d    Dynamite %d    Knives %d    Gold bars %d", P.tonics, P.dynamite, P.knives, P.gold), px + 10, by, 10, UI_TXT);
     text(TextFormat("Rounds: pistol %d   rifle %d   shells %d", P.ammo[AM_PISTOL], P.ammo[AM_RIFLE], P.ammo[AM_SHELL]), px + 10, by + 11, 10, UI_TXT);
     text(TextFormat("Hip: %s    Back: %s", WDEF[P.slot[0]].name, P.slot[1] >= 0 ? WDEF[P.slot[1]].name : "nothing"), px + 10, by + 22, 10, UI_DIM);
-    text("[E] use / eat    [X] put down (SHIFT: all)    [I] close", px + 10, py + 172 - 13, 10, rgba(120, 104, 96, 255));
+    text("[E] use / eat    [X] put down (SHIFT: all)    [I] close", px + 10, py + ph - 13, 10, rgba(120, 104, 96, 255));
 }
 
 // ---------------------------------------------------------------- skinning, mining, chopping

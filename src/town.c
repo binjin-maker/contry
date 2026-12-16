@@ -453,6 +453,8 @@ static void say_news(void) {
         "The tailor will sell you a hat, a coat, a bandana in any colour you like. Changes how you look and not one thing else.",
         "An armorer's vest gets hit before you do. Have it mended while it still holds together. That's cheaper than a new one.",
         "Every town's tailor carries different stock. Perdition's sells the kind of thing you rob a bank in.",
+        "The livery sells carts. Hitch one behind your horse and you can haul four tied men to the sheriff in one trip. Slower going, mind.",
+        "A store will buy straight off your cart if you leave it out front. Saves carrying it in a sack at a time.",
     };
     static const char *OUTLAW_TIPS[] = {
         "Whisper at the trading post buys gold bars and never asks where they came from.",
