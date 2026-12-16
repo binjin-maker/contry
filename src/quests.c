@@ -337,7 +337,7 @@ void heist_done(int i) {
     G.heists++;
     int bonus = HEIST_BONUS[i];
     P.money += bonus;
-    G.loot += bonus;
+    loot_add(bonus);
     ui_banner(TextFormat("HEIST: %s", HEIST_NAME[i]), TextFormat("Word gets around. +$%d", bonus));
     sfx(SFX_fanfare, 0.5f, 0.8f);
 }

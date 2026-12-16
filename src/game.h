@@ -9,7 +9,7 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.7.1"
+#define GAME_VERSION "1.8.0"
 #define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
@@ -138,6 +138,8 @@ typedef struct {
     int face, mag, cash, strafeDir, phase, tint;
     bool sees, koed, alive;
     bool introd, rallied;
+    short foe1;     // a lawman's outlaw or an outlaw's lawman to shoot at, +1 (0: none)
+    float foeT;
     signed char avoidSide;
     float avoidT;
     // getting about town: a planned route, the errand in hand, and who this person is
@@ -169,7 +171,7 @@ typedef struct {
     bool on;
     unsigned char kind, owner;
     Vector2 pos, dir;
-    float spd, hp, hpMax, animT, t, smokeT, fireCd, dieT, engT;
+    float spd, hp, hpMax, animT, t, smokeT, fireCd, dieT, engT, stuckT;
     int face, driver, route, wp;
     short cargo[2];
 } Vehicle;
@@ -282,7 +284,7 @@ typedef struct {
     int mag[WP_COUNT], ammo[AM_NONE], knives, dynamite, tonics, gold;
     float fireCd, reloadT, recoil, meleeT, meleeAng; float lmbBuf;
     int horse, myHorse, veh, myVeh, carry;
-    float invT, hurtFlash, dodgeT, walkT, stepT, deadT, whistleT, holdupT, useT, regenT, lassoT, tieT;
+    float invT, hurtFlash, dodgeT, walkT, stepT, deadT, whistleT, holdupT, useT, regenT, lassoT, tieT, exposeT;
     float bal, balPush, balT;
     float useNeed;
     Vector2 dodgeDir, lassoPos;
@@ -294,7 +296,7 @@ typedef struct {
     float armorHp, armorFlash;
     unsigned long long ownWear;
     float spin, gheat, gfireT;   // crank guns' barrels; the War Wagon Gatling's heat
-    bool gover;
+    bool gover, holster;
 } Player;
 
 // trailer.c
@@ -312,6 +314,9 @@ typedef struct {
     bool paused;
     float clock, day, timeScale, dayT;
     int chapter, honor, lawEarned, loot, kills, captures, heists, pardonLoot;
+    Vector2 lawSaw;   // where the law last laid eyes on you
+    float surrT, graceT;   // standing still with your hands empty; after an arrest the law lets you be a while
+    bool shotLaw;   // you have fired on the law since they came for you: no surrender
     bool heistDone[NHEIST];
     int heat;
     float bounty, lostT, seenT, recogT, lawSpawnT, hunterT, eventT;
@@ -509,6 +514,8 @@ void harvest_do(int kind, int tx, int ty, int actor);
 void wild_update(float dt);
 // nav.c
 extern int navBudget;
+extern float navThin;
+extern bool navOutside;
 bool nav_pass(int tx, int ty);
 int nav_find(Vector2 a, Vector2 b, short *px, short *py, int max);
 // town.c
@@ -538,6 +545,9 @@ int add_spawn(int type, int tx, int ty, int bldi, int town, int poi, int role, i
 extern Vector2 rpts[MAX_RP];
 extern int nrpts;
 extern short coachPath[2][MAX_CP];
+#define MAX_CPT 1400
+extern Vector2 coachPt[2][MAX_CPT];
+extern int coachPtN[2];
 extern int coachPathN[2];
 extern int roostGateX, roostGateY;
 bool roost_gate_open(void);
@@ -624,7 +634,14 @@ int law_rank_i(void);
 int outlaw_rank_i(void);
 void honor_add(int d);
 bool notorious(void);
+bool hooded(void);
+bool masked_safe(void);
+void loot_add(int amt);
+void law_saw_shot(void);
 int pardon_price(void);
+float law_escape_time(void);
+bool surrendering(void);
+void player_arrest(void);
 void outlaws_rally(Vector2 p, float r);
 float price_mul(int town);
 

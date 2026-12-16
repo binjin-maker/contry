@@ -238,6 +238,8 @@ bool flow_dir_r(Vector2 from, float r, Vector2 *out) {
 
 bool flow_dir(Vector2 from, Vector2 *out) { return flow_dir_r(from, 4.3f, out); }
 
+bool propByNpc;   // a stray shot from somebody else: nobody's crime
+
 // ---------------------------------------------------------------- props that react
 static void prop_break(int tx, int ty) {
     int o = obj[ty][tx];
@@ -251,7 +253,7 @@ static void prop_break(int tx, int ty) {
         if (r < 3) cash_burst(c, irange(1, 4));
         else if (r < 5) pickup_add(PK_AMMO_P + rand() % 3, c, 0);
         else if (r == 5) pickup_add(PK_TONIC, c, 0);
-        if (bldAt[ty][tx] && on_screen(c, 0)) crime(CR_VANDAL, c);
+        if (bldAt[ty][tx] && on_screen(c, 0) && !propByNpc) crime(CR_VANDAL, c);
     }
 }
 
@@ -263,7 +265,7 @@ bool prop_hit(int tx, int ty, float dmg, bool explosive) {
     if (fl & PF_EXPLO) {
         Vector2 c = {tx * TILE + 8.f, ty * TILE + 8.f};
         obj[ty][tx] = 0;
-        explode(c, 52, 110, true);
+        explode(c, 52, 110, !propByNpc);
         return true;
     }
     if (fl & PF_BREAK) {

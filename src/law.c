@@ -16,7 +16,29 @@ const char *law_rank(void) { return LAWN[law_rank_i()]; }
 const char *outlaw_rank(void) { return OUTN[outlaw_rank_i()]; }
 // Steal enough and every gang in the territory knows your name: they let you be, and every lawman draws on sight.
 bool notorious(void) { return G.loot - G.pardonLoot >= OUTT[3]; }
+// A hood hides who you are, whatever you do in it. Any other mask hides you from the law until you shoot where they can see, break the law, or are wanted.
+bool hooded(void) { return P.masked && WEAR[P.wear[WR_MASK]].a == MK_SACK; }
+bool masked_safe(void) { return P.masked && (hooded() || P.exposeT <= 0); }
+// what you steal in a hood is never put to your name
+void loot_add(int amt) { G.loot += amt; if (hooded()) G.pardonLoot += amt; }
+void law_saw_shot(void) {
+    if (G.heat > 0 && !G.shotLaw)
+        for (int i = 0; i < MAX_ACT; i++) {
+            Actor *a = &act[i];
+            if (a->on && a->faction == FA_LAW && a->alive && vdist(a->pos, P.pos) < 220 && fabsf(wrap_pi(angle_to(P.pos, a->pos) - P.aim)) < 0.5f) { G.shotLaw = true; break; }
+        }
+    if (!P.masked || hooded() || P.exposeT > 25) return;
+    int t = town_at(P.pos);
+    if (t >= 0 && towns[t].lawless) return;
+    for (int i = 0; i < MAX_ACT; i++) {
+        Actor *a = &act[i];
+        if (!a->on || a->faction != FA_LAW || !a->alive || a->state == AS_DOWN || a->state == AS_TIED || a->state == AS_CARRIED || a->state == AS_JAILED) continue;
+        if (vdist(a->pos, P.pos) < 260 && line_clear((Vector2){a->pos.x, a->pos.y - 6}, (Vector2){P.pos.x, P.pos.y - 6})) { P.exposeT = 30; return; }
+    }
+}
 int pardon_price(void) { return 1000 + (G.loot - G.pardonLoot) / 4; }
+bool surrendering(void) { return G.heat > 0 && G.surrT >= 1 && !G.shotLaw; }
+float law_escape_time(void) { return G.curTown >= 0 && towns[G.curTown].lawless ? 5 : 8 + 2.5f * G.heat; }
 // shoot at one of them and the rest of the bunch remembers what you are
 void outlaws_rally(Vector2 p, float r) {
     for (int i = 0; i < MAX_ACT; i++) {
@@ -55,7 +77,8 @@ void crime(int kind, Vector2 at) {
     bool seen = witnessed(at);
     if (!seen && kind != CR_BANK && kind != CR_COACH) return;
     crimeCd[kind] = kind == CR_ASSAULT || kind == CR_VANDAL ? 3 : 0.4f;
-    G.bounty += CR[kind].fine * (P.masked ? 0.35f : 1);
+    G.bounty += CR[kind].fine * (hooded() ? 0 : P.masked ? 0.35f : 1);
+    if (P.masked && !hooded()) P.exposeT = 30;
     int h = CR[kind].heat;
     bool lawNear = town >= 0;
     for (int i = 0; i < MAX_ACT && !lawNear; i++) lawNear = act[i].on && act[i].faction == FA_LAW && act[i].alive && vdist(act[i].pos, P.pos) < 520;
@@ -70,13 +93,15 @@ void crime(int kind, Vector2 at) {
         if (kind == CR_BANK && P.curBld >= 0) bld[P.curBld].alarmT = 30;
         if (kind == CR_BANK || kind == CR_STORE) sfx(SFX_alarm, 0.6f, 0.8f);
     }
-    ui_msg(TextFormat("WANTED: %s%s", CR[kind].name, P.masked ? " (masked)" : ""));
+    ui_msg(TextFormat("WANTED: %s%s", CR[kind].name, hooded() ? " (hooded - nobody knows who)" : P.masked ? " (masked)" : ""));
     ui_hint(8, "You're wanted. Get out of their sight to lose them. The price on your head stays until you pay it off.");
 }
 
 void law_clear(void) {
     G.heat = 0;
     G.seenT = G.recogT = 0;
+    G.surrT = 0;
+    G.shotLaw = false;
     for (int i = 0; i < MAX_ACT; i++) {
         Actor *a = &act[i];
         if (!a->on || !(a->flags & AF_PURSUER)) continue;
@@ -135,7 +160,7 @@ static void spawn_law(void) {
     else if (G.heat >= 4) type = r < 45 ? AT_MARSHAL : AT_DEPUTY;
     else if (G.heat >= 3) type = r < 22 ? AT_MARSHAL : AT_DEPUTY;
     int ai = spawn_rider(type, p, mounted, AF_PURSUER);
-    if (ai >= 0) { actor_alert(&act[ai], P.pos); act[ai].state = AS_HUNT; act[ai].seeT = 0; }
+    if (ai >= 0) { actor_alert(&act[ai], G.seenT < 1 ? P.pos : G.lawSaw); act[ai].state = AS_HUNT; act[ai].seeT = 0; }
 }
 
 static void events(float dt) {
@@ -209,19 +234,28 @@ static void events(float dt) {
 void law_update(float dt) {
     for (int i = 0; i < 12; i++) if (crimeCd[i] > 0) crimeCd[i] -= dt;
     bool lawlessHere = G.curTown >= 0 && towns[G.curTown].lawless;
+    if (G.graceT > 0) G.graceT -= dt;
+    if (G.heat > 0 && (G.hints & (1u << 8)) && G.hintT <= 0 && G.seenT < 1) ui_hint(18, "Lawmen on you? Holster your gun (X), get down and stand still to give yourself up. It costs half the price on your head instead of all of it.");
     if (G.heat > 0) {
+        // hands empty, feet still: the law comes to take you in instead of shooting
+        bool still = P.holster && P.horse < 0 && P.veh < 0 && !P.dead && Vector2Length(P.vel) < 4 && P.dodgeT <= 0;
+        if (still) {
+            if (G.shotLaw && G.surrT < 1 && G.surrT + dt >= 1) ui_msg("You shot at them. They aren't taking you alive.");
+            G.surrT += dt;
+            if (G.surrT >= 1 && G.surrT - dt < 1 && !G.shotLaw) { ui_msg("Hands up. The law is coming to take you in."); sfx(SFX_swap, 0.4f, 0.7f); }
+        } else G.surrT = 0;
         G.seenT += dt;
         int n = 0;
         for (int i = 0; i < MAX_ACT; i++) n += act[i].on && act[i].alive && act[i].faction == FA_LAW && (act[i].state == AS_FIGHT || act[i].state == AS_HUNT);
         G.lawSpawnT -= dt;
-        if (G.lawSpawnT <= 0 && n < 1 + G.heat * 2 && !lawlessHere) { spawn_law(); G.lawSpawnT = fmaxf(3.5f, 10 - G.heat * 1.5f); }
-        float esc = lawlessHere ? 5 : 15 + 4 * G.heat;
+        if (G.lawSpawnT <= 0 && n < 1 + G.heat + G.heat / 2 && !lawlessHere && G.seenT < 5) { spawn_law(); G.lawSpawnT = fmaxf(5, 12 - G.heat * 1.5f); }
+        float esc = law_escape_time();
         if (G.seenT > esc) {
             law_clear();
             ui_msg(G.bounty >= 1 ? TextFormat("You lost them. There's still $%d on your head.", (int)G.bounty) : "You lost them.");
             sfx(SFX_clear, 0.5f, 1);
         }
-    } else if (!lawlessHere && !P.dead && notorious()) {
+    } else if (!lawlessHere && !P.dead && notorious() && !masked_safe() && G.graceT <= 0) {
         // a famous face: any lawman who gets a look at it opens fire
         bool seen = false;
         for (int i = 0; i < MAX_ACT && !seen; i++) {
@@ -245,25 +279,26 @@ void law_update(float dt) {
     } else if (!lawlessHere && !P.dead) {
         bool seen = false;
         float need = 40;
-        if (G.bounty >= need || (P.masked && G.curTown >= 0)) {
+        if (G.bounty >= need && !masked_safe() && G.graceT <= 0) {
             for (int i = 0; i < MAX_ACT && !seen; i++) {
                 Actor *a = &act[i];
                 if (!a->on || a->faction != FA_LAW || !a->alive || a->state == AS_DOWN || a->state == AS_TIED) continue;
                 if (vdist(a->pos, P.pos) > 95 || !line_clear((Vector2){a->pos.x, a->pos.y - 6}, (Vector2){P.pos.x, P.pos.y - 6})) continue;
                 seen = true;
-                if (G.recogT > 0.4f && a->barkT <= 0) actor_say(a, P.masked ? "You. Lose the mask." : "Don't I know your face?");
+                if (G.recogT > 0.4f && a->barkT <= 0) actor_say(a, P.masked ? "That mask don't fool me." : "Don't I know your face?");
             }
         }
         if (seen) G.recogT += dt * (P.inside ? 0.5f : 1);
         else G.recogT = fmaxf(0, G.recogT - dt * 0.7f);
         if (G.recogT > 2.6f) {
             G.recogT = 0;
-            if (G.bounty >= need) { G.heat = (int)clampf(1 + G.bounty / 220, 1, 4); ui_msg("You've been recognized!"); }
-            else { G.heat = 1; G.bounty += 5; ui_msg("WANTED: Suspicious character"); }
+            G.heat = (int)clampf(1 + G.bounty / 220, 1, 4);
+            ui_msg("You've been recognized!");
             G.seenT = 0; G.lawSpawnT = 3;
             sfx(SFX_alarm, 0.5f, 1);
         }
     }
+    if (P.exposeT > 0) P.exposeT -= dt;
     // crossing the line, either way
     static int was = -1;
     int now = notorious();

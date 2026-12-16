@@ -235,9 +235,10 @@ void ui_hud(void) {
         for (int i = 0; i < 5; i++) spr_ui(SP_WSTAR + (i < G.heat ? (((int)(gtime * 4) & 1) && G.seenT < 1 ? 2 : 0) : 1), 7 + i * 9, 63 + oy, WHITE);
         if (G.bounty >= 1) text(TextFormat("$%d", (int)G.bounty), 56, 63 + oy, 10, rgba(255, 110, 90, 255));
     }
-    if (P.masked) text("MASKED", 8, (G.heat > 0 || G.bounty >= 1 ? 80 : 66) + oy, 10, rgba(255, 120, 100, 255));
+    if (P.masked) text(hooded() ? "HOODED" : masked_safe() ? "MASKED" : "MASKED - SEEN", 8, (G.heat > 0 || G.bounty >= 1 ? 80 : 66) + oy, 10, rgba(255, 120, 100, 255));
+    if (surrendering()) text_csh("HANDS UP - THE LAW IS COMING", VW / 2.f, 26, 10, rgba(255, 230, 160, 255));
     if (G.heat > 0 && G.seenT > 2) {
-        float esc = 15 + 4 * G.heat;
+        float esc = law_escape_time();
         bar(VW / 2.f - 40, 6, 80, 6, 1 - G.seenT / esc, rgba(230, 70, 60, 255), rgba(54, 40, 44, 255));
         text_csh("LOSING THEM", VW / 2.f, 14, 10, rgba(255, 190, 170, 255));
     }
@@ -273,7 +274,7 @@ void ui_hud(void) {
     const SprRect *s = &SPR[WSPR[d->ws]];
     float sc = s->w <= 24 ? 2.f : 1.f;
     spr_ui_scaled(WSPR[d->ws], wx + 28 - s->w * sc / 2, wy + 11 - s->h * sc / 2, sc, WHITE);
-    text(d->name, wx + 4, wy + 23, 10, UI_TXT);
+    text(P.holster && w != WP_GATLING ? "Holstered  [X]" : d->name, wx + 4, wy + 23, 10, P.holster && w != WP_GATLING ? UI_DIM : UI_TXT);
     char ab[24];
     if (d->ammo != AM_NONE && w != WP_GATLING) {
         spr_ui(SP_AMMOI + d->ammo, wx + 58, wy + 4, WHITE);
@@ -604,7 +605,7 @@ void ui_pause(void) {
         text_sh(O[i], px + 14, y, 10, i == G.menuSel ? UI_GOLD : UI_TXT);
     }
     if (kpress(KEY_ENTER) || kpress(KEY_SPACE)) go = G.menuSel;
-    static const char *K[] = {"WASD  move / ride / steer", "SHIFT  sprint / gallop", "SPACE  dodge roll", "LMB  shoot    RMB  Dead Eye", "R  reload    1-5 / Q  weapons",
+    static const char *K[] = {"WASD  move / ride / steer", "SHIFT  sprint / gallop", "SPACE  dodge roll", "LMB  shoot    RMB  Dead Eye", "R  reload    1-5 / Q  weapons    X  holster",
                               "E  talk / mount / hogtie", "F  stick 'em up", "G  dynamite    T  tonic", "H  whistle    B  bandana", "C (hold)  make camp", "M  map and journal    I  pack"};
     for (int i = 0; i < 11; i++) text(K[i], px + 158, py + 36 + i * 12, 10, UI_DIM);
     text(TextFormat("%s / %s", law_rank(), outlaw_rank()), px + 14, py + 104, 10, UI_TXT);

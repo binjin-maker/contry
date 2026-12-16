@@ -200,6 +200,7 @@ static void fire(float dt) {
     const WeaponDef *d = &WDEF[w];
     bool down = mdown(MOUSE_BUTTON_LEFT) || testFire || P.lmbBuf > 0, press = mpress(MOUSE_BUTTON_LEFT) || testFire || P.lmbBuf > 0;
     if (inputLock && !testFire) return;
+    if (P.holster) { if (down && mpress(MOUSE_BUTTON_LEFT)) { P.holster = false; P.fireCd = fmaxf(P.fireCd, 0.2f); sfx(SFX_cock, 0.35f, 1.25f); } P.spin = 0; return; }
     bool boom = d->flags & WF_BOOM;
     if (d->flags & WF_CRANK) {
         P.spin = down ? fminf(1, P.spin + dt / (boom ? 1.f : 0.6f)) : fmaxf(0, P.spin - dt * (boom ? 0.9f : 1.5f));
@@ -214,6 +215,7 @@ static void fire(float dt) {
         Vehicle *v = &veh[P.veh];
         Vector2 m = {v->pos.x, v->pos.y - 22};
         fire_weapon(w, Vector2Add(m, vpolar(P.aim, 14)), P.aim, -1, false, 1.4f);
+        law_saw_shot();
         P.fireCd = fmaxf(P.fireCd, -0.05f) + 1.f / rate;
         P.gfireT = 0;
         P.gheat += 1 / 70.f;
@@ -266,6 +268,7 @@ static void fire(float dt) {
     Vector2 muz = {hand.x + cosf(P.aim) * (WMUZ[d->ws][0] + 1), hand.y + sinf(P.aim) * (WMUZ[d->ws][0] + 1)};
     if (!line_clear((Vector2){P.pos.x, P.pos.y - 5}, muz)) muz = hand;
     fire_weapon(w, muz, P.aim, -1, false, 1);
+    law_saw_shot();
     P.fireCd = fmaxf(P.fireCd, -0.05f) + 1.f / rate;   // keep the part of a frame left over, so a fast gun keeps its rate
     P.recoil = 1;
     float kick = d->cls == WC_SHOTGUN ? 2.4f + d->pellets * d->dmg * 0.012f : 1.0f + d->dmg * 0.03f;
@@ -385,14 +388,30 @@ static void find_interact(void) {
     }
 }
 
+static bool can_stick_up(void) {
+    if (P.holster || cur_wpn() == WP_LASSO || (P.veh >= 0 && veh[P.veh].kind == VK_WAR)) return false;
+    float sp = P.horse >= 0 ? Vector2Length(horses[P.horse].vel) : P.veh >= 0 ? fabsf(veh[P.veh].spd) : 0;
+    return sp < 90;
+}
+static int stage_under_aim(void) {
+    for (int i = 0; i < MAX_VEH; i++) {
+        Vehicle *v = &veh[i];
+        if (!v->on || v->kind != VK_COACH || v->fireCd > 0 || v->smokeT > 0 || v->dieT > 0) continue;
+        if (vdist((Vector2){v->pos.x, v->pos.y - 10}, mouseW) < 26 && vdist(v->pos, P.pos) < 140) return i;
+    }
+    return -1;
+}
+
 const char *interact_prompt(void) {
     if (P.dead || ui_blocking()) return "";
-    if (P.horse >= 0 && Vector2Length(horses[P.horse].vel) > 12) return "";
-    if (P.veh >= 0 && fabsf(veh[P.veh].spd) > 12) return "";
-    if (IT.kind == IN_NONE && P.holdupTgt < 0 && cur_wpn() != WP_LASSO && P.horse < 0 && P.veh < 0) {
+    bool mounted = P.horse >= 0 || P.veh >= 0;
+    if (P.holdupTgt < 0 && (IT.kind == IN_NONE || mounted) && can_stick_up()) {
         Actor *a = actor_near(mouseW, 20, holdup_ok);
         if (a && vdist(a->pos, P.pos) < 110 && a->faction == FA_CIV && a->type != AT_COW) return "[F] Stick 'em up";
+        if (stage_under_aim() >= 0) return "[F] Stick up the stage";
     }
+    if (P.horse >= 0 && Vector2Length(horses[P.horse].vel) > 12) return "";
+    if (P.veh >= 0 && fabsf(veh[P.veh].spd) > 12) return "";
     return IT.text;
 }
 
@@ -414,7 +433,7 @@ static void loot_prop(int tx, int ty) {
     }
     amt = (int)(amt * lm);
     if (o != PR_STRONGBOX && o != PR_DRAWERS && town < NTOWN) {
-        G.loot += amt;
+        loot_add(amt);
         if (o == PR_SAFE) {
             bool all = true;
             for (int y = b->y; y < b->y + b->h; y++) for (int x = b->x; x < b->x + b->w; x++) if (obj[y][x] == PR_SAFE && !ost[y][x]) all = false;
@@ -460,7 +479,7 @@ static void interact(float dt) {
     case IN_TALK:
         if (press) {
             Actor *a = &act[IT.idx];
-            if (a->faction == FA_LAW && notorious() && !(G.curTown >= 0 && towns[G.curTown].lawless)) { G.recogT = 2; actor_say(a, "I know that face!"); break; }
+            if (a->faction == FA_LAW && notorious() && !masked_safe() && !(G.curTown >= 0 && towns[G.curTown].lawless)) { G.recogT = 2; actor_say(a, "I know that face!"); break; }
             ui_open(a->role, a->bld);
         }
         break;
@@ -515,7 +534,7 @@ static void holdup(float dt) {
                 for (int y = b->y; y < b->y + b->h; y++) for (int x = b->x; x < b->x + b->w; x++) if (obj[y][x] == PR_REGISTER || obj[y][x] == PR_TELLER) ost[y][x] = 1;
             }
             amt = (int)(amt * (1 + 0.05f * outlaw_rank_i()));
-            G.loot += amt;
+            loot_add(amt);
             // keepers toss it over the counter so it lands where you can reach it
             Vector2 drop = {a->pos.x, a->pos.y + 10};
             if (a->role != RO_NONE) drop = Vector2Add(P.pos, Vector2Scale(Vector2Normalize(Vector2Subtract(a->pos, P.pos)), 10));
@@ -528,9 +547,16 @@ static void holdup(float dt) {
         }
         return;
     }
-    if (!kpress(KEY_F) || cur_wpn() == WP_LASSO || P.horse >= 0 || P.veh >= 0) return;
+    if (!kpress(KEY_F) || !can_stick_up()) return;
     Actor *a = actor_near(mouseW, 22, holdup_ok);
-    if (!a || vdist(a->pos, P.pos) > 115 || !line_clear((Vector2){P.pos.x, P.pos.y - 6}, (Vector2){a->pos.x, a->pos.y - 6})) return;
+    if (!a || vdist(a->pos, P.pos) > 115 || !line_clear((Vector2){P.pos.x, P.pos.y - 6}, (Vector2){a->pos.x, a->pos.y - 6})) {
+        int s = stage_under_aim();
+        if (s < 0) return;
+        sfx(SFX_alarm, 0.25f, 1.6f);
+        dnum_text((Vector2){P.pos.x, P.pos.y - 14}, "STICK 'EM UP!", rgba(255, 220, 120, 255));
+        coach_holdup(&veh[s]);
+        return;
+    }
     sfx(SFX_alarm, 0.25f, 1.6f);
     dnum_text((Vector2){P.pos.x, P.pos.y - 14}, "STICK 'EM UP!", rgba(255, 220, 120, 255));
     if (a->faction == FA_LAW) { crime(CR_ASSAULT, a->pos); return; }
@@ -696,6 +722,34 @@ void player_respawn(void) {
     save_write();
 }
 
+// taken in: half the price on your head, a night in the cells, and turned out in the street
+void player_arrest(void) {
+    int fine = (int)ceilf(G.bounty * 0.5f);
+    if (fine > P.money) fine = P.money;
+    P.money -= fine;
+    G.bounty = 0;
+    law_clear();
+    G.graceT = 120;
+    G.combatT = 0;
+    if (P.carry >= 0) { Actor *c = &act[P.carry]; c->state = AS_TIED; c->pos = P.pos; P.carry = -1; }
+    P.holdupTgt = -1;
+    P.lassoOut = false;
+    for (int i = 0; i < MAX_ACT; i++) if (act[i].on && act[i].faction == FA_LAW && (act[i].flags & AF_PURSUER)) act[i].on = false;
+    int t = nearest_town(P.pos, true);
+    Vector2 p = {towns[t].docX * TILE + 8.f, towns[t].docY * TILE + 8.f};
+    if (towns[t].sheriff >= 0) { Building *b = &bld[towns[t].sheriff]; p = (Vector2){b->doorX * TILE + 8.f, (b->y + b->h) * TILE + 12.f}; }
+    P.pos = find_free(p, 60);
+    P.vel = (Vector2){0, 0};
+    G.day += 0.3f;
+    G.fade = 1; G.fadeDir = -1;
+    spawnNow = true;
+    update_camera(0, true);
+    ui_banner("ARRESTED", fine > 0 ? TextFormat("Fined $%d - half the price on your head", fine) : "You couldn't pay. They let you go anyway");
+    ui_msg(TextFormat("A night in the %s cells. The law will let you be for a while.", towns[t].name));
+    sfx(SFX_door, 0.6f, 0.7f);
+    save_write();
+}
+
 void player_update(float dt) {
     if (P.dead) {
         P.deadT += dt;
@@ -722,10 +776,11 @@ void player_update(float dt) {
 
     // weapons
     int prev = P.wcur;
-    for (int k = 0; k < 5; k++) if (kpress(KEY_ONE + k) && slot_ok(k)) P.wcur = k;
+    if (kpress(KEY_X)) { P.holster = !P.holster; sfx(SFX_cock, 0.35f, P.holster ? 0.8f : 1.25f); if (P.holster) { P.reloadT = 0; P.lassoOut = false; } }
+    for (int k = 0; k < 5; k++) if (kpress(KEY_ONE + k) && slot_ok(k)) { P.wcur = k; P.holster = false; }
     float wh = GetMouseWheelMove();
     if (wh != 0) { int s = P.wcur; for (int k = 0; k < 5; k++) { s = (s + (wh < 0 ? 1 : 4)) % 5; if (slot_ok(s)) break; } P.wcur = s; }
-    if (kpress(KEY_Q) && slot_ok(P.wlast)) P.wcur = P.wlast;
+    if (kpress(KEY_Q) && slot_ok(P.wlast)) { P.wcur = P.wlast; P.holster = false; }
     if (!slot_ok(P.wcur)) P.wcur = 0;
     if (P.wcur != prev) { P.wlast = prev; P.reloadT = 0; P.fireCd = fmaxf(P.fireCd, 0.18f); P.lassoOut = false; sfx(SFX_cock, 0.4f, 1.25f); }
     int w = cur_wpn();
@@ -747,7 +802,7 @@ void player_update(float dt) {
     if (P.deadeye) { P.eye -= dt * 26; if (P.eye <= 0) { P.eye = 0; P.deadeye = false; } }
     else P.eye = fminf(P.eyeMax, P.eye + dt * 3.5f);
 
-    if (kpress(KEY_B)) { P.masked = !P.masked; sfx(SFX_swap, 0.3f, 1.5f); ui_msg(WEAR[P.wear[WR_MASK]].a == MK_SACK ? (P.masked ? "Hood on. Witnesses won't pin a name on you so easy." : "Hood off.") : P.masked ? "Bandana up. Witnesses won't pin a name on you so easy." : "Bandana down."); }
+    if (kpress(KEY_B)) { P.masked = !P.masked; sfx(SFX_swap, 0.3f, 1.5f); ui_msg(WEAR[P.wear[WR_MASK]].a == MK_SACK ? (P.masked ? "Hood on. Nobody can put a name to you." : "Hood off.") : P.masked ? "Bandana up. Witnesses won't pin a name on you so easy." : "Bandana down."); if (P.masked) ui_hint(19, "With a mask up, lawmen can't tell you're wanted - unless you have stars on you or they see you shoot. The flour-sack hood hides who you are entirely."); }
     if (kpress(KEY_T) && P.tonics > 0 && P.hp < P.hpMax) { P.tonics--; P.hp = fminf(P.hpMax, P.hp + 50); sfx(SFX_heal, 0.6f, 1); part_burst((Vector2){P.pos.x, P.pos.y - 8}, 8, 30, 0.6f, 2, rgba(120, 255, 140, 255), PA_DOT); }
     static float campT;
     if (kdown(KEY_C) && P.horse < 0 && P.veh < 0 && !P.inside) {
@@ -856,6 +911,7 @@ void player_update(float dt) {
 }
 
 void player_weapon_draw(void) {
+    if (P.holster && !(P.veh >= 0 && veh[P.veh].kind == VK_WAR)) return;
     int w = cur_wpn();
     const WeaponDef *d = &WDEF[w];
     Vector2 h = player_hand();

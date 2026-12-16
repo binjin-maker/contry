@@ -13,6 +13,8 @@ typedef struct { unsigned short f; unsigned short i; } HeapN;
 static HeapN heap[NMAX * 2];
 static int hn;
 int navBudget;
+float navThin = 4.4f;
+bool navOutside;
 
 static inline bool inmap(int x, int y) { return x >= 1 && y >= 1 && x < MAP_W - 1 && y < MAP_H - 1; }
 
@@ -89,7 +91,7 @@ int nav_find(Vector2 a, Vector2 b, short *px, short *py, int max) {
         int x = i % NW + ox, y = i / NW + oy;
         for (int k = 0; k < 8; k++) {
             int nx = x + DX[k], ny = y + DY[k];
-            if (nx < ox || ny < oy || nx >= ox + w || ny >= oy + h || !nav_pass(nx, ny)) continue;
+            if (nx < ox || ny < oy || nx >= ox + w || ny >= oy + h || !nav_pass(nx, ny) || (navOutside && bldAt[ny][nx])) continue;
             if (k >= 4 && (!nav_pass(x + DX[k], y) || !nav_pass(x, y + DY[k]))) continue;
             int j = IDX(nx, ny);
             int g = gval[i] + step_cost(nx, ny) * (k >= 4 ? 14 : 10) / 10;
@@ -118,7 +120,7 @@ int nav_find(Vector2 a, Vector2 b, short *px, short *py, int max) {
         int far = k;
         for (int j = k - 1; j >= 0 && j >= k - 7; j--) {
             Vector2 q = {rx[j] * TILE + 8.f, ry[j] * TILE + 8.f};
-            if (!walk_clear_r(anchor, q, 4.4f)) break;
+            if (!walk_clear_r(anchor, q, navThin)) break;
             far = j;
         }
         px[out] = rx[far]; py[out] = ry[far]; out++;

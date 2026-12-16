@@ -1,5 +1,6 @@
 // The cart: hitches to your horse or your motor, hauls tied men and goods, and slows whatever pulls it.
 #include "game.h"
+#include <string.h>
 
 Trailer TRL;
 const TrailerDef TRDEF[TR_KINDS] = {
@@ -74,6 +75,23 @@ int trailer_unload(int slot) {
 // the actors are gone (a death, a long journey): nobody is on the cart any more
 void trailer_forget_men(void) { for (int i = 0; i < TR_CAP; i++) TRL.cap[i] = -1; }
 
+// the hitch point's road so far, newest last: the cart follows it instead of cutting the corner
+#define CRUMBS 64
+static Vector2 crumb[CRUMBS];
+static int ncrumb;
+
+static Vector2 trail_back(Vector2 from, float L, bool *ok) {
+    Vector2 prev = from;
+    for (int i = ncrumb - 1; i >= 0; i--) {
+        float seg = vdist(prev, crumb[i]);
+        if (seg >= L && seg > 0.01f) { *ok = true; return Vector2Lerp(prev, crumb[i], L / seg); }
+        L -= seg;
+        prev = crumb[i];
+    }
+    *ok = false;
+    return from;
+}
+
 void trailer_update(float dt) {
     if (!TRL.on) return;
     Vector2 hit; int face;
@@ -89,9 +107,18 @@ void trailer_update(float dt) {
         Vector2 d = Vector2Subtract(TRL.pos, hit);
         float dl = Vector2Length(d);
         Vector2 was = TRL.pos;
-        if (dl > 220 || dl < 0.01f) TRL.pos = (Vector2){hit.x - face * L, hit.y};   // the puller was moved somewhere else
-        else if (dl > L) TRL.pos = Vector2Add(hit, Vector2Scale(d, L / dl));
-        else if (dl < L * 0.6f) TRL.pos = Vector2Add(hit, Vector2Scale(d, L * 0.6f / dl));
+        if (dl > 220 || dl < 0.01f) { TRL.pos = (Vector2){hit.x - face * L, hit.y}; ncrumb = 0; }   // the puller was moved somewhere else
+        else {
+            if (!ncrumb || vdist(crumb[ncrumb - 1], hit) > 3) {
+                if (ncrumb == CRUMBS) { memmove(crumb, crumb + 1, sizeof crumb[0] * (CRUMBS - 1)); ncrumb--; }
+                crumb[ncrumb++] = hit;
+            }
+            bool ok;
+            Vector2 want = trail_back(hit, L, &ok);
+            if (!ok) want = dl > L ? Vector2Add(hit, Vector2Scale(d, L / dl)) : TRL.pos;
+            if (dl < L * 0.6f) { want = Vector2Add(hit, Vector2Scale(d, L * 0.6f / dl)); ncrumb = 0; }   // backed into it: pushed straight back
+            move_slide(&TRL.pos, Vector2Subtract(want, TRL.pos), 5);
+        }
         if (fabsf(hit.x - TRL.pos.x) > 4) TRL.face = hit.x > TRL.pos.x ? 1 : -1;
         TRL.animT += vdist(was, TRL.pos) * 0.12f;
         static float tsp;

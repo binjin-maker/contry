@@ -373,7 +373,7 @@ static void say_news(void) {
     unsigned h = hash32(a->seed + (unsigned)TK.asked * 7717u + (unsigned)(G.day * 3));
     char b[240];
     TK.asked++; a->told++;
-    bool cold = G.honor <= -30 || G.bounty > 100 || notorious(), bad = a->town == TN_PERDITION;
+    bool cold = !P.masked && (G.honor <= -30 || G.bounty > 100 || notorious()), bad = a->town == TN_PERDITION;
     if (a->told > 3) { set_line(PICK(((const char *[]){"That's all I know, and more than I ought to say.", "I've talked myself dry. Buy me a drink sometime.", "Nothing else worth the breath."}), h)); return; }
     if (a->faction == FA_LAW) {
         static const char *LAWNEWS[] = {
@@ -519,7 +519,7 @@ void talk_start(int ai) {
         static const char *GANG[] = {"You've got sand, riding in here. Sit down before somebody gets nervous.", "We read about you. Half of it's lies, I reckon. Which half?", "No law out here but us. What do you want?", "Any friend of the Wanted posters is a friend of ours."};
         set_line(PICK(GANG, h));
     }
-    else if (G.honor <= -30 || G.bounty > 100 || notorious()) set_line(PICK(COLD, h));
+    else if (!P.masked && (G.honor <= -30 || G.bounty > 100 || notorious())) set_line(PICK(COLD, h));
     else if (G.honor >= 35 && (h & 1)) {
         set_line(PICK(WARM, h >> 2));
         // a thank-you from grateful folk, once a day each

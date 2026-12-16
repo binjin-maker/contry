@@ -239,6 +239,7 @@ void test_cmd(const char *c) {
     else if (!strcmp(c, "dyn")) throw_dynamite(player_hand(), mouseW, true);
     else if (!strcmp(c, "end")) game_win();
     else if (!strcmp(c, "mask")) P.masked = true;
+    else if (!strcmp(c, "unmask")) P.masked = false;
     else if (!strcmp(c, "god")) G.devGod = 1;
     else if (!strcmp(c, "duel")) { int ai = actor_spawn(AT_BHUNTER, find_free((Vector2){P.pos.x + 70, P.pos.y}, 40)); if (ai >= 0) { act[ai].faction = FA_CIV; duel_start(ai); } }
     else if (sscanf(c, "duelset:%d", &n) == 1) { G.duel = n; G.duelT = 0.1f; }
@@ -269,6 +270,59 @@ void test_cmd(const char *c) {
         fprintf(stderr, "NOTOR t%.1f notorious %d loot %d pardon %d heat %d recog %.2f outlaws %d hostile %d fighting %d law %d hostile %d hp %.0f money %d\n", gtime, notorious(), G.loot, G.pardonLoot, G.heat, G.recogT, o, oh, cl, l, lh, P.hp, P.money);
     }
     else if (!strncmp(c, "track:", 6)) { tTrack = atoi(c + 6); }
+    else if (!strcmp(c, "feudinfo")) {
+        char b[700]; int k = 0; b[0] = 0;
+        for (int i = 0; i < MAX_ACT && k < 640; i++) { Actor *q = &act[i]; if (!q->on || (q->faction != FA_LAW && q->faction != FA_OUTLAW) || vdist(q->pos, P.pos) > 900) continue; k += snprintf(b + k, sizeof b - k, "%s%d:%s hp%.0f st%d foe%d d%.0f | ", q->faction == FA_LAW ? "L" : "O", i, ADEF[q->type].name, q->hp, q->state, q->foe1 - 1, vdist(q->pos, P.pos)); }
+        fprintf(stderr, "FEUD t%.1f heat %d bounty %.0f honor %d | %s\n", gtime, G.heat, G.bounty, G.honor, b);
+    }
+    else if (!strcmp(c, "bstat")) {
+        Bounty *q = &bounties[0];
+        fprintf(stderr, "BSTAT st %d actor %d", q->state, q->actor);
+        if (q->actor >= 0) { Actor *t = &act[q->actor]; fprintf(stderr, " | %s on %d st %d hp %.0f at %.0f,%.0f d %.0f", ADEF[t->type].name, t->on, t->state, t->hp, t->pos.x / TILE, t->pos.y / TILE, vdist(t->pos, P.pos)); }
+        for (int i = 0; i < MAX_PICK; i++) if (pick[i].on && pick[i].kind == PK_PROOF) fprintf(stderr, " | PROOF at %.0f,%.0f d %.0f", pick[i].pos.x / TILE, pick[i].pos.y / TILE, vdist(pick[i].pos, P.pos));
+        fprintf(stderr, " | player %.0f,%.0f move %.2f,%.2f fire %d\n", P.pos.x / TILE, P.pos.y / TILE, testMove.x, testMove.y, testFire);
+        for (int i = 0; i < MAX_ACT; i++) {
+            Actor *a = &act[i];
+            if (!a->on || !actor_hostile(a) || vdist(a->pos, P.pos) > 240) continue;
+            fprintf(stderr, "   HOSTILE %d %s fa %d st %d hp %.0f at %.1f,%.1f d %.0f los %d flags %x\n", i, ADEF[a->type].name, a->faction, a->state, a->hp, a->pos.x / TILE, a->pos.y / TILE, vdist(a->pos, P.pos), line_clear((Vector2){P.pos.x, P.pos.y - 6}, (Vector2){a->pos.x, a->pos.y - 6}), a->flags);
+        }
+    }
+    else if (!strncmp(c, "croute:", 7)) {
+        int r = atoi(c + 7) & 1;
+        for (int i = 0; i + 1 < coachPtN[r]; i++)
+        {
+            bool ok = walk_clear_r(coachPt[r][i], coachPt[r][i + 1], 6);
+            fprintf(stderr, "CR %d %.1f,%.1f -> %.1f,%.1f clear6 %d\n", i, coachPt[r][i].x / TILE, coachPt[r][i].y / TILE, coachPt[r][i + 1].x / TILE, coachPt[r][i + 1].y / TILE, ok);
+            if (!ok) {
+                short px[48], py[48];
+                navThin = 6.5f;
+                int m = nav_find(coachPt[r][i], coachPt[r][i + 1], px, py, 48);
+                navThin = 4.4f;
+                fprintf(stderr, "   nav %d:", m);
+                for (int j = 0; j < m; j++) fprintf(stderr, " %d,%d", px[j], py[j]);
+                fprintf(stderr, "\n   tiles:");
+                for (int y = 203; y <= 212; y++) { fprintf(stderr, "\n   %d ", y); for (int x = 120; x <= 138; x++) fprintf(stderr, "%c", !nav_pass(x, y) ? '#' : blocked_at((Vector2){x * TILE + 8.f, y * TILE + 8.f}, 6) ? '+' : '.'); }
+                fprintf(stderr, "\n");
+            }
+        }
+    }
+    else if (!strcmp(c, "trl")) {
+        int tx = (int)floorf(TRL.pos.x / TILE), ty = (int)floorf(TRL.pos.y / TILE);
+        fprintf(stderr, "TRL t%.2f on %d hitch %d at %.2f,%.2f wall %d house %d | player %.2f,%.2f\n", gtime, TRL.on, TRL.hitch, TRL.pos.x / TILE, TRL.pos.y / TILE, blocked_at(TRL.pos, 4), tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H && bldAt[ty][tx], P.pos.x / TILE, P.pos.y / TILE);
+    }
+    else if (!strncmp(c, "tpcoach:", 8)) {
+        int want = atoi(c + 8);
+        for (int i = 0; i < MAX_VEH; i++) if (veh[i].on && veh[i].kind == VK_COACH && veh[i].route == want) {
+            veh[i].t = 30;
+            P.pos = find_free((Vector2){veh[i].pos.x + 10, veh[i].pos.y + 70}, 60);
+            testAimOn = true; testAimW = (Vector2){veh[i].pos.x, veh[i].pos.y - 10};
+            update_camera(0, true);
+            fprintf(stderr, "TPCOACH %d at %.0f,%.0f\n", i, veh[i].pos.x / TILE, veh[i].pos.y / TILE);
+        }
+    }
+    else if (!strcmp(c, "coaches")) {
+        for (int i = 0; i < MAX_VEH; i++) if (veh[i].on && veh[i].kind == VK_COACH) fprintf(stderr, "COACH %d t%.0f at %.0f,%.0f wp %d spd %.0f stuck %.1f wait %.0f\n", i, gtime, veh[i].pos.x / TILE, veh[i].pos.y / TILE, veh[i].wp, veh[i].spd, veh[i].stuckT, veh[i].t);
+    }
     else if (!strcmp(c, "loops")) { void loops_debug(char *, int); char b[600]; loops_debug(b, sizeof b); fprintf(stderr, "LOOPS t%.1f spd %.0f | %s\n", gtime, P.veh >= 0 ? veh[P.veh].spd : P.horse >= 0 ? Vector2Length(horses[P.horse].vel) : 0.f, b); }
     else if (sscanf(c, "veh:%d", &n) == 1) { int v = veh_spawn(n, find_free((Vector2){P.pos.x + 30, P.pos.y}, 60), 1); if (v >= 0) player_enter_veh(v); }
     else if (!strcmp(c, "car")) { int v = veh_spawn(VK_MOTOR, find_free((Vector2){P.pos.x + 30, P.pos.y}, 60), 1); if (v >= 0) player_enter_veh(v); }
@@ -514,9 +568,16 @@ void test_bot(void) {
         testFire = false;
         Vector2 o;
         if (objective_pos(&o) && vdist(o, P.pos) > 24) {
-            Vector2 d;
-            if (!walk_clear(P.pos, o) && vdist(o, P.pos) < 500 && 0) d = (Vector2){0, 0};
-            d = Vector2Normalize(Vector2Subtract(o, P.pos));
+            Vector2 d = Vector2Normalize(Vector2Subtract(o, P.pos));
+            static short bpx[40], bpy[40];
+            static int bpn, bpi, bpCd;
+            static Vector2 bpGoal;
+            if (bpCd > 0) bpCd--;
+            if (!walk_clear_r(P.pos, o, 4.5f) && vdist(o, P.pos) < 900) {
+                if (bpCd <= 0 || vdist(bpGoal, o) > 24 || bpi >= bpn) { bpn = nav_find(P.pos, o, bpx, bpy, 40); bpi = 0; bpGoal = o; bpCd = 90; }
+                while (bpi < bpn && vdist((Vector2){bpx[bpi] * TILE + 8.f, bpy[bpi] * TILE + 8.f}, P.pos) < 8) bpi++;
+                if (bpi < bpn) d = Vector2Normalize(Vector2Subtract((Vector2){bpx[bpi] * TILE + 8.f, bpy[bpi] * TILE + 8.f}, P.pos));
+            } else bpn = 0;
             Vector2 probe = {P.pos.x + d.x * 14, P.pos.y + d.y * 14};
             if (solid_at(probe.x, probe.y)) d = (Vector2){-d.y, d.x};
             testMove = d;

@@ -343,19 +343,25 @@ void veh_draw(Vehicle *v) {
 
 static void coach_update(Vehicle *v, float dt) {
     int r = v->route;
-    if (r < 0 || coachPathN[r] < 2) return;
+    if (r < 0 || coachPtN[r] < 2) return;
     if (v->t > 0) { v->t -= dt; v->spd = 0; return; }
     if (v->fireCd > 0) { v->fireCd -= dt; v->spd = fmaxf(0, v->spd - 120 * dt); return; }
-    int n = coachPathN[r];
+    int n = coachPtN[r];
     int k = v->wp % (2 * n - 2);
     int idx = k < n ? k : 2 * n - 2 - k;
-    Vector2 tgt = rpts[coachPath[r][idx]];
+    Vector2 tgt = coachPt[r][idx];
     float d = vdist(v->pos, tgt);
-    if (d < 14) { v->wp++; if (idx == 0 || idx == n - 1) v->t = 14; return; }
+    if (d < 12) { v->wp++; if (idx == 0 || idx == n - 1) v->t = 14; return; }
     Vector2 dir = Vector2Scale(Vector2Subtract(tgt, v->pos), 1 / d);
-    v->dir = Vector2Normalize(Vector2Lerp(v->dir, dir, clampf(dt * 3, 0, 1)));
+    v->dir = Vector2Normalize(Vector2Lerp(v->dir, dir, clampf(dt * 6, 0, 1)));
     v->spd = fminf(VDEF[VK_COACH].top, v->spd + 60 * dt);
-    v->pos = Vector2Add(v->pos, Vector2Scale(v->dir, v->spd * dt));
+    move_slide(&v->pos, Vector2Scale(v->dir, v->spd * dt), 6);
+    // not getting any nearer (a wagon parked on the road, say): steer straight at the point, and in the end go round
+    if (vdist(v->pos, tgt) > d - v->spd * dt * 0.3f) {
+        v->stuckT += dt;
+        v->dir = dir;
+        if (v->stuckT > 5) { v->pos = find_free(Vector2Lerp(v->pos, tgt, fminf(1, 40 / d)), 48); v->stuckT = 0; }
+    } else v->stuckT = fmaxf(0, v->stuckT - dt * 0.5f);
     if (fabsf(v->dir.x) > 0.25f) v->face = v->dir.x > 0 ? 1 : -1;
 }
 
@@ -378,7 +384,7 @@ void coach_loot(Vehicle *v) {
     int amt = (int)(irange(240, 380) * region_tier(v->pos) * (1 + 0.05f * outlaw_rank_i()));
     cash_burst((Vector2){P.pos.x, P.pos.y + 4}, amt);
     pickup_add(PK_GOLD, (Vector2){P.pos.x + 6, P.pos.y + 6}, 0);
-    G.loot += amt;
+    loot_add(amt);
     v->smokeT = G.day;
     v->fireCd = 5;
     heist_done(1);

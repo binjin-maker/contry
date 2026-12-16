@@ -179,12 +179,16 @@ void damage_actor(Actor *a, float dmg, Vector2 dir, bool lethal, bool byPlayer) 
                 else { a->state = AS_FLEE; a->stT = 9; a->lastSeen = P.pos; }
             }
         } else if (a->faction == FA_LAW) {
+            G.shotLaw = true;
             crime(kill ? CR_LAWKILL : CR_ASSAULT, a->pos);
             if (kill) honor_add(-10);
             actor_alert(a, P.pos);
         } else if (a->faction == FA_OUTLAW) {
-            if (a->town == TN_PERDITION || notorious()) { a->flags |= AF_ANGRY; if (a->town != TN_PERDITION) outlaws_rally(a->pos, 300); }
-            actor_alert(a, P.pos);
+            bool crossfire = a->foe1 && act[a->foe1 - 1].faction == FA_LAW && !actor_hostile(a);
+            if (!crossfire) {
+                if (a->town == TN_PERDITION || notorious()) { a->flags |= AF_ANGRY; if (a->town != TN_PERDITION) outlaws_rally(a->pos, 300); }
+                actor_alert(a, P.pos);
+            }
         } else if (a->type == AT_COW && kill && a->spawn >= 0) { crime(CR_VANDAL, a->pos); honor_add(-2); }
         else if (a->faction == FA_ANIMAL && !animal_prey(a->type)) a->flags |= AF_ANGRY;
         noise_at(a->pos, 190, false);
@@ -311,7 +315,7 @@ void bullets_update(float dt) {
             int o = obj[ty][tx];
             if (o) {
                 int fl = PROPDEF[o].flags;
-                if (fl & (PF_BREAK | PF_EXPLO)) { if (prop_hit(tx, ty, b->dmg, false)) { impact(b, false); break; } }
+                if (fl & (PF_BREAK | PF_EXPLO)) { extern bool propByNpc; propByNpc = b->owner >= 0 || b->enemy; bool hit = prop_hit(tx, ty, b->dmg, false); propByNpc = false; if (hit) { impact(b, false); break; } }
                 else if (PROPDEF[o].col == 2 && hypotf(b->pos.x - (tx * TILE + 8), b->pos.y - (ty * TILE + 9)) < PROPDEF[o].rad) { impact(b, true); break; }
             }
             if (b->dmg <= 0) continue;   // show-only tracer (duels)
@@ -328,6 +332,8 @@ void bullets_update(float dt) {
             for (int k = 0; k < MAX_ACT && b->on; k++) {
                 Actor *a = &act[k];
                 if (!a->on || a->state == AS_DEAD || a->state == AS_CARRIED || a->state == AS_JAILED) continue;
+                // a lawman's or an outlaw's shot at the other side only finds the other side
+                if (b->owner >= 0 && (k == b->owner || a->faction == act[b->owner].faction || a->faction == FA_CIV || a->faction == FA_ANIMAL)) continue;
                 float cy = a->pos.y - (a->mount >= 0 ? 12 : a->state == AS_TIED || a->koed ? 3 : 6);
                 float rr = a->type == AT_BISON || a->type == AT_BEAR ? 9 : a->type == AT_COW || a->mount >= 0 ? 8 : a->type == AT_SNAKE || a->type == AT_CHICKEN || a->type == AT_RABBIT ? 4 : 6;
                 if (fabsf(a->pos.x - b->pos.x) > rr || fabsf(cy - b->pos.y) > rr + 1) continue;
@@ -336,17 +342,17 @@ void bullets_update(float dt) {
                 if (WDEF[b->wpn].cls == WC_SHOTGUN && d0 > b->range * 0.55f) dmg *= 0.6f;
                 if (b->lastHit == k + 1) continue;
                 a->hitBy = WDEF[b->wpn].cls == WC_SHOTGUN ? 2 : 1;
-                damage_actor(a, dmg, Vector2Normalize(b->vel), b->lethal, true);
+                damage_actor(a, dmg, Vector2Normalize(b->vel), b->lethal, b->owner < 0);
                 int wf = WDEF[b->wpn].flags;
                 if ((wf & WF_PUNCH) || ((wf & WF_PIERCE) && a->hp <= 0)) { b->dmg *= 0.6f; b->lastHit = (short)(k + 1); if (b->dmg > 8) continue; }
                 b->on = false;
                 if (b->kind == BU_SHELL) shell_burst(b->pos);
             }
-            for (int k = 0; k < MAX_VEH && b->on; k++) {
+            for (int k = 0; k < MAX_VEH && b->on && b->owner < 0; k++) {
                 Vehicle *v = &veh[k];
                 if (!v->on || k == P.veh || v->dieT > 0) continue;
                 if (fabsf(v->pos.x - b->pos.x) > 15 || fabsf(v->pos.y - 10 - b->pos.y) > 10) continue;
-                if (v->kind == VK_COACH) coach_holdup(v);
+                if (v->kind == VK_COACH) { if (vdist((Vector2){v->pos.x, v->pos.y - 10}, mouseW) < 40) coach_holdup(v); }   // only shooting at the stage stops it; a stray from another fight just rings off the panels
                 else if (v->driver >= 0) veh_damage(v, b->dmg * (v->kind == VK_WAR ? 0.35f : 1));
                 else continue;
                 part_burst(b->pos, 4, 70, 0.25f, 1, rgba(255, 230, 170, 255), PA_SPARK);

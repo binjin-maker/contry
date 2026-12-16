@@ -202,7 +202,7 @@ static void ai_civ(Actor *a, float dt) {
         }
         if (dp < 34 && a->barkT <= 0 && a->faction == FA_CIV && a->type != AT_COW && a->type != AT_CHICKEN && frand() < dt * 0.25f && G.heat == 0) {
             if (P.masked && a->town < NTOWN && !towns[a->town].lawless) actor_say(a, "Why the mask, mister?");
-            else if (G.honor <= -30 || G.bounty > 100 || notorious()) actor_say(a, COLD[rand() % 5]);
+            else if (!P.masked && (G.honor <= -30 || G.bounty > 100 || notorious())) actor_say(a, COLD[rand() % 5]);
             else if (G.honor >= 35 && rand() % 2) actor_say(a, WARM[rand() % 4]);
             else actor_say(a, HOWDY[rand() % 8]);
             a->barkT = 9;
@@ -342,6 +342,15 @@ static void ai_gun(Actor *a, float dt) {
     const ActorDef *d = &ADEF[a->type];
     bool mounted = a->mount >= 0, law = a->faction == FA_LAW;
     float dist = vdist(a->pos, P.pos);
+    if (law && surrendering()) {
+        if (a->barkT <= 0) { static const char *H[] = {"Keep 'em where I can see 'em!", "Easy now. Don't you move.", "Smart choice, partner."}; actor_say(a, H[rand() % 3]); a->barkT = 6; }
+        a->state = AS_HUNT;
+        a->aim += wrap_pi(angle_to(a->pos, P.pos) - a->aim) * clampf(dt * 6, 0, 1);
+        a->face = cosf(a->aim) >= 0 ? 1 : -1;
+        if (dist < 16) { player_arrest(); return; }
+        move_actor(a, path_to(a, P.pos, true), (mounted ? BREED[horses[a->mount].breed].speed : d->speed) * 0.7f, dt);
+        return;
+    }
     bool dark = G.clock < 5.5f || G.clock > 19.5f;
     float sight = (dark ? 190 : 270) + (a->state == AS_FIGHT ? 90 : 0) + (d->wpn == WP_BOLT ? 60 : 0);
     bool los = !P.dead && dist < sight && line_clear(eye(a), peye());
@@ -356,7 +365,7 @@ static void ai_gun(Actor *a, float dt) {
         a->lastSeen = P.pos;
         a->seeT = 0;
         G.combatT = 5;
-        if (law || (a->flags & AF_PURSUER)) G.seenT = 0;
+        if (law || (a->flags & AF_PURSUER)) { G.seenT = 0; G.lawSaw = P.pos; }
     } else a->seeT += dt;
     if (a->flags & AF_BOSS) boss_logic(a, dt, dist, los);
     if (los && (a->flags & AF_TARGET) && !a->rallied && a->faction == FA_OUTLAW) { a->rallied = true; outlaws_rally(a->pos, 300); }
@@ -379,9 +388,18 @@ static void ai_gun(Actor *a, float dt) {
     } else if (!los) {
         float dl = vdist(a->pos, a->lastSeen);
         bool chase = (a->flags & AF_PURSUER) || law;
-        if (dl > 14) mv = path_to(a, chase ? P.pos : a->lastSeen, true);
-        else if (chase && G.heat > 0) mv = path_to(a, P.pos, true);
-        if (a->seeT > (chase ? 30 : 9) && !(a->flags & AF_BOSS)) {
+        bool story = (a->flags & (AF_BOSS | AF_TARGET)) != 0;
+        if (dl > 14) mv = path_to(a, chase && story ? P.pos : a->lastSeen, true);
+        else if (chase && (G.heat > 0 || story)) {
+            if (story) mv = path_to(a, P.pos, true);
+            else {
+                // beat the brush where he was last seen
+                a->strafeT -= dt;
+                if (a->strafeT <= 0 || vdist(a->pos, a->tgt) < 6) { a->tgt = (Vector2){a->lastSeen.x + frange(-90, 90), a->lastSeen.y + frange(-70, 70)}; a->strafeT = frange(2, 4); }
+                mv = path_to(a, a->tgt, true);
+            }
+        }
+        if (a->seeT > (chase ? (story ? 30 : 14) : 9) && !(a->flags & AF_BOSS)) {
             a->state = AS_RETURN; a->stT = 0;
             if ((a->flags & (AF_PURSUER | AF_AMBUSH)) && !on_screen(a->pos, 0)) { if (mounted) { horses[a->mount].on = false; } a->on = false; }
             return;
@@ -457,6 +475,69 @@ static void ai_gun(Actor *a, float dt) {
     if (a->burn <= 0) { a->burn = (float)irange(1, w->cls == WC_PISTOL ? 3 : 2); a->fireCd = base + frange(0.7f, 1.4f) - 0.06f * a->tier; }
     else a->fireCd = base * 1.25f;
     if (a->type == AT_ROSA) a->fireCd *= 0.55f;
+}
+
+// ---------------------------------------------------------------- the law and the outlaws, when they meet
+static bool feud_ok(const Actor *a, const Actor *b) {
+    if (!b->on || !b->alive || b->state == AS_DEAD || b->state == AS_TIED || b->state == AS_CARRIED || b->state == AS_JAILED || b->state == AS_DOWN || b->state == AS_SURRENDER) return false;
+    return (a->faction == FA_LAW && b->faction == FA_OUTLAW) || (a->faction == FA_OUTLAW && b->faction == FA_LAW);
+}
+
+// fights a lawman or an outlaw on the other side; false when there is nobody to fight, or the player comes first
+static bool feud(Actor *a, float dt) {
+    const ActorDef *d = &ADEF[a->type];
+    if ((a->faction != FA_LAW && a->faction != FA_OUTLAW) || !(d->flags & AF_ARMED) || (d->flags & AF_STATIC)) return false;
+    if (d->wpn == WP_KNIFE || d->wpn == WP_DYNAMITE || a->state == AS_FLEE || G.duel) return false;
+    int idx = (int)(a - act);
+    a->foeT -= dt;
+    if (a->foeT <= 0) {
+        a->foeT = frange(0.4f, 0.7f);
+        a->foe1 = 0;
+        float best = 240;
+        for (int i = 0; i < MAX_ACT; i++) {
+            Actor *b = &act[i];
+            if (i == idx || !feud_ok(a, b)) continue;
+            float dd = vdist(a->pos, b->pos);
+            if (dd < best && line_clear(eye(a), eye(b))) { best = dd; a->foe1 = (short)(i + 1); }
+        }
+    }
+    if (!a->foe1) return false;
+    Actor *f = &act[a->foe1 - 1];
+    if (!feud_ok(a, f)) { a->foe1 = 0; return false; }
+    // whoever is after the player and can see him goes for the player
+    if (actor_hostile(a) && !P.dead && vdist(a->pos, P.pos) < 260 && line_clear(eye(a), peye())) return false;
+    bool mounted = a->mount >= 0;
+    float spd = mounted ? BREED[horses[a->mount].breed].gallop * 0.82f : d->speed * a->speedMul * terrain_speed(a->pos, 0);
+    float dist = vdist(a->pos, f->pos), R = d->range;
+    Vector2 to = Vector2Scale(Vector2Subtract(f->pos, a->pos), 1 / fmaxf(dist, 0.1f));
+    Vector2 perp = {-to.y * a->strafeDir, to.x * a->strafeDir};
+    a->strafeT -= dt;
+    if (a->strafeT <= 0) { a->strafeT = frange(1.1f, 2.6f); if (rand() % 3) a->strafeDir = -a->strafeDir; }
+    Vector2 mv = perp;
+    float mvs = 0.5f;
+    if (dist > R * 1.2f) { mv = path_to(a, f->pos, true); mvs = 1; }
+    else if (dist < R * 0.45f) { mv = (Vector2){-to.x, -to.y}; mvs = 0.7f; }
+    if (body_blocked(a, (Vector2){a->pos.x + mv.x * 9, a->pos.y + mv.y * 9})) { a->strafeDir = -a->strafeDir; mv = (Vector2){-perp.x, -perp.y}; }
+    if (a->stun > 0 || a->roped > 0) mv = (Vector2){0, 0};
+    move_actor(a, mv, spd * mvs, dt);
+    a->aim += wrap_pi(angle_to(eye(a), eye(f)) - a->aim) * clampf(dt * 9, 0, 1);
+    a->face = cosf(a->aim) >= 0 ? 1 : -1;
+    if (a->stun > 0 || a->roped > 0) return true;
+    const WeaponDef *w = &WDEF[d->wpn];
+    if (a->reloadT > 0) { a->reloadT -= dt; if (a->reloadT <= 0) a->mag = w->mag; return true; }
+    if (a->mag <= 0) { a->reloadT = w->reload * 1.4f; return true; }
+    a->fireCd -= dt;
+    if (a->fireCd > 0 || dist > w->range * 0.85f) return true;
+    Vector2 h = actor_hand(a), m = Vector2Add(h, vpolar(a->aim, WMUZ[w->ws][0] + 1.f));
+    if (!line_clear(eye(a), m)) m = h;
+    fire_weapon(d->wpn, m, a->aim + frange(-d->aimErr, d->aimErr) * 1.3f, idx, false, 0.6f);
+    a->recoil = 1;
+    a->mag--;
+    a->burn -= 1;
+    if (a->burn <= 0) { a->burn = (float)irange(1, 3); a->fireCd = 1.f / w->rate + frange(0.8f, 1.6f); }
+    else a->fireCd = 1.25f / w->rate;
+    if (a->barkT <= 0 && rand() % 4 == 0) { static const char *LB[] = {"Drop it, you mangy dog!", "In the name of the law!", "You're under arrest!"}, *OB[] = {"Tin star!", "Get the badge!", "Law dogs!"}; actor_say(a, a->faction == FA_LAW ? LB[rand() % 3] : OB[rand() % 3]); a->barkT = 8; }
+    return true;
 }
 
 static void ai_animal(Actor *a, float dt) {
@@ -581,6 +662,7 @@ void actors_update(float dt) {
         }
         if (a->faction == FA_ANIMAL) { ai_animal(a, dt); continue; }
         const ActorDef *d = &ADEF[a->type];
+        if (feud(a, dt)) continue;
         bool hostile = actor_hostile(a) && ((d->flags & AF_ARMED) || d->wpn == WP_KNIFE);
         if (hostile) {
             if (a->state == AS_FIGHT || a->state == AS_HUNT) ai_gun(a, dt);
@@ -716,12 +798,12 @@ void spawns_update(void) {
     for (int r = 0; r < 2; r++) {
         int *slot = r == 0 ? &G.coachA : &G.coachB;
         if (*slot >= 0 && veh[*slot].on && veh[*slot].kind == VK_COACH) continue;
-        if (coachPathN[r] < 2) continue;
-        int v = veh_spawn(VK_COACH, rpts[coachPath[r][0]], 0);
+        if (coachPtN[r] < 2) continue;
+        int v = veh_spawn(VK_COACH, coachPt[r][0], 0);
         if (v < 0) continue;
         veh[v].route = r;
         veh[v].wp = r * 7;
-        veh[v].pos = rpts[coachPath[r][(r * 7) % coachPathN[r]]];
+        veh[v].pos = coachPt[r][(r * 7) % coachPtN[r]];
         *slot = v;
     }
 }

@@ -11,6 +11,9 @@ Vector2 rpts[MAX_RP];
 int nrpts;
 short coachPath[2][MAX_CP];
 int coachPathN[2];
+Vector2 coachPt[2][MAX_CPT];
+int coachPtN[2];
+
 int roostGateX, roostGateY;
 
 Town towns[NTOWN] = {
@@ -746,6 +749,53 @@ static void gen_trades(void) {
 static bool worldReady;
 void world_map_refresh(void) { if (worldReady) gen_map_texture(); }
 
+// a spot out in the open where a stage can stand: not in a wall, a prop or anybody's house
+static bool coach_spot_ok(Vector2 p) {
+    int tx = (int)floorf(p.x / TILE), ty = (int)floorf(p.y / TILE);
+    return inb(tx, ty) && !bldAt[ty][tx] && !blocked_at(p, 6.5f);
+}
+
+static bool coach_line_ok(Vector2 a, Vector2 b) {
+    if (!walk_clear_r(a, b, 6.5f)) return false;
+    int n = (int)(vdist(a, b) / 6) + 1;
+    for (int i = 1; i < n; i++) {
+        Vector2 q = Vector2Lerp(a, b, (float)i / n);
+        if (bldAt[(int)floorf(q.y / TILE)][(int)floorf(q.x / TILE)]) return false;
+    }
+    return true;
+}
+
+// the stage's road after the towns went up on it: off anything standing on a point, around anything between two
+static void coach_routes(void) {
+    for (int r = 0; r < 2; r++) {
+        int n = 0;
+        Vector2 prev = {0};
+        for (int k = 0; k < coachPathN[r] && n < MAX_CPT - 1; k++) {
+            Vector2 p = rpts[coachPath[r][k]];
+            if (!coach_spot_ok(p)) {
+                bool found = false;
+                for (float rad = 8; rad <= 72 && !found; rad += 8)
+                    for (int a = 0; a < 16 && !found; a++) {
+                        Vector2 q = {p.x + cosf(a * 0.3927f) * rad, p.y + sinf(a * 0.3927f) * rad};
+                        if (coach_spot_ok(q)) { p = q; found = true; }
+                    }
+                if (!found) continue;
+            }
+            if (n && !coach_line_ok(prev, p)) {
+                short px[64], py[64];
+                navThin = 6.5f; navOutside = true;
+                int m = nav_find(prev, p, px, py, 64);
+                navThin = 4.4f; navOutside = false;
+                if (!m) continue;
+                for (int j = 0; j + 1 < m && n < MAX_CPT - 1; j++) coachPt[r][n++] = (Vector2){px[j] * TILE + 8.f, py[j] * TILE + 8.f};
+            }
+            coachPt[r][n++] = p;
+            prev = p;
+        }
+        coachPtN[r] = n;
+    }
+}
+
 void world_gen(void) {
     worldReady = false;
     ws = 0xD17C01D;
@@ -816,6 +866,7 @@ void world_gen(void) {
     }
     for (int i = 0; i < 26; i++) add_spawn(AT_VULTURE, wri(40, MAP_W - 40), wri(40, MAP_H - 40), -1, 255, 255, 0, SF_WANDER);
     gen_trades();
+    coach_routes();
     worldReady = true;
     gen_map_texture();
     resources_place();

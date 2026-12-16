@@ -8,7 +8,7 @@ static const Color UI_GOLD = {255, 214, 90, 255};
 
 enum { IK_LEAVE, IK_AMMO_P, IK_AMMO_R, IK_AMMO_S, IK_TONIC, IK_KNIVES, IK_DYN, IK_VIGOR, IK_EYE, IK_WEAPON, IK_HORSE, IK_HORSE_GET, IK_VEH, IK_VEH_GET, IK_REPAIR,
        IK_TRAVEL, IK_ROOM, IK_DRINK, IK_HEAL, IK_DEPOSIT, IK_WITHDRAW, IK_TURNIN, IK_PAYBOUNTY, IK_BOARD, IK_NEXT, IK_SELLGOLD, IK_REST_MORN, IK_REST_NIGHT, IK_DUEL, IK_BRIBE,
-       IK_GUNS, IK_BACK, IK_TOOL, IK_SACK, IK_SELL, IK_SELLALL, IK_COOK, IK_WEAR, IK_ARMOR, IK_MEND, IK_CLOTHES, IK_CART, IK_CART_GET, IK_HITCH, IK_UNHITCH, IK_UNLOAD, IK_CARGO, IK_PARDON, IK_AMMO_X };
+       IK_GUNS, IK_BACK, IK_TOOL, IK_SACK, IK_SELL, IK_SELLALL, IK_COOK, IK_WEAR, IK_ARMOR, IK_MEND, IK_CLOTHES, IK_CART, IK_CART_GET, IK_HITCH, IK_UNHITCH, IK_UNLOAD, IK_CARGO, IK_PARDON, IK_AMMO_X, IK_SELLHORSE, IK_SELLVEH };
 typedef struct { char name[44], desc[100]; int price, kind, arg, spr; bool ok; } Item;
 #define MAX_ITEMS 64
 #define SHOP_VIS 11
@@ -180,6 +180,11 @@ static void build(void) {
             if (it->price < 0) it->price = 0;
         }
         add(IK_HORSE_GET, 0, pr(5), "Fetch my horse", "Bring your horse here, rested and healed.", have);
+        if (have) {
+            Horse *h = &horses[P.myHorse];
+            int v = (int)(BREED[h->breed].price * 0.45f * (0.5f + 0.5f * h->hp / fmaxf(1, h->hpMax)));
+            add(IK_SELLHORSE, 0, -(v < 15 ? 15 : v), TextFormat("Sell my %s", BREED[h->breed].name), "Cash in hand. You walk out of here.", true);
+        }
         add_carts();
     } break;
     case RO_GARAGE: {
@@ -194,6 +199,11 @@ static void build(void) {
             int cost = (int)ceilf((veh[P.myVeh].hpMax - veh[P.myVeh].hp) / 4);
             add(IK_REPAIR, 0, pr(cost < 1 ? 1 : cost), "Repair my motor", cost < 1 ? "She's running fine." : "Good as new.", cost >= 1);
             add(IK_VEH_GET, 0, pr(10), "Tow my motor here", "", true);
+            Vehicle *v = &veh[P.myVeh];
+            if (v->kind != VK_WAR) {
+                int val = (int)(VDEF[v->kind].price * 0.45f * (0.4f + 0.6f * v->hp / fmaxf(1, v->hpMax)));
+                add(IK_SELLVEH, 0, -val, TextFormat("Sell my %s", VDEF[v->kind].name), "Cash for the keys. No questions asked.", true);
+            }
         }
         add_carts();
     } break;
@@ -363,6 +373,24 @@ static void buy(int idx) {
     } break;
     case IK_HITCH: trailer_hitch(it->arg); break;
     case IK_UNHITCH: TRL.hitch = 0; sfx(SFX_swap, 0.4f, 0.8f); break;
+    case IK_SELLHORSE:
+        if (P.myHorse >= 0) {
+            if (P.horse == P.myHorse) player_dismount();
+            if (TRL.hitch == 1) TRL.hitch = 0;
+            horses[P.myHorse].on = false;
+            P.myHorse = -1;
+            ui_msg("Sold. It's a long walk home.");
+        }
+        break;
+    case IK_SELLVEH:
+        if (P.myVeh >= 0) {
+            if (P.veh == P.myVeh) player_exit_veh();
+            if (TRL.hitch == 2) TRL.hitch = 0;
+            veh[P.myVeh].on = false;
+            P.myVeh = -1;
+            ui_msg("Sold. They hand you the money and keep the crank.");
+        }
+        break;
     case IK_UNLOAD: { int ai = trailer_unload(it->arg); if (ai >= 0) { P.carry = ai; sfx(SFX_pickup, 0.5f, 0.8f); } ui_close(); return; }
     case IK_CARGO: ui_close(); inv_open_cart(); return;
     case IK_WEAR: wear_put_on(it->arg); if (!it->price) { charge = false; sfx(SFX_menu_sel, 0.5f, 1.2f); } break;
