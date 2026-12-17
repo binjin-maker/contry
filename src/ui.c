@@ -102,12 +102,7 @@ void minimap_draw(float x, float y, int size) {
     {
         Vector2 tp = tunnel_mouth_pos();
         float tx = tp.x / TILE - sx, ty = tp.y / TILE - sy + (worldCountry ? -2 : 2);
-        float d = hypotf(tp.x / TILE - ptx, tp.y / TILE - pty);
         if (tx >= 3 && ty >= 3 && tx <= size - 3 && ty <= size - 3) map_icon(MI_TUNNEL, x + tx, y + ty);
-        else if (d < 420) {
-            float c = size / 2.f, k = (c - 4) / fmaxf(fabsf(tx - c), fabsf(ty - c));
-            map_icon(MI_TUNNEL, x + c + (tx - c) * k, y + c + (ty - c) * k);
-        }
     }
     for (int i = 0; i < MAX_ACT; i++) {
         Actor *a = &act[i];
@@ -288,15 +283,10 @@ void bigmap_draw(void) {
         // the way through the mountains, always on the map
         Vector2 tp = tunnel_mouth_pos();
         float ix = MX(tp.x), iy = MY(tp.y) + (worldCountry ? -4 : 4);
-        // off the edge of what the map shows, it waits at the edge on the way to it
-        bool off = ix < mx + 8 || ix > mx + mw - 8 || iy < my + 8 || iy > my + mh - 8;
-        ix = clampf(ix, mx + 8, mx + mw - 8);
-        iy = clampf(iy, my + 8, my + mh - 8);
         map_icon(MI_TUNNEL, ix, iy);
-        const char *nm = worldCountry ? (off ? "Tunnel to Meerwood" : "TUNNEL TO MEERWOOD") : (off ? "Tunnel to Overland" : "TUNNEL TO OVERLAND");
+        const char *nm = worldCountry ? "TUNNEL TO MEERWOOD" : "TUNNEL TO OVERLAND";
         int w = text_w(nm, 10);
-        bool below = iy < my + mh / 2;
-        text_sh(nm, clampf(ix - w / 2, mx + 2, mx + mw - w - 2), below ? iy + 5 : iy - 16, 10, UI_GOLD);
+        text_sh(nm, ix - w / 2, worldCountry ? iy - 16 : iy + 5, 10, UI_GOLD);
     }
     for (int i = TOWN_LO; i < TOWN_HI; i++) {
         Town *t = &towns[i];

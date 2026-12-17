@@ -9,7 +9,7 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.16.2"
+#define GAME_VERSION "1.16.3"
 #define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
