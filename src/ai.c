@@ -821,7 +821,7 @@ void spawns_update(void) {
         if (s->actor >= 0) {
             Actor *a = &act[s->actor];
             if (!a->on || a->spawn != i) { s->actor = -1; continue; }
-            if (d > spawnR + 340 && vdist(a->pos, P.pos) > spawnR + 240 && a->state != AS_CARRIED) {
+            if (d > spawnR + 340 && vdist(a->pos, P.pos) > spawnR + 240 && a->state != AS_CARRIED && a->ride < 0) {
                 // somebody you knocked down, tied up, ran off or robbed doesn't come straight back as good as new
                 bool spent = a->state == AS_DOWN || a->state == AS_TIED || a->state == AS_SURRENDER || a->state == AS_FLEE || a->state == AS_COWER || a->koed || (a->flags & AF_ROBBED) || a->hp < a->hpMax * 0.6f;
                 if (spent && !(a->flags & AF_TARGET)) s->deadUntil = G.day + 1.0f;

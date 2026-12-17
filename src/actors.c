@@ -758,6 +758,10 @@ void actor_overlay(Actor *a) {
     int x = (int)(roundf(a->pos.x) - icam.x), y = (int)(roundf(a->pos.y) - icam.y) - (a->mount >= 0 ? 30 : 20);
     bool target = (a->flags & AF_TARGET) != 0;
     if (a->state == AS_DEAD) return;
+    if (taxi_hailer() == (int)(a - act)) {
+        float bob = sinf(gtime * 5) * 1.5f;
+        text_sh("$", x - 2, y - 14 + bob, 10, rgba(140, 240, 140, 255));
+    }
     if (target) {
         const char *nm = a->name[0] ? a->name : ADEF[a->type].name;
         int w = text_w(nm, 10);

@@ -10,7 +10,7 @@ const char *upd_local_version(void) { return VERSION_MARK + 10; }
 enum { U_IDLE, U_CHECKING, U_UPTODATE, U_DOWNLOADING, U_READY, U_FAILED, U_OFFLINE };
 
 Game G;
-Vector2 mouseW, mouseV;
+Vector2 mouseW, mouseV, mouseWV;   // the mouse in the world, on the UI layer, and on the world layer
 float gtime;
 bool testFire, inputLock;
 float frameDt;
@@ -34,20 +34,20 @@ const char *upd_status_text(Color *c) {
 }
 
 void update_camera(float dt, bool snap) {
-    Vector2 look = {(mouseV.x - VW / 2.f) * 0.2f, (mouseV.y - VH / 2.f) * 0.2f};
+    Vector2 look = {(mouseWV.x - WVW / 2.f) * 0.2f, (mouseWV.y - WVH / 2.f) * 0.2f};
     if (ui_blocking()) look = (Vector2){0, 0};
     Vector2 lead = {0, 0};
     if (P.horse >= 0) lead = Vector2Scale(horses[P.horse].vel, 0.32f);
     if (P.veh >= 0) lead = Vector2Scale(veh[P.veh].dir, veh[P.veh].spd * 0.36f);
-    Vector2 tgt = {P.pos.x + look.x + lead.x - VW / 2.f, P.pos.y - 8 + look.y + lead.y - VH / 2.f};
+    Vector2 tgt = {P.pos.x + look.x + lead.x - WVW / 2.f, P.pos.y - 8 + look.y + lead.y - WVH / 2.f};
     if (snap) cam = tgt;
     else {
         float k = clampf(dt * 7, 0, 1);
         cam.x += (tgt.x - cam.x) * k;
         cam.y += (tgt.y - cam.y) * k;
     }
-    cam.x = clampf(cam.x, 0, WORLD_W - VW);
-    cam.y = clampf(cam.y, 0, WORLD_H - VH);
+    cam.x = clampf(cam.x, 0, WORLD_W - WVW);
+    cam.y = clampf(cam.y, 0, WORLD_H - WVH);
 }
 
 void draw_entity(int kind, int idx) {
@@ -83,6 +83,7 @@ static void reset_state(void) {
     memset(dnum, 0, sizeof dnum);
     trains_reset();
     traffic_reset();
+    taxi_reset();
     world_gen();
     quests_init();
     trailer_reset();
@@ -210,11 +211,12 @@ int main(void) {
         gtime += dt;
         gfx_resize();
         Vector2 m = GetMousePosition();
-        mouseV = (Vector2){m.x / VSCALE, m.y / VSCALE};
-        if (testMode && getenv("DG_AIM")) { float ax = 0, ay = 0; sscanf(getenv("DG_AIM"), "%f,%f", &ax, &ay); mouseV = (Vector2){VW / 2.f + ax, VH / 2.f + ay}; }
+        mouseV = (Vector2){m.x / USCALE, m.y / USCALE};
+        mouseWV = (Vector2){m.x / WSCALE, m.y / WSCALE};
+        if (testMode && getenv("DG_AIM")) { float ax = 0, ay = 0; sscanf(getenv("DG_AIM"), "%f,%f", &ax, &ay); mouseWV = (Vector2){WVW / 2.f + ax, WVH / 2.f + ay}; }
         if (testMode && strstr(testMode, "bot") && G.state != ST_TITLE) test_bot();
-        if (testAimOn) mouseV = (Vector2){testAimW.x - cam.x, testAimW.y - cam.y};
-        mouseW = (Vector2){mouseV.x + cam.x, mouseV.y + cam.y};
+        if (testAimOn) mouseWV = (Vector2){testAimW.x - cam.x, testAimW.y - cam.y};
+        mouseW = (Vector2){mouseWV.x + cam.x, mouseWV.y + cam.y};
         if (kpress(KEY_F11)) { SV.fullscreen = !SV.fullscreen; settings_apply(); settings_write(); }
         if (upd_state() == U_READY) {
             updReadyT += dt;
@@ -244,6 +246,7 @@ int main(void) {
                     vehs_update(wdt);
                     caravans_update(wdt);
                     traffic_update(wdt);
+                    taxi_update(wdt);
                     trains_update(wdt);
                     bullets_update(wdt);
                     pickups_update(wdt);
@@ -323,6 +326,7 @@ int main(void) {
                 if (mk == MK_SACK) gfx_face_overlay(0);
                 else if (mk == MK_GAS) gfx_face_overlay(1);
             }
+            gfx_begin_ui();
             ui_hud();
             ui_draw();
             if (G.state == ST_DEAD) ui_dead();
@@ -330,6 +334,7 @@ int main(void) {
             if (G.paused) ui_pause();
             ui_dev();
         }
+        gfx_begin_ui();
         ui_overlay();
         ui_cursor();
         gfx_present();

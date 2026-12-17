@@ -42,24 +42,42 @@ static void release(Traffic *t, bool keepCar) {
 }
 
 // the road point nearest p, within reach (and if asked, one you can drive straight to)
-static bool nearest_road_ex(Vector2 p, float reach, int *seg, int *k, bool straight) {
+static bool nearest_road_ex2(Vector2 p, float reach, int *seg, int *k, bool straight, int want) {
     float best = reach;
     bool got = false;
-    for (int s = 0; s < nRoadSeg; s++)
+    for (int s = 0; s < nRoadSeg; s++) {
+        if (want >= 0 && roadSeg[s].gravel != want) continue;
         for (int j = 0; j < seg_n(s); j++) {
             float d = vdist(seg_pt(s, j), p);
             if (d < best && (!straight || walk_clear_r(p, seg_pt(s, j), 6))) { best = d; *seg = s; *k = j; got = true; }
         }
+    }
     return got;
 }
+static bool nearest_road_ex(Vector2 p, float reach, int *seg, int *k, bool straight) { return nearest_road_ex2(p, reach, seg, k, straight, -1); }
 static bool nearest_road(Vector2 p, float reach, int *seg, int *k) { return nearest_road_ex(p, reach, seg, k, false); }
 
-static int car_kind(Vector2 p) {
+// the big towns keep motors and horses apart: motors on the gravel, carriages on the streets
+static bool near_city(Vector2 p) {
+    static const int CITY[4] = {TN_COPPER, TN_LAZARO, TN_BONANZA, TN_TIMBER};
+    for (int c = 0; c < 4; c++) { const Town *t = &towns[CITY[c]]; if (hypotf(p.x / TILE - t->x, p.y / TILE - t->y) < t->r + 50) return true; }
+    return false;
+}
+
+// what folks drive here: on gravel only motors, on a big town's streets only carriages
+static int car_kind(Vector2 p, bool gravelRoad) {
     int z = zone_of((int)(p.x / TILE), (int)(p.y / TILE));
-    if (z == Z_NORTH) { static const unsigned char K[] = {VK_TOURING, VK_LANDAU, VK_MOTOR, VK_CARRIAGE, VK_SPEEDSTER, VK_CARRIAGE}; return K[rand() % 6]; }
-    if (z == Z_BACK) return rand() % 2 ? VK_BUGGY : VK_CARRIAGE;
-    static const unsigned char K[] = {VK_MOTOR, VK_BUGGY, VK_MOTOR, VK_RUNABOUT, VK_BUGGY, VK_CARRIAGE};
-    return K[rand() % 6];
+    bool city = !gravelRoad && near_city(p);
+    for (int tries = 0; tries < 12; tries++) {
+        int k;
+        if (z == Z_NORTH) { static const unsigned char K[] = {VK_TOURING, VK_LANDAU, VK_MOTOR, VK_CARRIAGE, VK_SPEEDSTER, VK_CARRIAGE}; k = K[rand() % 6]; }
+        else if (z == Z_BACK) k = rand() % 2 ? VK_BUGGY : VK_CARRIAGE;
+        else { static const unsigned char K[] = {VK_MOTOR, VK_BUGGY, VK_MOTOR, VK_RUNABOUT, VK_BUGGY, VK_CARRIAGE}; k = K[rand() % 6]; }
+        if (gravelRoad && veh_horsed(k)) continue;
+        if (city && !veh_horsed(k)) continue;
+        return k;
+    }
+    return gravelRoad ? VK_MOTOR : VK_CARRIAGE;
 }
 
 static void start_drive(Traffic *t, int seg, int k, int dir) {
@@ -87,7 +105,7 @@ static void spawn_on_road(void) {
         Vector2 p = seg_pt(s, k);
         float d = vdist(p, P.pos);
         if (d < 480 || d > 780 || on_screen(p, 40) || blocked_at(p, 6)) continue;
-        int kind = car_kind(p);
+        int kind = car_kind(p, roadSeg[s].gravel);
         int vi = veh_spawn(kind, p, 2);
         if (vi < 0) return;
         static const short WHO[] = {AT_MAN1, AT_MAN3, AT_RICH, AT_WOMAN4, AT_MINER, AT_MAN5, AT_WOMAN2, AT_VAQUERO};
@@ -129,7 +147,8 @@ static void pick_parked(void) {
         }
         if (best < 0) continue;
         int s, k;
-        if (!nearest_road_ex(v->pos, 260, &s, &k, true)) continue;
+        // a motor leaves by the gravel if there's any to be had; a carriage by the street
+        if (!(!veh_horsed(v->kind) && nearest_road_ex2(v->pos, 260, &s, &k, true, 1)) && !nearest_road_ex2(v->pos, 260, &s, &k, true, 0)) continue;
         Traffic *t = &tr[slot];
         memset(t, 0, sizeof *t);
         t->on = true; t->walking = true; t->a = (short)best; t->v = (short)vi; t->seg = (short)s; t->k = k;
@@ -207,8 +226,12 @@ void traffic_update(float dt) {
                 // the end of this road: carry on along another that starts here, or turn round
                 Vector2 end = seg_pt(t->seg, t->k < 0 ? 0 : n - 1);
                 int cand[16], nc = 0, cdir[16], ck[16];
+                bool horsed = veh_horsed(v->kind), onGravel = roadSeg[t->seg].gravel;
+                for (int pass = 0; pass < 2 && nc == 0; pass++)
                 for (int s = 0; s < nRoadSeg && nc < 16; s++) {
                     if (s == t->seg || seg_n(s) < 2) continue;
+                    if (horsed && roadSeg[s].gravel) continue;   // no carriages on the gravel
+                    if (!horsed && onGravel && pass == 0 && !roadSeg[s].gravel) continue;   // a motor stays on the gravel if it can
                     if (vdist(seg_pt(s, 0), end) < 48) { cand[nc] = s; cdir[nc] = 1; ck[nc++] = 0; }
                     else if (vdist(seg_pt(s, seg_n(s) - 1), end) < 48 && nc < 16) { cand[nc] = s; cdir[nc] = -1; ck[nc++] = seg_n(s) - 1; }
                 }
@@ -222,7 +245,8 @@ void traffic_update(float dt) {
         const VehDef *d = &VDEF[v->kind];
         int tx = (int)(v->pos.x / TILE), ty = (int)(v->pos.y / TILE);
         bool town = tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H && (tfl[ty][tx] & TF_TOWN);
-        float want = t->panicT > 0 ? d->top * 0.95f : town ? fminf(52, d->top * 0.4f) : d->top * 0.45f;
+        bool grv = roadSeg[t->seg].gravel;
+        float want = t->panicT > 0 ? d->top * 0.95f : town ? fminf(grv ? 62 : 52, d->top * (grv ? 0.46f : 0.4f)) : d->top * (grv ? 0.54f : 0.45f);
         // wait for anybody standing in the road ahead (unless running for your life); townsfolk get a few
         // seconds to shift before the driver eases on past them
         Vector2 ahead = Vector2Add(v->pos, Vector2Scale(v->dir, 30));
@@ -254,7 +278,8 @@ void traffic_debug(void) {
         Traffic *t = &tr[i];
         if (!t->on) continue;
         Vehicle *v = &veh[t->v];
-        fprintf(stderr, "TRAF %d walking %d veh %d %s at %.0f,%.0f spd %.0f seg %d k %d/%d dir %d panic %.1f driver %s state %d dist %.0f\n", i, t->walking, t->v, VDEF[v->kind].name,
-                v->pos.x / TILE, v->pos.y / TILE, v->spd, t->seg, t->k, roadSeg[t->seg].b - roadSeg[t->seg].a, t->dir, t->panicT, ADEF[act[t->a].type].name, act[t->a].state, vdist(v->pos, P.pos));
+        int tx = (int)(v->pos.x / TILE), ty = (int)(v->pos.y / TILE);
+        fprintf(stderr, "TRAF %d walking %d veh %d %s at %.0f,%.0f spd %.0f seg %d%s k %d/%d dir %d panic %.1f driver %s state %d dist %.0f ter %d\n", i, t->walking, t->v, VDEF[v->kind].name,
+                v->pos.x / TILE, v->pos.y / TILE, v->spd, t->seg, roadSeg[t->seg].gravel ? "G" : "", t->k, roadSeg[t->seg].b - roadSeg[t->seg].a, t->dir, t->panicT, ADEF[act[t->a].type].name, act[t->a].state, vdist(v->pos, P.pos), ter[ty][tx]);
     }
 }

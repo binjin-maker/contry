@@ -393,6 +393,7 @@ static bool proof_at(int bi, Vector2 *out) {
 
 const char *objective_text(void) {
     static char buf[120];
+    if (taxi_objective(buf, sizeof buf, NULL)) return buf;
     Bounty *b = &bounties[0];
     if (G.chapter >= NCHAPTER) {
         for (int i = 1; i < MAX_BOUNTY; i++) {
@@ -411,6 +412,7 @@ const char *objective_text(void) {
 }
 
 bool objective_pos(Vector2 *out) {
+    { char tb[8]; if (taxi_objective(tb, sizeof tb, out)) return true; }
     Bounty *b = &bounties[0];
     int pick = -1;
     if (G.chapter < NCHAPTER && b->state != BS_NONE) pick = 0;
@@ -498,7 +500,7 @@ void duel_update(float dt) {
     if (a->flash > 0) a->flash -= dt;
     bool click = mpress(MOUSE_BUTTON_LEFT);
     Vector2 fs = {a->pos.x - icam.x, a->pos.y - 7 - icam.y};
-    bool onTarget = vdist(mouseV, fs) < 17;
+    bool onTarget = vdist(mouseWV, fs) < 17;
     if (G.duelMissT > 0) G.duelMissT -= dt;
     if (G.duel == 1) {
         // the click that started the duel, or a nervous second one, does not count against you

@@ -11,9 +11,13 @@ __asm__(KS_RSEC ".balign 16\n.globl atlas_png\natlas_png:\n.incbin \"res/atlas.p
 extern const unsigned char atlas_png[], atlas_png_end[];
 
 Texture2D atlas;
-static RenderTexture2D rt, lightRT, maskRT;
+static RenderTexture2D rt, urt, lightRT, maskRT;
 static Shader solidSh;
+// VW x VH is the pass being drawn: the world, then the HUD and menus over it. The world's view widens with
+// field glasses (WVW x WVH at WSCALE); the HUD, the menus and their text always keep the same size (UW x UH at USCALE).
 int VW = 480, VH = 270, VSCALE = 2;
+int WVW = 480, WVH = 270, WSCALE = 2, UW = 480, UH = 270, USCALE = 2;
+static bool uiPass;
 Vector2 cam;
 Vector2 icam;
 static Vector2 shakeOff;
@@ -33,10 +37,12 @@ static const char *SOLID_FS =
     "void main(){ vec4 t = texture(texture0, fragTexCoord); if (t.a < 0.01) discard; finalColor = vec4(fragColor.rgb, t.a * fragColor.a); }\n";
 
 void gfx_resize(void) {
+    if (uiPass) return;
     int w = GetScreenWidth(), h = GetScreenHeight();
     if (w < 64 || h < 64) return;
-    int sc = (int)floorf(h / 270.f + 0.35f);
-    if (sc < 1) sc = 1;
+    int base = (int)floorf(h / 270.f + 0.35f);
+    if (base < 1) base = 1;
+    int sc = base;
     // field glasses and the telescope take in more of the country: a smaller whole-number scale, so the art stays crisp
     static const float VT[3] = {270, 340, 420};
     int lvl = P.viewLvl < 0 ? 0 : P.viewLvl > 2 ? 2 : P.viewLvl;
@@ -47,17 +53,21 @@ void gfx_resize(void) {
         if (s2 < (h >= 540 ? 2 : 1)) break;
         sc = s2;
     }
-    int vw = (w + sc - 1) / sc, vh = (h + sc - 1) / sc;
-    if (vw == VW && vh == VH && sc == VSCALE && rt.id) return;
-    VW = vw; VH = vh; VSCALE = sc;
+    int vw = (w + sc - 1) / sc, vh = (h + sc - 1) / sc, uw = (w + base - 1) / base, uh = (h + base - 1) / base;
+    if (vw == WVW && vh == WVH && sc == WSCALE && uw == UW && uh == UH && base == USCALE && rt.id) return;
+    WVW = vw; WVH = vh; WSCALE = sc; UW = uw; UH = uh; USCALE = base;
+    VW = WVW; VH = WVH; VSCALE = WSCALE;
     if (rt.id) UnloadRenderTexture(rt);
+    if (urt.id) UnloadRenderTexture(urt);
     if (lightRT.id) UnloadRenderTexture(lightRT);
     if (maskRT.id) UnloadRenderTexture(maskRT);
-    rt = LoadRenderTexture(VW, VH);
-    lightRT = LoadRenderTexture(VW, VH);
-    maskRT = LoadRenderTexture(VW, VH);
+    rt = LoadRenderTexture(WVW, WVH);
+    urt = LoadRenderTexture(UW, UH);
+    lightRT = LoadRenderTexture(WVW, WVH);
+    maskRT = LoadRenderTexture(WVW, WVH);
     SetTextureFilter(maskRT.texture, TEXTURE_FILTER_POINT);
     SetTextureFilter(rt.texture, TEXTURE_FILTER_POINT);
+    SetTextureFilter(urt.texture, TEXTURE_FILTER_POINT);
     SetTextureFilter(lightRT.texture, TEXTURE_FILTER_POINT);
 }
 
@@ -83,11 +93,34 @@ void gfx_begin_world(void) {
     nlight = 0;
 }
 
-void gfx_present(void) {
+// From here on everything is drawn into the UI layer, in its own pixels. It keeps its alpha (premultiplied) so it
+// can be laid over the world afterwards.
+void gfx_begin_ui(void) {
+    if (uiPass) return;
     EndTextureMode();
+    BeginTextureMode(urt);
+    ClearBackground(BLANK);
+    VW = UW; VH = UH; VSCALE = USCALE;
+    uiPass = true;
+    rlSetBlendFactorsSeparate(RL_SRC_ALPHA, RL_ONE_MINUS_SRC_ALPHA, RL_ONE, RL_ONE_MINUS_SRC_ALPHA, RL_FUNC_ADD, RL_FUNC_ADD);
+    BeginBlendMode(BLEND_CUSTOM_SEPARATE);
+}
+bool gfx_ui_pass(void) { return uiPass; }
+// a point in the world, in the UI layer's pixels
+Vector2 ui_at(Vector2 w) { float k = (float)WSCALE / USCALE; return (Vector2){(w.x - icam.x) * k, (w.y - icam.y) * k}; }
+
+void gfx_present(void) {
+    if (!uiPass) gfx_begin_ui();
+    EndBlendMode();
+    EndTextureMode();
+    uiPass = false;
+    VW = WVW; VH = WVH; VSCALE = WSCALE;
     BeginDrawing();
     ClearBackground(BLACK);
-    DrawTexturePro(rt.texture, (Rectangle){0, 0, (float)VW, -(float)VH}, (Rectangle){0, 0, (float)VW * VSCALE, (float)VH * VSCALE}, (Vector2){0, 0}, 0, WHITE);
+    DrawTexturePro(rt.texture, (Rectangle){0, 0, (float)WVW, -(float)WVH}, (Rectangle){0, 0, (float)WVW * WSCALE, (float)WVH * WSCALE}, (Vector2){0, 0}, 0, WHITE);
+    BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
+    DrawTexturePro(urt.texture, (Rectangle){0, 0, (float)UW, -(float)UH}, (Rectangle){0, 0, (float)UW * USCALE, (float)UH * USCALE}, (Vector2){0, 0}, 0, WHITE);
+    EndBlendMode();
     if (SV.showFps) DrawFPS(8, GetScreenHeight() - 24);
     EndDrawing();
 }
@@ -529,7 +562,7 @@ void dust_puff(Vector2 p, int n, float spd) {
 }
 
 bool on_screen(Vector2 p, float m) {
-    return p.x > cam.x - m && p.y > cam.y - m && p.x < cam.x + VW + m && p.y < cam.y + VH + m;
+    return p.x > cam.x - m && p.y > cam.y - m && p.x < cam.x + WVW + m && p.y < cam.y + WVH + m;
 }
 
 int text_wrap(const char *s, float x, float y, int w, int size, Color c, bool draw) {

@@ -51,7 +51,7 @@ static HeapN hpop(void) {
 
 // what a step onto this tile costs: streets and boardwalks are where people walk
 static int step_cost(int tx, int ty) {
-    int c = (tfl[ty][tx] & TF_ROAD) || ter[ty][tx] == T_BOARD || ter[ty][tx] == T_ROAD ? 10 : bldAt[ty][tx] ? 12 : 17;
+    int c = ter[ty][tx] == T_GRAVEL ? 26 : (tfl[ty][tx] & TF_ROAD) || ter[ty][tx] == T_BOARD || ter[ty][tx] == T_ROAD ? 10 : bldAt[ty][tx] ? 12 : 17;
     if (!nav_pass(tx + 1, ty) || !nav_pass(tx - 1, ty) || !nav_pass(tx, ty + 1) || !nav_pass(tx, ty - 1)) c += 5;
     return c;
 }

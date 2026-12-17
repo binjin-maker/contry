@@ -228,6 +228,7 @@ static int place_building(int kind, int x, int y, int town, int tint, bool peopl
 }
 
 // ---------------------------------------------------------------- roads
+static bool carveGravel, carveStraight;
 static int carve(Vector2 a, Vector2 b, int halfw, unsigned seed, bool record) {
     float len = vdist(a, b);
     Vector2 dir = {(b.x - a.x) / len, (b.y - a.y) / len}, nrm = {-dir.y, dir.x};
@@ -235,7 +236,7 @@ static int carve(Vector2 a, Vector2 b, int halfw, unsigned seed, bool record) {
     float lastRec = -100;
     for (float s = 0; s <= len; s += 0.5f) {
         float t = s / len;
-        float w = (vnoise(s / 13.f, seed * 0.37f, seed) - 0.5f) * 7.f * sinf(PI * t);
+        float w = carveStraight ? 0 : (vnoise(s / 13.f, seed * 0.37f, seed) - 0.5f) * 7.f * sinf(PI * t);
         float px = a.x + dir.x * s + nrm.x * w, py = a.y + dir.y * s + nrm.y * w;
         int cx = (int)roundf(px), cy = (int)roundf(py);
         for (int dy = -4; dy <= 4; dy++)
@@ -245,7 +246,7 @@ static int carve(Vector2 a, Vector2 b, int halfw, unsigned seed, bool record) {
                 float d = hypotf((float)dx, (float)dy);
                 if (d <= 3.6f && wal[y][x] == W_CLIFF) { wal[y][x] = 0; ter[y][x] = T_ROCK; }
                 if (d <= halfw + 0.3f) {
-                    ter[y][x] = ter[y][x] == T_WATER ? T_BOARD : T_ROAD;
+                    ter[y][x] = ter[y][x] == T_WATER || (carveGravel && ter[y][x] == T_BOARD) ? T_BOARD : carveGravel ? T_GRAVEL : T_ROAD;
                     tfl[y][x] |= TF_ROAD;
                     obj[y][x] = 0; dec[y][x] = 0;
                 }
@@ -294,17 +295,26 @@ static void street_furniture(int ti, int x0, int x1, int cy, int by, bool lamps)
     (void)by;
 }
 
-static short townHalf[NTOWN];
+static short townHalf[NTOWN], townRowA[NTOWN];
 static bool townDoor[NTOWN][2];
 // Where a road leaves a town built before it: out along the main street, past the last house and boot hill, on the side
 // it is headed. Coming in over the rooftops cut the roads through the buildings.
-static Vector2 town_door(int ti, Vector2 toward) {
+static Vector2 town_door_ex(int ti, Vector2 toward, bool inbound) {
     Town *t = &towns[ti];
     int s = toward.x >= t->x ? 1 : 0;
     float h = townHalf[ti] ? townHalf[ti] : t->r;
     Vector2 end = {t->x + (s ? 1 : -1) * (h + 6), t->y + 1.f}, door = {t->x + (s ? 1 : -1) * (h + 15), t->y + 1.f};
-    if (!townDoor[ti][s]) { townDoor[ti][s] = true; carve(end, door, 1, 900 + ti * 2 + s, true); }
+    if (!townDoor[ti][s]) { townDoor[ti][s] = true; if (inbound) carve(door, end, 1, 900 + ti * 2 + s, true); else carve(end, door, 1, 900 + ti * 2 + s, true); }
     return door;
+}
+static Vector2 town_door(int ti, Vector2 toward) { return town_door_ex(ti, toward, false); }
+// how wide a town's rows come out, worked out before it is built (the same sums gen_town does)
+static int rows_half(const int *rowA, int nA, const int *rowB, int nB, int gap) {
+    int wA = 0, wB = 0;
+    for (int i = 0; i < nA; i++) wA += BLD[rowA[i]].w + gap;
+    for (int i = 0; i < nB; i++) wB += BLD[rowB[i]].w + gap + (rowB[i] == BK_STABLE ? 9 : 0);
+    wA -= gap; wB -= gap;
+    return (wA > wB ? wA : wB) / 2 + 4;
 }
 
 static void gen_town(int ti, const int *rowA, int nA, const int *rowB, int nB, int tint, int gap) {
@@ -315,7 +325,7 @@ static void gen_town(int ti, const int *rowA, int nA, const int *rowB, int nB, i
     for (int i = 0; i < nB; i++) { wB += BLD[rowB[i]].w + gap + (rowB[i] == BK_STABLE ? 9 : 0); if (BLD[rowB[i]].h > hB) hB = BLD[rowB[i]].h; }
     wA -= gap; wB -= gap;
     int half = (wA > wB ? wA : wB) / 2 + 4;
-    townHalf[ti] = (short)half;
+    townHalf[ti] = (short)half; townRowA[ti] = (short)hA;
     int by = cy + 4 + hB - 1;
     for (int y = cy - hA - 10; y <= by + 12; y++)
         for (int x = cx - half - 12; x <= cx + half + 12; x++) {
@@ -760,7 +770,7 @@ static bool hole_inside(int x, int y) {
 static void gen_map_texture(void) {
     static const Color TC[T_COUNT] = {{217, 180, 122, 255}, {236, 208, 154, 255}, {203, 162, 122, 255}, {235, 230, 216, 255}, {189, 107, 72, 255}, {176, 164, 96, 255},
                                       {195, 154, 104, 255}, {150, 112, 72, 255}, {63, 149, 181, 255}, {122, 82, 50, 255}, {160, 140, 110, 255}, {140, 136, 130, 255}, {170, 100, 66, 255},
-                                      {143, 162, 87, 255}, {104, 112, 72, 255}, {74, 68, 80, 255}};
+                                      {143, 162, 87, 255}, {104, 112, 72, 255}, {74, 68, 80, 255}, {168, 164, 156, 255}};
     Image im = GenImageColor(MAP_W, MAP_H, BLACK);
     Color *px = (Color *)im.data;
     for (int y = 0; y < MAP_H; y++)
@@ -1793,6 +1803,99 @@ static void open_pockets(void) {
     free(pkSeen); free(pkQ); free(pkPar); free(idx);
 }
 
+
+// ---------------------------------------------------------------- gravel: the motor roads
+// The big towns keep their motors off the main street: a gravel lane runs behind the front row of buildings, and gravel
+// highways run between the big towns, apart from the ordinary roads the walkers, riders, carriages and caravans use.
+static void gravel(Vector2 a, Vector2 b, unsigned seed, bool straight) {
+    int n0 = nRoadSeg;
+    carveGravel = true; carveStraight = straight;
+    carve(a, b, 1, seed, true);
+    carveGravel = false; carveStraight = false;
+    for (int s = n0; s < nRoadSeg; s++) roadSeg[s].gravel = 1;
+}
+
+// the lane behind a town's front row, clear of every building, or false if there's no room
+static bool city_lane(int ti, Vector2 *w, Vector2 *e) {
+    Town *t = &towns[ti];
+    int h = townHalf[ti], top = t->y - 1 - townRowA[ti];
+    int x0 = t->x - h - 16, x1 = t->x + h + 16;
+    for (int y = top - 3; y >= top - 40; y--) {
+        bool ok = true;
+        for (int x = x0; x <= x1 && ok; x++)
+            for (int dy = -1; dy <= 1 && ok; dy++) if (!inb(x, y + dy) || bldAt[y + dy][x] || (tfl[y + dy][x] & TF_RAIL) || ter[y + dy][x] == T_WATER) ok = false;
+        if (!ok) continue;
+        *w = (Vector2){(float)x0, y + 0.5f}; *e = (Vector2){(float)x1, y + 0.5f};
+        return true;
+    }
+    return false;
+}
+
+// a waypoint for a highway: off the railroad, out of the towns and well clear of every landmark
+static Vector2 road_spot(Vector2 p) {
+    int z = zone_of((int)p.x, (int)p.y);
+    for (int r = 0; r <= 64; r += 4)
+        for (int k = 0; k < (r ? 16 : 1); k++) {
+            float a = k * PI / 8;
+            int x = (int)roundf(p.x + cosf(a) * r), y = (int)roundf(p.y + sinf(a) * r);
+            if (!inb(x, y) || zone_of(x, y) != z || wal[y][x] || ter[y][x] == T_WATER || bldAt[y][x] || (tfl[y][x] & TF_TOWN)) continue;
+            bool ok = rail_dist((float)x, (float)y) >= 7;
+            for (int i = 0; i < npoi && ok; i++) if (hypotf(pois[i].x - x, pois[i].y - y) < 26) ok = false;
+            for (int i = 0; i < NTOWN && ok; i++) if (hypotf(towns[i].x - x, (towns[i].y - y) * 1.3f) < towns[i].r + 12) ok = false;
+            if (ok) return (Vector2){(float)x, (float)y};
+        }
+    return p;
+}
+
+void lane_debug(int ti) {
+    Town *t = &towns[ti];
+    int h = townHalf[ti], top = t->y - 1 - townRowA[ti];
+    int x0 = t->x - h - 16, x1 = t->x + h + 16;
+    fprintf(stderr, "LANE %s half %d rowA %d top %d x %d..%d\n", t->name, h, townRowA[ti], top, x0, x1);
+    for (int y = top - 3; y >= top - 12; y--) {
+        int bx = -1, by = -1, why = 0;
+        for (int x = x0; x <= x1 && bx < 0; x++)
+            for (int dy = -1; dy <= 1 && bx < 0; dy++) {
+                int yy = y + dy;
+                if (bldAt[yy][x]) { bx = x; by = yy; why = 1; } else if (tfl[yy][x] & TF_RAIL) { bx = x; by = yy; why = 2; } else if (ter[yy][x] == T_WATER) { bx = x; by = yy; why = 3; }
+            }
+        fprintf(stderr, "LANE y %d blocked at %d,%d why %d bld %d\n", y, bx, by, why, bx >= 0 && why == 1 ? bld[bldAt[by][bx] - 1].kind : -1);
+    }
+}
+static void gen_gravel(void) {
+    static const int CITY[4] = {TN_COPPER, TN_LAZARO, TN_BONANZA, TN_TIMBER};
+    Vector2 lw[4], le[4];
+    bool have[4];
+    for (int c = 0; c < 4; c++) {
+        have[c] = city_lane(CITY[c], &lw[c], &le[c]);
+        if (have[c]) gravel(lw[c], le[c], 950 + c, true);
+        else if (getenv("DG_LANEDBG")) lane_debug(CITY[c]);
+        else { Town *t = &towns[CITY[c]]; lw[c] = (Vector2){t->x - townHalf[CITY[c]] - 16.f, t->y - 20.f}; le[c] = (Vector2){t->x + townHalf[CITY[c]] + 16.f, t->y - 20.f}; }
+    }
+    // the West: San Lazaro up past the Devil's Anvil to Copperhead
+    Vector2 w1 = road_spot((Vector2){lw[1].x - 6, lw[1].y - 140}), w2 = road_spot((Vector2){lw[0].x - 2, lw[0].y + 80});
+    gravel(lw[1], w1, 960, false); gravel(w1, w2, 961, false); gravel(w2, lw[0], 962, false);
+    // up Runner's Canyon on the far side of the tracks from the caravan trail
+    Vector2 prev = le[0];
+    Vector2 m = road_spot((Vector2){canyon_cx(WEST_Y + 6) - 28, WEST_Y + 6});
+    gravel(prev, m, 963, false);
+    prev = m;
+    unsigned sd = 964;
+    for (int y = WEST_Y - 70; y > BAND_Y + 30; y -= 90) {
+        Vector2 q = road_spot((Vector2){canyon_cx((float)y) - 30, (float)y});
+        gravel(prev, q, sd++, false);
+        prev = q;
+    }
+    Vector2 top = road_spot((Vector2){le[2].x + 14, le[2].y + 70});
+    gravel(prev, top, sd++, false);
+    gravel(top, le[2], sd++, false);
+    // the North: Bonanza City to Timberline
+    Vector2 n1 = road_spot((Vector2){le[2].x - 8, le[2].y - 110});
+    gravel(le[2], n1, sd++, false);
+    gravel(n1, lw[3], sd++, false);
+    TraceLog(LOG_INFO, "GRAVEL: lanes %d%d%d%d, %d road segments in all", have[0], have[1], have[2], have[3], nRoadSeg);
+}
+
 static void gen_expansion(void) {
     unsigned saved = ws;
     ws = 0xB1A5E113u;
@@ -1907,6 +2010,7 @@ static void gen_expansion(void) {
         for (int i = 0; i < npoi; i++) if (pois[i].story == 8) have = true;
         for (int i = 0; i < npoi && !have; i++) if (!strcmp(pois[i].name, "Goldmine Pass")) { pois[i].story = 8; have = true; }
     }
+    gen_gravel();
     // the new country's plants and rocks
     scatter(0, 0, MAP_W, WEST_Y);
     scatter(0, WEST_Y, WEST_X, MAP_H);
@@ -1929,29 +2033,46 @@ void world_gen(void) {
     memset(wal, 0, sizeof wal); memset(obj, 0, sizeof obj); memset(ost, 0, sizeof ost); memset(dec, 0, sizeof dec);
     memset(tfl, 0, sizeof tfl); memset(bldAt, 0, sizeof bldAt);
     nbld = 0; npoi = 0; nspawn = 0; nrpts = 0; nRoadSeg = 0; coachPathN[0] = coachPathN[1] = 0;
-    memset(townHalf, 0, sizeof townHalf); memset(townDoor, 0, sizeof townDoor);
+    memset(townHalf, 0, sizeof townHalf); memset(townRowA, 0, sizeof townRowA); memset(townDoor, 0, sizeof townDoor);
     for (int i = 0; i < NTOWN; i++) { towns[i].sheriff = towns[i].bank = -1; towns[i].found = false; towns[i].alarmT = 0; }
     gen_terrain();
     // roads (tile coords)
-    Vector2 gu = {TX_GULCH, TY_GULCH + 1}, co = {TX_COPPER, TY_COPPER + 1}, la = {TX_LAZARO, TY_LAZARO + 1}, pe = {TX_PERDITION, TY_PERDITION + 1}, fo = {TX_FORT, TY_FORT + 14};
+    // the West's towns, laid out first so the roads can be brought in by the ends of their streets
+    static const int GA[] = {BK_SHERIFF, BK_SALOON, BK_STORE, BK_BANK}, GB[] = {BK_STABLE, BK_GUNSMITH, BK_DOCTOR, BK_DEPOT};
+    static const int CA[] = {BK_SHERIFF, BK_SALOON, BK_STORE, BK_BANK, BK_HOTEL}, CB[] = {BK_GARAGE, BK_GUNSMITH, BK_DOCTOR, BK_STABLE};
+    static const int LA[] = {BK_CANTINA, BK_TIENDA, BK_BIGBANK, BK_SHERIFF}, LB[] = {BK_GUNSMITH, BK_DOCTOR, BK_DEPOT, BK_GARAGE, BK_STABLE};
+    static const int PA[] = {BK_SALOON, BK_PAWN, BK_GUNSMITH, BK_HOTEL}, PB[] = {BK_STABLE, BK_DOCTOR, BK_CABIN};
+    static const int KA[] = {BK_CANTINA, BK_PAWN, BK_GUNSMITH, BK_HOTEL}, KB[] = {BK_STABLE, BK_DOCTOR, BK_CABIN};
+    townHalf[TN_GULCH] = (short)rows_half(GA, 4, GB, 4, 2); townHalf[TN_COPPER] = (short)rows_half(CA, 5, CB, 4, 2); townHalf[TN_LAZARO] = (short)rows_half(LA, 4, LB, 5, 2);
+    townHalf[TN_PERDITION] = (short)rows_half(PA, 4, PB, 3, 3); townHalf[TN_CALAVERA] = (short)rows_half(KA, 4, KB, 3, 3);
+    // roads (tile coords): every one comes into a town along its main street, never over the rooftops
+    Vector2 fo = {TX_FORT, TY_FORT + 14};
     Vector2 j1 = {WX(WSC(190)), WY(WSC(152))}, j2 = {WX(WSC(204)), WY(WSC(288))}, wsp = {TX_WHISTLE, RAIL_Y + 4}, j3 = {WX(WSC(440)), WY(WSC(162))}, j4 = {WX(WSC(452)), WY(WSC(282))}, sr = {WX(WSC(398)), WY(WSC(330))}, rr = {WX(WSC(500)), WY(WSC(150))}, ro = {WX(WSC(506)), WY(WSC(66)) + 18};
-    Vector2 ka = {TX_CALAVERA, TY_CALAVERA + 1};
-    int a = carve(gu, j1, 1, 1, true), b = carve(j1, co, 1, 2, true), c = nrpts;
-    coach_add(0, a, c);
+    int s0 = nrpts;
+    Vector2 gE = town_door(TN_GULCH, j1);
+    int s1 = nrpts;
+    int a = nrpts;
+    carve(gE, j1, 1, 1, true);
+    carve(j1, town_door_ex(TN_COPPER, j1, true), 1, 2, true);
+    coach_add(0, s0, s1); coach_add(0, a, nrpts);
     carve(j1, fo, 1, 3, true);
-    a = nrpts; carve(gu, j2, 1, 4, true); carve(j2, la, 1, 5, true); coach_add(1, a, nrpts);
-    carve(co, wsp, 1, 6, true); carve(wsp, j3, 1, 7, true); carve(j3, pe, 1, 8, true);
-    carve(la, sr, 1, 9, true); carve(sr, j4, 1, 10, true); carve(j4, pe, 1, 11, true);
-    carve(pe, rr, 1, 12, true); carve(rr, ro, 1, 13, true);
-    carve((Vector2){TX_COPPER - 14, TY_COPPER + 2}, (Vector2){WX(WSC(250)) + 2, WY(WSC(56)) + 8}, 0, 14, false);
-    carve(gu, (Vector2){WX(WSC(154)) - 2, WY(WSC(264)) - 6}, 0, 15, false);
-    carve((Vector2){TX_LAZARO - 18, TY_LAZARO + 2}, (Vector2){WX(WSC(226)) + 6, WY(WSC(322)) + 4}, 0, 16, false);
-    carve((Vector2){TX_GULCH - 18, TY_GULCH + 2}, (Vector2){WX(WSC(66)) + 4, WY(WSC(240)) + 6}, 0, 17, false);
+    a = nrpts;
+    carve(gE, j2, 1, 4, true);
+    carve(j2, town_door_ex(TN_LAZARO, j2, true), 1, 5, true);
+    coach_add(1, s0, s1); coach_add(1, a, nrpts);
+    carve(town_door(TN_COPPER, wsp), wsp, 1, 6, true); carve(wsp, j3, 1, 7, true); carve(j3, town_door(TN_PERDITION, j3), 1, 8, true);
+    carve(town_door(TN_LAZARO, sr), sr, 1, 9, true); carve(sr, j4, 1, 10, true); carve(j4, town_door(TN_PERDITION, j4), 1, 11, true);
+    carve(town_door(TN_PERDITION, rr), rr, 1, 12, true); carve(rr, ro, 1, 13, true);
+    Vector2 silver = {WX(WSC(250)) + 2, WY(WSC(56)) + 8}, rustler = {WX(WSC(154)) - 2, WY(WSC(264)) - 6}, mission = {WX(WSC(226)), WY(WSC(322)) + 11}, west1 = {WX(WSC(66)) + 4, WY(WSC(240)) + 6};
+    carve(town_door(TN_COPPER, silver), silver, 0, 14, false);
+    carve(town_door(TN_GULCH, rustler), rustler, 0, 15, false);
+    carve(town_door(TN_LAZARO, mission), mission, 0, 16, false);
+    carve(town_door(TN_GULCH, west1), west1, 0, 17, false);
     carve((Vector2){WX(WSC(66)) + 4, WY(WSC(240)) + 10}, (Vector2){WX(WSC(52)) + 4, WY(WSC(338)) - 16}, 0, 18, false);
     // the border road down to Calavera, and a trail west to the wild horses
-    carve(j2, ka, 1, 19, true);
-    carve((Vector2){TX_CALAVERA - 22, TY_CALAVERA + 2}, (Vector2){WX(WSC(52)) + 12, WY(WSC(338)) + 2}, 0, 20, false);
-    (void)b;
+    carve(j2, town_door(TN_CALAVERA, j2), 1, 19, true);
+    Vector2 horses = {WX(WSC(52)) + 12, WY(WSC(338)) + 2};
+    carve(town_door(TN_CALAVERA, horses), horses, 0, 20, false);
     // railroad
     for (int x = WX(4); x < WX(WEST_W - 4); x++) {
         for (int y = RAIL_Y - 3; y <= RAIL_Y + 3; y++)
@@ -1960,11 +2081,6 @@ void world_gen(void) {
         obj[RAIL_Y][x] = 0;
         if (!(tfl[RAIL_Y][x] & TF_ROAD)) ter[RAIL_Y][x] = T_HARD;
     }
-    static const int GA[] = {BK_SHERIFF, BK_SALOON, BK_STORE, BK_BANK}, GB[] = {BK_STABLE, BK_GUNSMITH, BK_DOCTOR, BK_DEPOT};
-    static const int CA[] = {BK_SHERIFF, BK_SALOON, BK_STORE, BK_BANK, BK_HOTEL}, CB[] = {BK_GARAGE, BK_GUNSMITH, BK_DOCTOR, BK_STABLE};
-    static const int LA[] = {BK_CANTINA, BK_TIENDA, BK_BIGBANK, BK_SHERIFF}, LB[] = {BK_GUNSMITH, BK_DOCTOR, BK_DEPOT, BK_GARAGE, BK_STABLE};
-    static const int PA[] = {BK_SALOON, BK_PAWN, BK_GUNSMITH, BK_HOTEL}, PB[] = {BK_STABLE, BK_DOCTOR, BK_CABIN};
-    static const int KA[] = {BK_CANTINA, BK_PAWN, BK_GUNSMITH, BK_HOTEL}, KB[] = {BK_STABLE, BK_DOCTOR, BK_CABIN};
     gen_town(TN_GULCH, GA, 4, GB, 4, 0, 2);
     gen_town(TN_COPPER, CA, 5, CB, 4, 2, 2);
     gen_town(TN_LAZARO, LA, 4, LB, 5, 0, 2);

@@ -1,11 +1,11 @@
 #include "game.h"
 
 Texture2D mapTex;
-static const short GNDS[T_COUNT] = {SP_GND0, SP_GND1, SP_GND2, SP_GND3, SP_GND4, SP_GND5, SP_GND6, SP_GND7, SP_GND8, SP_GND9, SP_GND10, SP_GND11, SP_GND12, SP_GND13, SP_GND14, SP_GND15};
-static const unsigned char GNDN[T_COUNT] = {SP_GND0_N, SP_GND1_N, SP_GND2_N, SP_GND3_N, SP_GND4_N, SP_GND5_N, SP_GND6_N, SP_GND7_N, SP_GND8_N, SP_GND9_N, SP_GND10_N, SP_GND11_N, SP_GND12_N, SP_GND13_N, SP_GND14_N, SP_GND15_N};
-static const short EDGE[T_COUNT] = {0, SP_EDGE1, SP_EDGE2, SP_EDGE3, SP_EDGE4, SP_EDGE5, SP_EDGE6, SP_EDGE7, SP_EDGE8, 0, 0, 0, 0, SP_EDGE13, SP_EDGE14, SP_EDGE15};
+static const short GNDS[T_COUNT] = {SP_GND0, SP_GND1, SP_GND2, SP_GND3, SP_GND4, SP_GND5, SP_GND6, SP_GND7, SP_GND8, SP_GND9, SP_GND10, SP_GND11, SP_GND12, SP_GND13, SP_GND14, SP_GND15, SP_GND16};
+static const unsigned char GNDN[T_COUNT] = {SP_GND0_N, SP_GND1_N, SP_GND2_N, SP_GND3_N, SP_GND4_N, SP_GND5_N, SP_GND6_N, SP_GND7_N, SP_GND8_N, SP_GND9_N, SP_GND10_N, SP_GND11_N, SP_GND12_N, SP_GND13_N, SP_GND14_N, SP_GND15_N, SP_GND16_N};
+static const short EDGE[T_COUNT] = {0, SP_EDGE1, SP_EDGE2, SP_EDGE3, SP_EDGE4, SP_EDGE5, SP_EDGE6, SP_EDGE7, SP_EDGE8, 0, 0, 0, 0, SP_EDGE13, SP_EDGE14, SP_EDGE15, SP_EDGE16};
 // which natural ground laps over which at a border (higher over lower); -1 for floors, which never blend
-static const signed char ERANK[T_COUNT] = {0, 10, 20, 30, 40, 50, 60, 70, 80, -1, -1, -1, -1, 5, 45, 42};
+static const signed char ERANK[T_COUNT] = {0, 10, 20, 30, 40, 50, 60, 70, 80, -1, -1, -1, -1, 5, 45, 42, 72};
 static const short CAPS[5] = {SP_CAP0, SP_CAP1, SP_CAP2, SP_CAP3, SP_CAP4}, FACES[5] = {SP_FACE0, SP_FACE1, SP_FACE2, SP_FACE3, SP_FACE4};
 
 static inline bool inb(int x, int y) { return x >= 0 && y >= 0 && x < MAP_W && y < MAP_H; }
@@ -175,9 +175,9 @@ Vector2 find_free(Vector2 p, float maxr) {
 float terrain_speed(Vector2 p, int mode) {
     int tx = (int)floorf(p.x / TILE), ty = (int)floorf(p.y / TILE);
     if (!inb(tx, ty)) return 1;
-    static const float FOOT[T_COUNT] = {0.95f, 0.85f, 1, 1, 0.95f, 0.92f, 1, 1.05f, 0.5f, 1, 1, 1, 1, 1, 0.95f, 0.95f};
-    static const float HORSE[T_COUNT] = {0.95f, 0.8f, 1, 1.05f, 0.85f, 0.92f, 1, 1.12f, 0.5f, 0.8f, 0.9f, 0.9f, 0.8f, 1, 0.88f, 0.85f};
-    static const float CAR[T_COUNT] = {0.55f, 0.38f, 0.82f, 1.08f, 0.6f, 0.6f, 0.92f, 1.1f, 0.3f, 0.7f, 0.85f, 0.85f, 0.7f, 0.78f, 0.6f, 0.72f};
+    static const float FOOT[T_COUNT] = {0.95f, 0.85f, 1, 1, 0.95f, 0.92f, 1, 1.05f, 0.5f, 1, 1, 1, 1, 1, 0.95f, 0.95f, 1};
+    static const float HORSE[T_COUNT] = {0.95f, 0.8f, 1, 1.05f, 0.85f, 0.92f, 1, 1.12f, 0.5f, 0.8f, 0.9f, 0.9f, 0.8f, 1, 0.88f, 0.85f, 1.04f};
+    static const float CAR[T_COUNT] = {0.55f, 0.38f, 0.82f, 1.08f, 0.6f, 0.6f, 0.92f, 1.1f, 0.3f, 0.7f, 0.85f, 0.85f, 0.7f, 0.78f, 0.6f, 0.72f, 1.2f};
     int t = ter[ty][tx];
     return mode == 0 ? FOOT[t] : mode == 1 ? HORSE[t] : CAR[t];
 }

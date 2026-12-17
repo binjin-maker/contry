@@ -214,6 +214,11 @@ void bigmap_draw(void) {
         int w = text_w(nm, 10);
         text_sh(nm, TXX(t->x) - w / 2, TYY(t->y) + 5, 10, !t->found ? rgba(170, 160, 150, 255) : t->lawless ? rgba(220, 150, 255, 255) : UI_TXT);
     }
+    {
+        Vector2 fp;
+        char fb[8];
+        if (taxi_objective(fb, sizeof fb, &fp)) map_icon(MI_TARGET, MX(fp.x), MY(fp.y));
+    }
     for (int i = 0; i < MAX_BOUNTY; i++) {
         Bounty *b = &bounties[i];
         if (b->state != BS_ACTIVE) continue;
@@ -275,7 +280,8 @@ void ui_hud(void) {
         DrawRectangle(0, 0, VW, bh, rgba(10, 6, 10, 255));
         DrawRectangle(0, VH - bh, VW, bh, rgba(10, 6, 10, 255));
         Actor *a = &act[G.duelFoe];
-        int ax = (int)(a->pos.x - icam.x), ay = (int)(a->pos.y - 7 - icam.y);
+        Vector2 fa = ui_at((Vector2){a->pos.x, a->pos.y - 7});
+        int ax = (int)fa.x, ay = (int)fa.y;
         if (G.duel == 1) {
             text_csh(G.duelT < 1.2f ? "HIGH NOON" : "STEADY...", VW / 2.f, bh / 2.f - 9, 20, UI_TXT);
             // where to rest your aim while you wait
@@ -439,14 +445,16 @@ void ui_hud(void) {
     const char *pr = interact_prompt();
     if (pr[0] && !ui_blocking()) {
         int tw = text_w(pr, 10);
-        float x = P.pos.x - icam.x - tw / 2.f, y = P.pos.y - icam.y + 8;
+        Vector2 pp = ui_at(P.pos);
+        float x = pp.x - tw / 2.f, y = pp.y + 8;
         DrawRectangle((int)x - 3, (int)y - 1, tw + 6, 12, rgba(20, 14, 18, 190));
         text(pr, x, y, 10, UI_GOLD);
     }
     if (P.holdupTgt >= 0) {
         Actor *a = &act[P.holdupTgt];
         float need = a->role != RO_NONE ? 2.4f : 1.2f;
-        bar(a->pos.x - icam.x - 12, a->pos.y - icam.y - 30, 24, 5, P.holdupT / need, UI_GOLD, rgba(54, 40, 44, 255));
+        Vector2 hp = ui_at((Vector2){a->pos.x, a->pos.y - 30});
+        bar(hp.x - 12, hp.y, 24, 5, P.holdupT / need, UI_GOLD, rgba(54, 40, 44, 255));
     }
     if (P.hp <= P.hpMax * 0.25f && !P.dead) {
         float p = 0.35f + 0.25f * sinf(gtime * 5);

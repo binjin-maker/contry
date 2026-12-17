@@ -2,9 +2,9 @@ from art import *
 
 TERR = ["sand", "dune", "hard", "salt", "rock", "scrub", "dirt", "road", "water"]
 PALG = dict(sand="d9b47a", dune="ecd09a", hard="cba27a", salt="ebe6d8", rock="bd6b48", scrub="c2b06a", dirt="c39a68", road="ad8457", water="3f95b5",
-            grass="8fa257", pine="7d6e4a", cave="4a4450")
+            grass="8fa257", pine="7d6e4a", cave="4a4450", gravel="9c978e")
 # 1.13: the North's grass and pine woods, and the floor of the caves under the mountains
-TERR2 = ["grass", "pine", "cave"]
+TERR2 = ["grass", "pine", "cave", "gravel"]   # 1.14.5: the motor roads
 
 def ground_tile(key, var):
     r = rng_for(f"g{key}{var}")
@@ -107,6 +107,19 @@ def ground_tile(key, var):
         if var == 7:
             x, y = r.randint(3, 12), r.randint(3, 12)
             px(x, y, hx("8a8494")); px(x + 1, y, hx("6a6474"))
+    elif key == "gravel":
+        # crushed stone: light and dark chips everywhere, a darker packed rut now and then
+        lt, dk, rk = hx("c4bfb4"), hx("6e6a62"), hx("847f76")
+        for _ in range(r.randint(14, 20)):
+            x, y = r.randint(0, 15), r.randint(0, 15)
+            px(x, y, lt if r.random() < 0.55 else dk)
+        for _ in range(r.randint(2, 4)):
+            x, y = r.randint(0, 14), r.randint(0, 14)
+            px(x, y, dk); px(x + 1, y, lt); px(x, y + 1, rk)
+        if var in (1, 5):
+            y = r.randint(3, 12)
+            for x in range(16):
+                if r.random() < 0.7: px(x, y, rk)
     elif key == "water":
         hi, dk = hx("7fc8dc"), hx("2f80a2")
         for y in range(16):
@@ -195,7 +208,7 @@ def edge_tile(key, side, var):
             if k < d: p[x, y] = src[x, y]
             elif key == "water": p[x, y] = shade(sand, 0.8)
             elif key == "rock": p[x, y] = shade(base, 0.78)
-            elif key in ("road", "dirt") and r.random() < 0.5: p[x, y] = src[x, y]
+            elif key in ("road", "dirt", "gravel") and r.random() < 0.5: p[x, y] = src[x, y]
             elif key == "scrub" and r.random() < 0.4: p[x, y] = hx("8f9048")
             elif key == "grass" and r.random() < 0.5: p[x, y] = hx("6f8a40")
             elif key == "pine" and r.random() < 0.4: p[x, y] = hx("5e5034")

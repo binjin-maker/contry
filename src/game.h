@@ -9,7 +9,7 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.14.4"
+#define GAME_VERSION "1.14.5"
 #define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
@@ -83,7 +83,7 @@ static inline Vector2 v2(float x, float y) { return (Vector2){x, y}; }
 static inline Vector2 tcenter(int tx, int ty) { return (Vector2){tx * TILE + 8.f, ty * TILE + 8.f}; }
 static inline float wrap_pi(float a) { while (a > PI) a -= 2 * PI; while (a < -PI) a += 2 * PI; return a; }
 
-enum { T_SAND, T_DUNE, T_HARD, T_SALT, T_ROCK, T_SCRUB, T_DIRT, T_ROAD, T_WATER, T_WOOD, T_BOARD, T_STONE, T_TILE, T_GRASS, T_PINE, T_CAVE, T_COUNT };
+enum { T_SAND, T_DUNE, T_HARD, T_SALT, T_ROCK, T_SCRUB, T_DIRT, T_ROAD, T_WATER, T_WOOD, T_BOARD, T_STONE, T_TILE, T_GRASS, T_PINE, T_CAVE, T_GRAVEL, T_COUNT };
 enum { W_NONE, W_CLIFF, W_WOOD, W_ADOBE, W_STONE, W_LOG };
 enum { TF_RAIL = 1, TF_TOWN = 2, TF_INSIDE = 4, TF_ROAD = 8, TF_KEEP = 16, TF_DOOR = 32 };
 enum { ST_TITLE, ST_PLAY, ST_DEAD, ST_END };
@@ -103,13 +103,23 @@ void caravans_init(void);
 // the roads, as runs of road points, for the traffic to drive
 #define MAX_SEG 96
 #define MAX_ROADPT 6000
-typedef struct { short a, b, ca, cb; } RoadSeg;   // a..b: raw road points; ca..cb: the cleaned, drivable route in roadPts
+typedef struct { short a, b, ca, cb; unsigned char gravel; } RoadSeg;   // gravel: a motor road, no walkers, carriages or caravans   // a..b: raw road points; ca..cb: the cleaned, drivable route in roadPts
 extern Vector2 roadPts[MAX_ROADPT];
 extern int nRoadPts;
 extern RoadSeg roadSeg[MAX_SEG];
 extern int nRoadSeg;
 bool traffic_holds(int ai);
 void traffic_reset(void);
+// fares: somebody waves you down for a ride in a motor or a carriage with a spare seat
+void taxi_reset(void);
+void taxi_update(float dt);
+int taxi_hailer(void);
+int taxi_rider(void);
+bool taxi_prompt(char *buf, int n);
+void taxi_board(void);
+bool taxi_objective(char *buf, int n, Vector2 *pos);
+void taxi_debug(void);
+void taxi_force(void);
 void traffic_noise(Vector2 p, float r);
 void traffic_update(float dt);
 void traffic_debug(void);
@@ -467,7 +477,11 @@ extern Particle part[MAX_PART];
 extern DmgNum dnum[MAX_DMG];
 extern Bounty bounties[MAX_BOUNTY];
 extern Vector2 cam, icam;
-extern int VW, VH, VSCALE;
+extern int VW, VH, VSCALE, WVW, WVH, WSCALE, UW, UH, USCALE;
+void gfx_begin_ui(void);
+bool gfx_ui_pass(void);
+Vector2 ui_at(Vector2 w);
+extern Vector2 mouseWV;
 extern Vector2 mouseW, mouseV;
 extern float gtime;
 extern Texture2D atlas, mapTex;

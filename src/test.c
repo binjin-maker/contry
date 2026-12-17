@@ -343,6 +343,13 @@ void test_cmd(const char *c) {
     else if (!strcmp(c, "save")) save_write();
     else if (!strcmp(c, "skip")) { G.devOpen = 1; G.devSel = 7; if (G.chapter < NCHAPTER) { if (bounties[0].spawn0 >= 0) spawns[bounties[0].spawn0].deadUntil = 2e9f; if (bounties[0].actor >= 0) act[bounties[0].actor].on = false; bounties[0].state = BS_DEAD; bounties[0].story = (unsigned char)G.chapter; G.devOpen = 0; bounty_turn_in(TN_GULCH); } }
     else if (!strcmp(c, "knock")) P.dodgeT = 0.25f;
+    else if (!strcmp(c, "towns")) { for (int k = 0; k < NTOWN; k++) fprintf(stderr, "TOWN %d %s at %d,%d r %d tier %d lawless %d\n", k, towns[k].name, towns[k].x, towns[k].y, towns[k].r, towns[k].tier, towns[k].lawless); }
+    else if (!strcmp(c, "taxi")) taxi_debug();
+    else if (!strcmp(c, "taxiforce")) taxi_force();
+    else if (!strcmp(c, "taxiboard")) { int h = taxi_hailer(); if (h >= 0 && P.veh >= 0) { act[h].pos = (Vector2){veh[P.veh].pos.x + 20, veh[P.veh].pos.y}; taxi_board(); } }
+    else if (sscanf(c, "lanedbg:%d", &n) == 1) {
+        extern void lane_debug(int ti); lane_debug(n);
+    }
     else if (!strcmp(c, "pstate")) { extern void player_debug(void); player_debug(); }
     else if (!strcmp(c, "prompt")) fprintf(stderr, "PROMPT '%s'\n", interact_prompt());
     else if (!strncmp(c, "horseat:", 8)) { int dx = 0, dy = 0; sscanf(c + 8, "%d,%d", &dx, &dy); if (P.myHorse >= 0) { horses[P.myHorse].pos = (Vector2){P.pos.x + dx, P.pos.y + dy}; horses[P.myHorse].vel = (Vector2){0, 0}; } }

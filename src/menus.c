@@ -8,7 +8,7 @@ static const Color UI_GOLD = {255, 214, 90, 255};
 
 enum { IK_LEAVE, IK_AMMO_P, IK_AMMO_R, IK_AMMO_S, IK_TONIC, IK_KNIVES, IK_DYN, IK_VIGOR, IK_EYE, IK_WEAPON, IK_HORSE, IK_HORSE_GET, IK_VEH, IK_VEH_GET, IK_REPAIR,
        IK_TRAVEL, IK_ROOM, IK_DRINK, IK_HEAL, IK_DEPOSIT, IK_WITHDRAW, IK_TURNIN, IK_PAYBOUNTY, IK_BOARD, IK_NEXT, IK_SELLGOLD, IK_REST_MORN, IK_REST_NIGHT, IK_DUEL, IK_BRIBE,
-       IK_GUNS, IK_BACK, IK_TOOL, IK_SACK, IK_SELL, IK_SELLALL, IK_COOK, IK_WEAR, IK_ARMOR, IK_MEND, IK_CLOTHES, IK_CART, IK_CART_GET, IK_HITCH, IK_UNHITCH, IK_UNLOAD, IK_CARGO, IK_PARDON, IK_AMMO_X, IK_SELLHORSE, IK_SELLVEH, IK_SIGHT, IK_LAMP };
+       IK_GUNS, IK_BACK, IK_TOOL, IK_SACK, IK_SELL, IK_SELLALL, IK_COOK, IK_WEAR, IK_ARMOR, IK_MEND, IK_CLOTHES, IK_CART, IK_CART_GET, IK_HITCH, IK_UNHITCH, IK_UNLOAD, IK_CARGO, IK_PARDON, IK_AMMO_X, IK_SELLHORSE, IK_SELLVEH, IK_SIGHT, IK_LAMP, IK_DONATE };
 typedef struct { char name[44], desc[100]; int price, kind, arg, spr; bool ok; } Item;
 #define MAX_ITEMS 64
 #define SHOP_VIS 11
@@ -29,6 +29,9 @@ static Item *add(int kind, int arg, int price, const char *name, const char *des
     snprintf(it->desc, sizeof it->desc, "%s", desc ? desc : "");
     return it;
 }
+
+// what ten points of standing cost at the sheriff's: cheap while folks think badly of you, dearer as they think well of you
+static int donate_price(void) { return 100 + (G.honor > 0 ? G.honor * 6 : 0); }
 
 static int pr(int base) { int p = (int)roundf(base * price_mul(G.uiTown)); return p < 1 ? 1 : p; }
 
@@ -262,6 +265,12 @@ static void build(void) {
         if (bounty_can_turn_in()) add(IK_TURNIN, 0, 0, "Turn in bounty", "Collect what you're owed.", true);
         if (G.bounty >= 1) add(IK_PAYBOUNTY, 0, (int)ceilf(G.bounty), "Pay off the price on my head", "Wipe the slate clean.", true);
         add(IK_BOARD, 0, 0, "Bounty board", "See who's wanted.", G.bounty < 1);
+        {
+            // money for the town buys a better name with the law, but only from a man the law isn't after
+            bool clean = G.heat <= 0 && G.bounty < 1 && !notorious();
+            const char *st = G.honor >= 35 ? "respected" : G.honor <= -30 ? "unfriendly" : "neutral";
+            if (G.honor < 100) add(IK_DONATE, 0, donate_price(), "Donate to the town fund", clean ? TextFormat("Roads, the schoolhouse, the widows and orphans. The law thinks better of you for it (+10 standing). You're %s now: %d.", st, G.honor) : "\"Not from a man with a price on his head. Square that first.\"", clean);
+        }
         add(IK_NEXT, 0, 0, "What's my next move?", "", true);
         break;
     case RO_TAILOR:
@@ -398,6 +407,13 @@ static void buy(int idx) {
     case IK_EYE: P.eyeUp++; P.eyeMax += 20; P.eye = P.eyeMax; break;
     case IK_SIGHT: P.sightUp++; P.viewLvl = P.sightUp; ui_hint(31, "Z switches between the views your glasses give you."); break;
     case IK_LAMP: P.lampUp++; break;
+    case IK_DONATE: {
+        bool wasResp = G.honor >= 35, wasCold = G.honor <= -30;
+        honor_add(10);
+        if (!wasResp && G.honor >= 35) ui_banner("RESPECTED", "The law thinks well of you.");
+        else if (wasCold && G.honor > -30) ui_msg("\"Folks will come round to you now.\"");
+        else ui_msg("\"Obliged. The town won't forget it.\"");
+    } break;
     case IK_WEAPON:
         if (P.owned[it->arg]) { charge = false; sfx(SFX_cock, 0.5f, 1.1f); }
         give_gun(it->arg, true);

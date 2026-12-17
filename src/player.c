@@ -2,7 +2,7 @@
 
 Player P;
 extern Vector2 testMove;
-enum { IN_NONE, IN_TALK, IN_MOUNT, IN_VEH, IN_TIE, IN_PICKUP, IN_DROP, IN_LOOT, IN_BOARD, IN_REST, IN_EXIT, IN_COACH, IN_CHAT, IN_HARVEST, IN_CART, IN_CARTLOAD, IN_TRAIN, IN_TRAINOFF, IN_EXPRESS, IN_GOLDGRAB, IN_VAULT, IN_TRAINDRIVE };
+enum { IN_NONE, IN_TALK, IN_MOUNT, IN_VEH, IN_TIE, IN_PICKUP, IN_DROP, IN_LOOT, IN_BOARD, IN_REST, IN_EXIT, IN_COACH, IN_CHAT, IN_HARVEST, IN_CART, IN_CARTLOAD, IN_TRAIN, IN_TRAINOFF, IN_EXPRESS, IN_GOLDGRAB, IN_VAULT, IN_TRAINDRIVE, IN_FARE };
 void coach_loot(Vehicle *v);
 static void minigun_think(float dt);
 static struct { int kind, idx, tx, ty, sub; char text[48]; } IT;
@@ -321,6 +321,7 @@ static void find_interact(void) {
         }
     }
     if (P.horse >= 0) { IT.kind = IN_EXIT; snprintf(IT.text, sizeof IT.text, "[E] Dismount"); return; }
+    if (P.veh >= 0 && taxi_prompt(IT.text, sizeof IT.text)) { IT.kind = IN_FARE; return; }
     if (P.veh >= 0) { IT.kind = IN_EXIT; snprintf(IT.text, sizeof IT.text, "[E] Get out"); return; }
     Actor *a = actor_near(P.pos, 17, tie_ok);
     if (a && P.carry < 0) { IT.kind = IN_TIE; IT.idx = (int)(a - act); snprintf(IT.text, sizeof IT.text, "[Hold E] Hogtie"); return; }
@@ -519,6 +520,7 @@ static void interact(float dt) {
     switch (IT.kind) {
     case IN_EXIT: if (press) { if (P.horse >= 0) player_dismount(); else player_exit_veh(); } break;
     case IN_TRAIN: if (press) train_board(IT.idx, IT.sub); break;
+    case IN_FARE: if (press) taxi_board(); break;
     case IN_TRAINOFF: if (press && !train_riding_moving()) train_alight(); break;
     case IN_TRAINDRIVE: if (press) { if (train_controls() == 2) train_release_controls(); else train_take_controls(); } break;
     case IN_GOLDGRAB:
