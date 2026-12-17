@@ -97,6 +97,7 @@ void test_cmd(const char *c) {
     }
     else if (sscanf(c, "money:%d", &n) == 1) P.money = n;
     else if (sscanf(c, "clock:%f", &a) == 1) { G.day = floorf(G.day) + a / 24.f; G.clock = a; }
+    else if (sscanf(c, "dayset:%f", &a) == 1) { G.day = a; G.clock = fmodf(a, 1) * 24; }
     else if (sscanf(c, "move:%f,%f", &a, &b) == 2) testMove = (Vector2){a, b};
     else if (sscanf(c, "tp:%f,%f", &a, &b) == 2) { P.pos = (Vector2){a * TILE + 8, b * TILE + 8}; if (P.horse >= 0) horses[P.horse].pos = P.pos; if (P.veh >= 0) veh[P.veh].pos = P.pos; update_camera(0, true); spawnNow = true; }
     else if (!strcmp(c, "fire")) testFire = true;
@@ -321,6 +322,28 @@ void test_cmd(const char *c) {
         }
     }
     else if (!strcmp(c, "trains")) trains_debug();
+    else if (!strcmp(c, "goldtrain")) gold_force_start();
+    else if (!strncmp(c, "spawndrv:", 9)) {
+        int ty = AT_DEPUTY, vk = VK_MOTOR, dx = 200, dy = 0;
+        sscanf(c + 9, "%d,%d,%d,%d", &ty, &vk, &dx, &dy);
+        int ai = actor_spawn(ty, find_free((Vector2){P.pos.x + dx, P.pos.y + dy}, 60));
+        if (ai >= 0 && veh_seat(ai, vk, act[ai].pos) >= 0) { act[ai].flags |= AF_AMBUSH; actor_alert(&act[ai], P.pos); act[ai].state = AS_HUNT; tTrack = ai; fprintf(stderr, "SPAWNDRV %d %s in veh %d\n", ai, ADEF[ty].name, act[ai].drive); }
+    }
+    else if (!strcmp(c, "drvinfo")) {
+        for (int i = 0; i < MAX_ACT; i++) if (act[i].on && act[i].drive >= 0) { Vehicle *v = &veh[act[i].drive]; fprintf(stderr, "DRV %d %s st %d at %.1f,%.1f spd %.0f hp %.0f stuck %.1f los %d d %.0f\n", i, ADEF[act[i].type].name, act[i].state, v->pos.x / TILE, v->pos.y / TILE, v->spd, v->hp, v->stuckT, act[i].sees, vdist(v->pos, P.pos)); }
+    }
+    else if (!strcmp(c, "searchers")) {
+        for (int i = 0; i < MAX_ACT; i++) {
+            Actor *s = &act[i];
+            if (!s->on || !s->alive || s->faction != FA_LAW || (s->state != AS_FIGHT && s->state != AS_HUNT)) continue;
+            fprintf(stderr, "SRCH %d st %d at %.2f,%.2f last %.1f,%.1f los %d seeT %.1f look %.1f arrived %d tgt %.1f,%.1f\n", i, s->state, s->pos.x / TILE, s->pos.y / TILE, s->lastSeen.x / TILE, s->lastSeen.y / TILE, s->sees, s->seeT, s->lookT,
+                    vdist(s->searched, s->lastSeen) < 2, s->tgt.x / TILE, s->tgt.y / TILE);
+        }
+    }
+    else if (!strcmp(c, "goldinfo")) gold_debug();
+    else if (sscanf(c, "tpgold:%d", &n) == 1) gold_tp(n);
+    else if (!strncmp(c, "tpcar:", 6)) { int q1 = 0, q2 = 0, q3 = 0; sscanf(c + 6, "%d,%d,%d", &q1, &q2, &q3); train_tp_beside(q1, q2, q3); }
+    else if (!strcmp(c, "ridein")) fprintf(stderr, "RIDE train %d car %d lx %.1f ly %.1f pos %.1f,%.1f prompt '%s'\n", P.train, P.tcar, P.tlx, P.tly, P.pos.x / TILE, P.pos.y / TILE, interact_prompt());
     else if (!strcmp(c, "holeres")) {
         int n = 0, hostile = 0;
         Actor *near = NULL; float nd = 1e9f;

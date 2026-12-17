@@ -2,8 +2,9 @@
 
 Player P;
 extern Vector2 testMove;
-enum { IN_NONE, IN_TALK, IN_MOUNT, IN_VEH, IN_TIE, IN_PICKUP, IN_DROP, IN_LOOT, IN_BOARD, IN_REST, IN_EXIT, IN_COACH, IN_CHAT, IN_HARVEST, IN_CART, IN_CARTLOAD, IN_TRAIN, IN_TRAINOFF, IN_EXPRESS };
+enum { IN_NONE, IN_TALK, IN_MOUNT, IN_VEH, IN_TIE, IN_PICKUP, IN_DROP, IN_LOOT, IN_BOARD, IN_REST, IN_EXIT, IN_COACH, IN_CHAT, IN_HARVEST, IN_CART, IN_CARTLOAD, IN_TRAIN, IN_TRAINOFF, IN_EXPRESS, IN_GOLDGRAB, IN_VAULT };
 void coach_loot(Vehicle *v);
+static void minigun_think(float dt);
 static struct { int kind, idx, tx, ty, sub; char text[48]; } IT;
 
 int cur_wpn(void) {
@@ -120,7 +121,7 @@ void player_enter_veh(int vi) {
     sfx(SFX_door, 0.5f, 1);
     P.reloadT = 0;
     v->engT = 0;
-    if (v->kind == VK_MOTOR || v->kind == VK_RUNABOUT) sfx(SFX_engine_start, 0.7f, v->kind == VK_RUNABOUT ? 1.1f : 0.92f);
+    if (v->kind == VK_MOTOR || v->kind == VK_RUNABOUT || v->kind == VK_DUNE) sfx(SFX_engine_start, 0.7f, v->kind == VK_RUNABOUT ? 1.1f : v->kind == VK_DUNE ? 1.28f : 0.92f);
     else sfx(SFX_steam_start, 0.55f, v->kind == VK_WAR ? 0.8f : 1.f);
     ui_hint(2, "WASD steers. Motors fly on roads and salt, and crawl through sand.");
 }
@@ -168,6 +169,7 @@ static void lasso_update(float dt) {
             else {
                 P.lassoHit = (int)(a - act);
                 if (a->mount >= 0) rider_dismount(a);
+                if (a->drive >= 0) driver_exit(a);
                 a->roped = 3.2f;
                 a->stun = 3.2f;
                 sfx(SFX_stab, 0.5f, 0.7f);
@@ -201,16 +203,15 @@ static void fire(float dt) {
     const WeaponDef *d = &WDEF[w];
     bool down = mdown(MOUSE_BUTTON_LEFT) || testFire || P.lmbBuf > 0, press = mpress(MOUSE_BUTTON_LEFT) || testFire || P.lmbBuf > 0;
     if (inputLock && !testFire) return;
-    if (P.holster) { if (down && mpress(MOUSE_BUTTON_LEFT)) { P.holster = false; P.fireCd = fmaxf(P.fireCd, 0.2f); sfx(SFX_cock, 0.35f, 1.25f); } P.spin = 0; return; }
-    bool boom = d->flags & WF_BOOM;
-    if (d->flags & WF_CRANK) {
-        P.spin = down ? fminf(1, P.spin + dt / (boom ? 1.f : 0.6f)) : fmaxf(0, P.spin - dt * (boom ? 0.9f : 1.5f));
-        if (boom && P.spin > 0.02f) loop_at(LP_whirr, 1, P.pos, 0.16f + 0.3f * P.spin, 0.45f + 0.75f * P.spin);
-    } else P.spin = 0;
+    bool boom = d->flags & WF_BOOM, motor = boom || w == WP_MINIGUN;
+    if (P.holster) { if (down && mpress(MOUSE_BUTTON_LEFT)) { P.holster = false; P.fireCd = fmaxf(P.fireCd, 0.2f); sfx(SFX_cock, 0.35f, 1.25f); } if (!motor) P.spin = 0; return; }
+    // the miniguns' motors run on their own (see minigun_think); a hand crank turns while the trigger is held
+    if ((d->flags & WF_CRANK) && !motor) P.spin = down ? fminf(1, P.spin + dt / 0.6f) : fmaxf(0, P.spin - dt * 1.5f);
+    else if (!motor) P.spin = 0;
     if (!down || P.fireCd > 0) return;
-    if (boom && P.spin < 0.35f) return;   // the barrels must be turning before it feeds
+    if (motor && P.spin < 0.35f) return;   // the barrels must be turning before it feeds
     P.lmbBuf = 0;
-    float rate = d->rate * (P.deadeye ? 1.3f : 1) * (boom ? 0.25f + 0.75f * P.spin : d->flags & WF_CRANK ? 0.55f + 0.45f * P.spin : 1);
+    float rate = d->rate * (P.deadeye ? 1.3f : 1) * (motor ? 0.25f + 0.75f * P.spin : d->flags & WF_CRANK ? 0.55f + 0.45f * P.spin : 1);
     if (d->cls == WC_GATLING) {
         if (P.gover || P.veh < 0) return;
         Vehicle *v = &veh[P.veh];
@@ -275,6 +276,12 @@ static void fire(float dt) {
     float kick = d->cls == WC_SHOTGUN ? 2.4f + d->pellets * d->dmg * 0.012f : 1.0f + d->dmg * 0.03f;
     shake_add(kick > 5.5f ? 5.5f : kick);
     noise_at(P.pos, 460, true);
+    if ((d->flags & WF_JAM) && P.mag[w] > 0 && frand() < (d->rate > 5 ? 0.025f : 0.05f)) {
+        P.fireCd = 0.85f;
+        sfx(SFX_noammo, 0.7f, 0.8f);
+        dnum_text((Vector2){P.pos.x, P.pos.y - 14}, "JAMMED", rgba(255, 200, 120, 255));
+        return;
+    }
     if (P.mag[w] <= 0 && SV.autoReload) start_reload();
 }
 
@@ -288,14 +295,26 @@ static bool holdup_ok(Actor *a) {
 static void find_interact(void) {
     IT.kind = IN_NONE;
     IT.text[0] = 0;
-    if (P.train >= 0) { IT.kind = IN_TRAINOFF; snprintf(IT.text, sizeof IT.text, train_riding_moving() ? "[E] Jump off" : "[E] Get off"); return; }
-    if (P.horse >= 0) { IT.kind = IN_EXIT; snprintf(IT.text, sizeof IT.text, "[E] Dismount"); return; }
-    if (P.veh >= 0) { IT.kind = IN_EXIT; snprintf(IT.text, sizeof IT.text, "[E] Get out"); return; }
+    if (P.train >= 0) {
+        int left = 0, lk = train_loot_kind(&left);
+        if (lk == 1) { IT.kind = IN_GOLDGRAB; snprintf(IT.text, sizeof IT.text, "[Hold E] Grab gold (%d left)", left); return; }
+        if (lk == 2) { IT.kind = IN_VAULT; snprintf(IT.text, sizeof IT.text, "[Hold E] Crack the vault"); return; }
+        if (lk == 3) { IT.kind = IN_VAULT; snprintf(IT.text, sizeof IT.text, "[Hold E] Break the strongbox"); return; }
+        IT.kind = IN_TRAINOFF;
+        snprintf(IT.text, sizeof IT.text, train_riding_moving() ? "[Space] Jump off" : "[E] Get off");
+        return;
+    }
     {
         int ti, ck;
-        if (train_board_spot(&ti, &ck)) { IT.kind = IN_TRAIN; IT.idx = ti; IT.sub = ck; snprintf(IT.text, sizeof IT.text, "[E] Board the train ($%d)", train_fare()); return; }
-        if (P.carry < 0 && train_express_near()) { IT.kind = IN_EXPRESS; snprintf(IT.text, sizeof IT.text, "The express takes no passengers here"); return; }
+        if (train_board_spot(&ti, &ck)) {
+            IT.kind = IN_TRAIN; IT.idx = ti; IT.sub = ck;
+            if (train_paying(ti)) snprintf(IT.text, sizeof IT.text, "[E] Board the train ($%d)", train_fare());
+            else snprintf(IT.text, sizeof IT.text, P.horse >= 0 || P.veh >= 0 ? "[E] Jump aboard" : trains[ti].spd > 12 ? "[E] Hop on" : "[E] Climb aboard");
+            return;
+        }
     }
+    if (P.horse >= 0) { IT.kind = IN_EXIT; snprintf(IT.text, sizeof IT.text, "[E] Dismount"); return; }
+    if (P.veh >= 0) { IT.kind = IN_EXIT; snprintf(IT.text, sizeof IT.text, "[E] Get out"); return; }
     Actor *a = actor_near(P.pos, 17, tie_ok);
     if (a && P.carry < 0) { IT.kind = IN_TIE; IT.idx = (int)(a - act); snprintf(IT.text, sizeof IT.text, "[Hold E] Hogtie"); return; }
     a = actor_near(P.pos, 16, tied_ok);
@@ -454,12 +473,24 @@ static void loot_prop(int tx, int ty) {
 
 static void interact(float dt) {
     bool press = kpress(KEY_E), hold = kdown(KEY_E) && !inputLock;
-    if (IT.kind != IN_TIE && IT.kind != IN_LOOT && IT.kind != IN_COACH && IT.kind != IN_HARVEST) P.useT = 0;
-    P.useNeed = IT.kind == IN_TIE ? 0.85f : IT.kind == IN_COACH ? 1.6f : IT.kind == IN_HARVEST ? harvest_time(IT.sub) : IT.kind == IN_LOOT && obj[IT.ty][IT.tx] == PR_SAFE ? 1.8f : 0.7f;
+    if (IT.kind != IN_TIE && IT.kind != IN_LOOT && IT.kind != IN_COACH && IT.kind != IN_HARVEST && IT.kind != IN_GOLDGRAB && IT.kind != IN_VAULT) P.useT = 0;
+    P.useNeed = IT.kind == IN_TIE ? 0.85f : IT.kind == IN_COACH ? 1.6f : IT.kind == IN_GOLDGRAB ? 0.8f : IT.kind == IN_VAULT ? 4.5f : IT.kind == IN_HARVEST ? harvest_time(IT.sub) : IT.kind == IN_LOOT && obj[IT.ty][IT.tx] == PR_SAFE ? 1.8f : 0.7f;
     switch (IT.kind) {
     case IN_EXIT: if (press) { if (P.horse >= 0) player_dismount(); else player_exit_veh(); } break;
     case IN_TRAIN: if (press) train_board(IT.idx, IT.sub); break;
-    case IN_TRAINOFF: if (press) train_alight(); break;
+    case IN_TRAINOFF: if (press && !train_riding_moving()) train_alight(); break;
+    case IN_GOLDGRAB:
+        if (hold) {
+            P.useT += dt;
+            if (P.useT > P.useNeed) { P.useT = 0; train_grab_gold(); }
+        } else P.useT = 0;
+        break;
+    case IN_VAULT:
+        if (hold) {
+            P.useT += dt;
+            if (P.useT > P.useNeed) { P.useT = 0; train_crack_vault(); }
+        } else P.useT = 0;
+        break;
     case IN_TIE:
         if (hold) {
             P.useT += dt;
@@ -734,6 +765,11 @@ void player_respawn(void) {
 
 // taken in: half the price on your head, a night in the cells, and turned out in the street
 void player_arrest(void) {
+    // a night in the cells takes some of the shine off a bad name
+    int unp = G.loot - G.pardonLoot;
+    bool wasNotorious = notorious();
+    if (unp > 0) G.pardonLoot += unp / 2;
+    if (G.honor < 0) G.honor /= 2;
     int fine = (int)ceilf(G.bounty * 0.5f);
     if (fine > P.money) fine = P.money;
     P.money -= fine;
@@ -755,7 +791,7 @@ void player_arrest(void) {
     spawnNow = true;
     update_camera(0, true);
     ui_banner("ARRESTED", fine > 0 ? TextFormat("Fined $%d - half the price on your head", fine) : "You couldn't pay. They let you go anyway");
-    ui_msg(TextFormat("A night in the %s cells. The law will let you be for a while.", towns[t].name));
+    ui_msg(wasNotorious && !notorious() ? TextFormat("A night in the %s cells. Folks are already forgetting your name.", towns[t].name) : TextFormat("A night in the %s cells. The law will let you be for a while.", towns[t].name));
     sfx(SFX_door, 0.6f, 0.7f);
     save_write();
 }
@@ -773,6 +809,7 @@ void player_update(float dt) {
     if (P.recoil > 0) P.recoil -= dt * 7;
     if (P.meleeT > 0) P.meleeT -= dt;
     if (P.whistleT > 0) P.whistleT -= dt;
+    minigun_think(dt);
     P.regenT += dt;
     if (P.regenT > 7 && P.hp < P.hpMax * 0.4f) P.hp = fminf(P.hpMax * 0.4f, P.hp + dt * 2.5f);
     Vector2 from = {P.pos.x, P.pos.y - (P.horse >= 0 ? 14 : P.veh >= 0 && veh[P.veh].kind == VK_WAR ? 22 : 6)};
@@ -849,7 +886,7 @@ void player_update(float dt) {
     if (testMove.x || testMove.y) in = testMove;
     if (in.x || in.y) in = Vector2Normalize(in);
     bool run = kdown(KEY_LEFT_SHIFT) || kdown(KEY_RIGHT_SHIFT);
-    if (P.train >= 0) P.vel = (Vector2){0, 0};
+    if (P.train >= 0) train_ride_input(in, dt);
     else if (P.veh >= 0) drive(dt);
     else if (P.horse >= 0) ride(dt, in, run);
     else {
@@ -921,6 +958,17 @@ void player_update(float dt) {
     }
 }
 
+// a minigun's barrels spin up as soon as it's in your hands and keep turning until you put it away
+static void minigun_think(float dt) {
+    int w = cur_wpn();
+    bool motor = w == WP_BRIMSTONE || w == WP_MINIGUN;
+    bool out = motor && !P.holster && !P.dead && P.veh < 0 && G.state == ST_PLAY;
+    if (out) P.spin = fminf(1, P.spin + dt / 0.8f);
+    else if (motor || P.spin > 0) P.spin = fmaxf(0, P.spin - dt * 1.2f);
+    if (motor) P.spinPh += dt * P.spin * 30;
+    if (motor && P.spin > 0.02f) loop_at(LP_whirr, 1, P.pos, 0.06f + 0.12f * P.spin, (w == WP_BRIMSTONE ? 0.5f : 0.6f) + 0.55f * P.spin);
+}
+
 void player_weapon_draw(void) {
     if (P.holster && !(P.veh >= 0 && veh[P.veh].kind == VK_WAR)) return;
     int w = cur_wpn();
@@ -953,7 +1001,9 @@ void player_weapon_draw(void) {
         spr(SP_HAND, o.x - cosf(ang) * r1, o.y - sinf(ang) * r1, false, WHITE);
         p = (Vector2){h.x - cosf(ang) * r0, h.y - sinf(ang) * r0};
     }
-    spr_rot(WSPR[d->ws], p.x, p.y, ang, flip, WHITE);
+    int sid = WSPR[d->ws];
+    if ((w == WP_BRIMSTONE || w == WP_MINIGUN) && P.spin > 0.05f) sid = SP_MGSPIN + (w == WP_MINIGUN ? 4 : 0) + ((int)P.spinPh & 3);
+    spr_rot(sid, p.x, p.y, ang, flip, WHITE);
     spr(SP_HAND, p.x, p.y, false, WHITE);
 }
 

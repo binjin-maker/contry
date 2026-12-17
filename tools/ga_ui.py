@@ -76,6 +76,23 @@ wpn("MAXIM", ["....CCCC............", "...hyyyyyyyyyyyyyhm.", "ggMYYYYYYYYYYYYYY
 wpn("CAMEL", ["....mmmmmmmmmmmmmmm", "CCCChhhhhhhhhhhhhhM", "CyyCmmmmmmmmmmmmmmm", "CCCCMMMMMMMMMMMMMMM", "y.gg.t.............", "yy................."], dict(BR, m="9a9eaa", M="6a6e7a"), (5, 3), (19, 1))
 wpn("DRUMSG", ["......hmmmmmmmmmmm", "gggggMMMMMMMMMMMMM", "ggGgg.tCCCC.......", "gG....CCCCCC......", ".......CCCC......."], DK, (6, 2), (18, 0))
 wpn("BRIMSTONE", ["..RRRR..............", "CRRRRRmmmmmmmmmmmmmmm", "CRhhRRhhhhhhhhhhhhhhM", "CRRRRRmmmmmmmmmmmmmmm", "CCCCCCMMMMMMMMMMMMMMM", "y.gg.t...............", "yy..................."], dict(DK, R="9a2a1e", y="d8a830"), (5, 4), (21, 2))
+# ---- 1.11.0
+wpn("MINIGUN", ["..CCCC..............", "CMMMMMmmmmmmmmmmmmmmm", "CMhhMMhhhhhhhhhhhhhhM", "CMMMMMmmmmmmmmmmmmmmm", "CCCCCCMMMMMMMMMMMMMMM", "y.gg.tyy.............", "yy....yy............."], dict(DK, y="b08a20"), (5, 4), (21, 2))
+PIPE = dict(ST, m="9a6a44", M="6e4a30", h="c08a5e", C="4a4a4e", g="7e7458", G="5a523e", t="3a3040")
+wpn("PIPEREV", ["..hmmmmm", ".gCCMMMM", "ggCC.M..", "gg.t....", "gg......"], PIPE, (1, 3), (8, 1))
+wpn("PIPERIFLE", ["......hmmmmmmmmm", "gggggCCMMMMmmmmm", "ggGgg.tCC.......", "gG.....CC.......", ".......CC......."], PIPE, (6, 2), (16, 0))
+# the miniguns' barrels turning: the shine rolls round the barrel bundle
+def spin_frames(rows, pal, x0=6, r0=1, r1=4):
+    out = []
+    for k in range(4):
+        rr = list(rows)
+        band = [rows[r][x0:] for r in range(r0, r1 + 1)]
+        for n in range(len(band)):
+            rr[r0 + n] = rows[r0 + n][:x0] + band[(n + k) % len(band)]
+        out.append(outline(ascii_img(rr, P(pal))))
+    return out
+group("MGSPIN", spin_frames(["..RRRR..............", "CRRRRRmmmmmmmmmmmmmmm", "CRhhRRhhhhhhhhhhhhhhM", "CRRRRRmmmmmmmmmmmmmmm", "CCCCCCMMMMMMMMMMMMMMM", "y.gg.t...............", "yy..................."], dict(DK, R="9a2a1e", y="d8a830"))
+        + spin_frames(["..CCCC..............", "CMMMMMmmmmmmmmmmmmmmm", "CMhhMMhhhhhhhhhhhhhhM", "CMMMMMmmmmmmmmmmmmmmm", "CCCCCCMMMMMMMMMMMMMMM", "y.gg.tyy.............", "yy....yy............."], dict(DK, y="b08a20")), 6, 5)
 defines.append("enum { " + ", ".join(f"WS_{k}" for k, _, _ in WS) + ", WS_COUNT };")
 extra_h.append("static const short WSPR[WS_COUNT] = {" + ",".join(f"SP_W_{k}" for k, _, _ in WS) + "};")
 extra_h.append("static const signed char WMUZ[WS_COUNT][2] = {" + ",".join(f"{{{mx},{my}}}" for _, mx, my in WS) + "};")

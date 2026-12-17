@@ -41,6 +41,8 @@ const WearDef WEAR[WEAR_COUNT] = {
     {"Beard", "Saves on shaving soap.", 6, WR_FACE, ST_ALL, FK_BEARD, {0}},
     {"Eyepatch", "Nobody asks, and you don't say.", 15, WR_FACE, ST_C | ST_P, FK_PATCH, {0}},
     {"Cigar", "Cuban, by way of Galveston. Never goes out.", 12, WR_FACE, ST_C | ST_L | ST_P, FK_CIGAR, {0}},
+    // 1.11.0
+    {"Gas Mask", "One wide goggle, black rubber and a hose to the mouthpiece, off a mine rescue crew. Covers your whole face and takes the edge off a hit.", 60, WR_MASK, ST_C | ST_P, MK_GAS, {0x1e2026}},
 };
 const unsigned char WEAR_DEFAULT[WR_COUNT] = {0, 10, 21, 28};
 const char *const WEAR_SLOT[WR_COUNT] = {"Hat", "Clothes", "Bandana", "Extra"};
@@ -66,11 +68,33 @@ static void compose(Color out[6][256], const unsigned char wear[WR_COUNT], int a
     bool hood = masked && M->a == MK_SACK;
     int hk = hood ? WH_SACK : H->a;
     for (int r = 0; r < 10; r++) { memcpy(head[r], WHEAD[hk][r], 16); head[r][16] = 0; }
+    int hoseX = -1;
     if (!hood) {
         if (F->a == FK_STACHE) for (int x = 6; x <= 11; x++) { if (head[8][x] == 's') head[8][x] = 'm'; }
         if (F->a == FK_BEARD) for (int x = 0; x < 16; x++) { if (head[8][x] == 's') head[8][x] = 'm'; }
         if (F->a == FK_PATCH) for (int r = 6; r <= 7; r++) for (int x = 9; x <= 11; x++) if (head[r][x] == 's' || head[r][x] == 'e') head[r][x] = 'x';
-        if (masked) {
+        if (masked && M->a == MK_GAS) {
+            // a scuba-style mask: one wide goggle across the eyes, black rubber below, a hose off the mouthpiece
+            int fa = -1, fb = -1;
+            for (int r = 6; r <= 8; r++)
+                for (int x = 0; x < 16; x++) {
+                    char c = head[r][x];
+                    if (c == 's' || c == 'S' || c == 'm' || c == 'I' || c == 'e') { if (fa < 0 || x < fa) fa = x; if (x > fb) fb = x; }
+                }
+            if (fa >= 0) {
+                for (int r = 6; r <= 8; r++)
+                    for (int x = fa; x <= fb; x++) {
+                        char c = head[r][x];
+                        if (c != 's' && c != 'S' && c != 'm' && c != 'I' && c != 'e' && c != 'i') continue;
+                        if (r == 8) head[r][x] = 'q';
+                        else if (x == fa || x == fb) head[r][x] = 'q';
+                        else head[r][x] = r == 6 ? 'v' : 'V';
+                    }
+                int mp = fb - 1 > fa ? fb - 1 : fb;
+                head[8][mp] = 'Q';
+                hoseX = mp;
+            }
+        } else if (masked) {
             for (int x = 0; x < 16; x++) if (head[7][x] == 's' || head[7][x] == 'm') head[7][x] = 'r';
             for (int x = 0; x < 16; x++) if (head[8][x] == 's' || head[8][x] == 'm') head[8][x] = 'r';
             if (M->a == MK_SKULL) for (int x = 0; x < 16; x++) if (head[8][x] == 'r' && (x & 1)) head[8][x] = 'w';
@@ -90,6 +114,8 @@ static void compose(Color out[6][256], const unsigned char wear[WR_COUNT], int a
             case AL_BOILER: if (r != 2) body[r][x] = (r != 1 && (x == 6 || x == 10)) ? 'N' : (r == 1 && x == 8) ? 'D' : 'M'; break;
             }
         }
+    // the gas mask's hose runs from the mouthpiece down across the chest
+    if (hoseX >= 1) { body[0][hoseX] = 'q'; body[1][hoseX - 1] = 'q'; }
     Color pal[128];
     memset(pal, 0, sizeof pal);
     Color skin = hex(0xf2c6a0), shirt = hex(O->c[0]), over = O->c[1] ? hex(O->c[1]) : shd(shirt, 0.72f), hat = hex(H->c[0]);
@@ -100,6 +126,7 @@ static void compose(Color out[6][256], const unsigned char wear[WR_COUNT], int a
     pal['p'] = over; pal['P'] = hex(O->c[5]);
     pal['r'] = hex(M->c[0]); pal['c'] = hex(0xc8b890); pal['C'] = hex(0xa89868);
     pal['g'] = hex(0x7a4a26); pal['G'] = hex(0xff7a30);
+    pal['q'] = hex(0x1e2026); pal['Q'] = hex(0x6a6e78); pal['v'] = hex(0xb0dce4); pal['V'] = hex(0x5a96a6);
     static const unsigned AC[5][3] = {{0, 0, 0}, {0x8a5a34, 0xc89a5a, 0x6a4426}, {0x5a3e2a, 0x7a5a40, 0x3a2618}, {0xa8acb8, 0xe8ecf8, 0x6a6e7a}, {0x5a5e6a, 0xa8acb8, 0x3a3e4a}};
     pal['M'] = hex(AC[A->look][0]); pal['N'] = hex(AC[A->look][1]); pal['D'] = hex(AC[A->look][2]);
     if (hood) { pal['c'] = hex(M->c[0]); pal['C'] = shd(pal['c'], 0.84f); }

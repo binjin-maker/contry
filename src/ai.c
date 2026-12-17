@@ -8,7 +8,7 @@ static const char *WARM[] = {"That's the bounty hunter!", "Thank you kindly.", "
 static const char *TAUNT[] = {"Get 'em!", "You're dead, stranger!", "Fill 'em with lead!", "Over there!", "Wrong camp, friend!", "Smoke 'em out!"};
 static const char *LAWBARK[] = {"Drop it!", "Hands where I can see 'em!", "Stop right there!", "In the name of the law!", "Give it up!"};
 
-static inline Vector2 eye(Actor *a) { return (Vector2){a->pos.x, a->pos.y - (a->mount >= 0 ? 14 : 6)}; }
+static inline Vector2 eye(Actor *a) { return (Vector2){a->pos.x, a->pos.y - (a->mount >= 0 ? 14 : a->drive >= 0 ? 12 : 6)}; }
 static inline Vector2 peye(void) { return (Vector2){P.pos.x, P.pos.y - (P.horse >= 0 ? 14 : 6)}; }
 
 void actor_alert(Actor *a, Vector2 at) {
@@ -51,6 +51,7 @@ void noise_at(Vector2 p, float r, bool gun) {
 
 void actor_down(Actor *a) {
     if (a->mount >= 0) rider_dismount(a);
+    if (a->drive >= 0) driver_exit(a);
     a->state = AS_DOWN;
     a->stT = a->koed ? 18 : 16;
     a->vel = (Vector2){0, 0};
@@ -64,6 +65,7 @@ void actor_die(Actor *a, bool byPlayer) {
     int idx = (int)(a - act);
     bool wasTarget = (a->flags & AF_TARGET) != 0;
     if (a->mount >= 0) rider_dismount(a);
+    if (a->drive >= 0) driver_exit(a);
     if (P.carry == idx) P.carry = -1;
     if (P.holdupTgt == idx) P.holdupTgt = -1;
     a->state = AS_DEAD;
@@ -127,6 +129,7 @@ static Vector2 steer(Actor *a, Vector2 dir, float dt) {
 }
 
 static void move_actor(Actor *a, Vector2 dir, float spd, float dt) {
+    if (a->drive >= 0) { drive_move(a, dir, spd, dt); return; }
     float r = a->mount >= 0 ? 6 : 4;
     if (a->roped > 0) { a->vel = (Vector2){0, 0}; return; }   // on the end of a rope: going nowhere
     if (spd > 1) dir = steer(a, dir, dt);
@@ -346,7 +349,7 @@ static void boss_logic(Actor *a, float dt, float dist, bool los) {
 
 static void ai_gun(Actor *a, float dt) {
     const ActorDef *d = &ADEF[a->type];
-    bool mounted = a->mount >= 0, law = a->faction == FA_LAW;
+    bool mounted = a->mount >= 0 || a->drive >= 0, law = a->faction == FA_LAW;
     float dist = vdist(a->pos, P.pos);
     if (law && surrendering()) {
         if (a->barkT <= 0) { static const char *H[] = {"Keep 'em where I can see 'em!", "Easy now. Don't you move.", "Smart choice, partner."}; actor_say(a, H[rand() % 3]); a->barkT = 6; }
@@ -354,7 +357,7 @@ static void ai_gun(Actor *a, float dt) {
         a->aim += wrap_pi(angle_to(a->pos, P.pos) - a->aim) * clampf(dt * 6, 0, 1);
         a->face = cosf(a->aim) >= 0 ? 1 : -1;
         if (dist < 16) { player_arrest(); return; }
-        move_actor(a, path_to(a, P.pos, true), (mounted ? BREED[horses[a->mount].breed].speed : d->speed) * 0.7f, dt);
+        move_actor(a, path_to(a, P.pos, true), (a->drive >= 0 ? drive_speed(a) * 0.4f : a->mount >= 0 ? BREED[horses[a->mount].breed].speed : d->speed) * 0.7f, dt);
         return;
     }
     bool dark = G.clock < 5.5f || G.clock > 19.5f;
@@ -377,10 +380,13 @@ static void ai_gun(Actor *a, float dt) {
     if (los && (a->flags & AF_TARGET) && !a->rallied && a->faction == FA_OUTLAW) { a->rallied = true; outlaws_rally(a->pos, 300); }
 
     float spd = d->speed * a->speedMul * terrain_speed(a->pos, mounted ? 1 : 0);
-    if (mounted) spd = BREED[horses[a->mount].breed].gallop * 0.82f;
+    if (a->drive >= 0) spd = drive_speed(a);
+    else if (mounted) spd = BREED[horses[a->mount].breed].gallop * 0.82f;
     if (d->flags & AF_STATIC) spd = 0;
     Vector2 mv = {0, 0};
     float mvs = 1;
+    bool looking = false;
+    float lookAng = 0;
     bool melee = d->wpn == WP_KNIFE;
     bool runner = (a->type == AT_PETE && a->phase == 1) || (a->type == AT_MADDOG && a->phase == 1 && mounted);
     if (runner && mounted && P.horse >= 0) spd = fminf(spd, BREED[horses[P.horse].breed].gallop * terrain_speed(P.pos, 1) * 0.9f);
@@ -395,19 +401,40 @@ static void ai_gun(Actor *a, float dt) {
         float dl = vdist(a->pos, a->lastSeen);
         bool chase = (a->flags & AF_PURSUER) || law;
         bool story = (a->flags & (AF_BOSS | AF_TARGET)) != 0;
-        if (dl > 14) mv = path_to(a, chase && story ? P.pos : a->lastSeen, true);
-        else if (chase && (G.heat > 0 || story)) {
-            if (story) mv = path_to(a, P.pos, true);
-            else {
-                // beat the brush where he was last seen
+        bool arrived = vdist(a->searched, a->lastSeen) < 2;
+        if (!arrived && dl <= 14) {
+            a->searched = a->lastSeen; arrived = true;
+            a->tgt = a->pos; a->strafeT = 0;
+            a->lookT = frange(1.0f, 1.8f); a->lookA = a->aim;
+        }
+        if (chase && story) mv = path_to(a, P.pos, true);
+        else if (!arrived) mv = path_to(a, a->lastSeen, true);
+        else if (chase && G.heat > 0) {
+            // beat the brush around where he was last seen: walk to a likely spot, stop, look about, move on
+            if (a->lookT > 0) {
+                a->lookT -= dt;
+                looking = true;
+                lookAng = a->lookA + sinf(a->lookT * 2.2f) * 1.1f;
+            } else {
                 a->strafeT -= dt;
-                if (a->strafeT <= 0 || vdist(a->pos, a->tgt) < 6) { a->tgt = (Vector2){a->lastSeen.x + frange(-90, 90), a->lastSeen.y + frange(-70, 70)}; a->strafeT = frange(2, 4); }
-                mv = path_to(a, a->tgt, true);
+                bool there = vdist(a->pos, a->tgt) < 8;
+                if (there && a->strafeT > 0) { a->lookT = frange(0.9f, 2.0f); a->lookA = a->aim; a->strafeT = 0; looking = true; lookAng = a->aim; }
+                else {
+                    if (a->strafeT <= 0) {
+                        for (int k = 0; k < 10; k++) {
+                            Vector2 c = {a->lastSeen.x + frange(-120, 120), a->lastSeen.y + frange(-90, 90)};
+                            if (vdist(c, a->pos) > 30 && !blocked_at(c, 5)) { a->tgt = c; break; }
+                        }
+                        a->strafeT = frange(4.5f, 7.5f);
+                    }
+                    mv = path_to(a, a->tgt, true);
+                    mvs = 0.55f;
+                }
             }
         }
         if (a->seeT > (chase ? (story ? 30 : 14) : 9) && !(a->flags & AF_BOSS)) {
             a->state = AS_RETURN; a->stT = 0;
-            if ((a->flags & (AF_PURSUER | AF_AMBUSH)) && !on_screen(a->pos, 0)) { if (mounted) { horses[a->mount].on = false; } a->on = false; }
+            if ((a->flags & (AF_PURSUER | AF_AMBUSH)) && !on_screen(a->pos, 0)) { if (a->mount >= 0) horses[a->mount].on = false; if (a->drive >= 0) { veh[a->drive].on = false; a->drive = -1; } a->on = false; }
             return;
         }
         if (a->state == AS_FIGHT && a->seeT > 2.5f) a->state = AS_HUNT;
@@ -428,7 +455,7 @@ static void ai_gun(Actor *a, float dt) {
     Vector2 before = a->pos;
     move_actor(a, mv, spd * mvs, dt);
     if (mounted && (mv.x || mv.y) && vdist(before, a->pos) < spd * mvs * dt * 0.3f) a->strafeDir = -a->strafeDir;
-    float want = los ? angle_to(eye(a), peye()) : (mv.x || mv.y) ? atan2f(mv.y, mv.x) : a->aim;
+    float want = los ? angle_to(eye(a), peye()) : looking ? lookAng : (mv.x || mv.y) ? atan2f(mv.y, mv.x) : a->aim;
     a->aim += wrap_pi(want - a->aim) * clampf(dt * (a->type == AT_GATLING ? 2.6f : 9), 0, 1);
     a->face = cosf(a->aim) >= 0 ? 1 : -1;
     if (a->stun > 0 || a->roped > 0) return;
@@ -513,7 +540,7 @@ static bool feud(Actor *a, float dt) {
     // whoever is after the player and can see him goes for the player
     if (actor_hostile(a) && !P.dead && vdist(a->pos, P.pos) < 260 && line_clear(eye(a), peye())) return false;
     bool mounted = a->mount >= 0;
-    float spd = mounted ? BREED[horses[a->mount].breed].gallop * 0.82f : d->speed * a->speedMul * terrain_speed(a->pos, 0);
+    float spd = a->drive >= 0 ? drive_speed(a) : mounted ? BREED[horses[a->mount].breed].gallop * 0.82f : d->speed * a->speedMul * terrain_speed(a->pos, 0);
     float dist = vdist(a->pos, f->pos), R = d->range;
     Vector2 to = Vector2Scale(Vector2Subtract(f->pos, a->pos), 1 / fmaxf(dist, 0.1f));
     Vector2 perp = {-to.y * a->strafeDir, to.x * a->strafeDir};
@@ -629,7 +656,7 @@ void actors_update(float dt) {
     navBudget = 3;
     for (int i = 0; i < MAX_ACT; i++) {
         Actor *a = &act[i];
-        if (!a->on) continue;
+        if (!a->on || train_actor_hidden(i)) continue;
         if (a->flash > 0) a->flash -= dt;
         if (a->stun > 0) a->stun -= dt;
         if (a->barkT > 0) a->barkT -= dt;
@@ -713,7 +740,7 @@ static void spawn_town_horses(int ti) {
     for (int i = 0; i < nbld && t->tier >= 2; i++) {
         Building *b = &bld[i];
         if (b->town != ti) continue;
-        int kind = b->role == RO_GARAGE ? (t->tier >= 3 ? VK_MOTOR : VK_BUGGY) : b->role == RO_HOTEL ? VK_MOTOR : b->kind == BK_BIGBANK ? VK_RUNABOUT : -1;
+        int kind = b->role == RO_GARAGE ? (t->tier >= 3 ? VK_MOTOR : VK_BUGGY) : b->role == RO_HOTEL ? VK_MOTOR : b->kind == BK_BIGBANK ? VK_RUNABOUT : (b->role == RO_SALOON && t->lawless) ? VK_DUNE : -1;
         if (kind < 0) continue;
         bool have = false;
         Vector2 p = {(b->role == RO_GARAGE ? b->x + 1 : b->doorX + 4) * TILE + 8.f, (b->y + b->h + 2) * TILE + 6.f};

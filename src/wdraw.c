@@ -422,6 +422,7 @@ void world_draw(void) {
             if (o && (PROPDEF[o].flags & PF_FLAT)) spr(PROPDEF[o].spr, x * TILE + 8, y * TILE + 13, false, WHITE);
         }
     rail_draw_bends(tx0 * TILE, ty0 * TILE, (tx1 + 1) * TILE, (ty1 + 1) * TILE);
+    train_draw_interiors();
     for (int i = 0; i < nbld; i++) {
         Building *b = &bld[i];
         if (b->alpha > 0.98f) continue;
@@ -429,6 +430,7 @@ void world_draw(void) {
         if (rug >= 0) spr(SP_RUG + rug, b->x * TILE + b->w * 8, (b->y + b->h - 2) * TILE - 2, false, WHITE);
     }
     pickups_draw();
+    sight_shadows();
     for (int i = 0; i < nbld; i++) {
         Building *b = &bld[i];
         float bx = b->x * TILE, by = b->y * TILE;
@@ -475,7 +477,7 @@ void world_draw(void) {
             float px = x * TILE + d->wt * 8.f, py = y * TILE + 15.f;
             if (d->col && o != PR_VAULT && o != PR_BARS && o != PR_CELLDOOR && !(tfl[y][x] & TF_INSIDE))
                 spr(SP_SHADOW + (d->wt > 1 ? 3 : d->rad >= 5 || d->col >= 3 ? 1 : 0), px, py, false, rgba(255, 255, 255, 60));
-            spr(d->spr + f, px, py, false, WHITE);
+            spr(d->spr + f, px, py, false, d->col == 4 ? WHITE : sight_shade(x, y));
         }
     }
     dq_flush(1e9f);

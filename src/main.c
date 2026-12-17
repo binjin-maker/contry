@@ -57,6 +57,7 @@ void draw_entity(int kind, int idx) {
     case DK_VEH: veh_draw(&veh[idx]); break;
     case DK_PLAYER: player_draw(); break;
     case DK_ROOF: roof_draw(idx); break;
+    case DK_DYN: dyn_draw(idx); break;
     case DK_TRAILER: trailer_draw(); break;
     case DK_TRAIN: train_car_draw(idx); break;
     }
@@ -271,27 +272,30 @@ int main(void) {
         loops_update(dt);
 
         gfx_begin_world();
+        sight_update();
         if (G.state == ST_TITLE) {
             ui_title(dt);
         } else {
             for (int i = 0; i < MAX_ACT; i++) {
                 Actor *a = &act[i];
                 if (!a->on || a->state == AS_CARRIED || !on_screen(a->pos, 60)) continue;
+                if (train_actor_hidden(i) || !sight_actor(i) || a->drive >= 0) continue;
                 dq_add(DK_ACTOR, i, a->pos.y + (a->state == AS_DEAD || a->state == AS_TIED || a->state == AS_DOWN ? -6 : 0));
             }
             for (int i = 0; i < MAX_HORSE; i++)
-                if (horses[i].on && horses[i].rider == -1 && on_screen(horses[i].pos, 60)) dq_add(DK_HORSE, i, horses[i].pos.y);
+                if (horses[i].on && horses[i].rider == -1 && on_screen(horses[i].pos, 60) && sight_body(horses[i].pos, 7)) dq_add(DK_HORSE, i, horses[i].pos.y);
             for (int i = 0; i < MAX_VEH; i++)
-                if (veh[i].on && i != P.veh && on_screen(veh[i].pos, 80)) dq_add(DK_VEH, i, veh[i].pos.y);
+                if (veh[i].on && i != P.veh && on_screen(veh[i].pos, 80) && sight_body(veh[i].pos, 12)) dq_add(DK_VEH, i, veh[i].pos.y);
             if (TRL.on && on_screen(TRL.pos, 60)) dq_add(DK_TRAILER, 0, TRL.pos.y - 1);
             trains_queue();
+            dyn_queue();
             dq_add(DK_PLAYER, 0, P.train >= 0 ? train_rider_key() : P.pos.y);
             world_draw();
             // anyone standing behind a mesa shows through as a faint silhouette
             if (!P.dead && behind_cliff(P.pos)) { ghost_begin(rgba(44, 26, 48, 150)); player_draw(); ghost_end(); }
             for (int i = 0; i < MAX_ACT; i++) {
                 Actor *a = &act[i];
-                if (!a->on || !a->alive || a->state == AS_CARRIED || !on_screen(a->pos, 30) || !behind_cliff(a->pos)) continue;
+                if (!a->on || !a->alive || a->state == AS_CARRIED || !on_screen(a->pos, 30) || !behind_cliff(a->pos) || train_actor_hidden(i) || !sight_actor(i)) continue;
                 ghost_begin(actor_hostile(a) ? rgba(140, 20, 30, 150) : rgba(60, 50, 70, 110));
                 actor_draw(a);
                 ghost_end();
@@ -304,8 +308,13 @@ int main(void) {
             world_lights();
             gfx_lighting(al, amb);
             gfx_draw_glows();
-            for (int i = 0; i < MAX_ACT; i++) if (act[i].on && on_screen(act[i].pos, 30)) actor_overlay(&act[i]);
+            for (int i = 0; i < MAX_ACT; i++) if (act[i].on && on_screen(act[i].pos, 30) && !train_actor_hidden(i) && sight_actor(i)) actor_overlay(&act[i]);
             dnums_draw();
+            if (G.state == ST_PLAY && P.masked && !P.dead && P.wear[WR_MASK] < WEAR_COUNT) {
+                int mk = WEAR[P.wear[WR_MASK]].a;
+                if (mk == MK_SACK) gfx_face_overlay(0);
+                else if (mk == MK_GAS) gfx_face_overlay(1);
+            }
             ui_hud();
             ui_draw();
             if (G.state == ST_DEAD) ui_dead();

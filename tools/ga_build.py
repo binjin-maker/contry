@@ -288,7 +288,7 @@ BUILDINGS = [
     B("STATION", "station", "COPPERHEAD", ["############", "#s..d_...xx#", "#.K........#", "#ccrc..o.o.#", "#..........#", "#####DD#####"], roof="4a5a4a", side="d8c088", wall=1, floor=10),
     B("BARRACKS", "stone", "BARRACKS", ["#########", "#b_.b_.g#", "#.......#", "#b_.t..x#", "#....L..#", "####D####"], side="a8a4ac", wall=3, floor=11),
     B("HOTEL", "front", "HOTEL", ["#########", "#b_.b_.w#", "#.......#", "#K..t.b_#", "#cr.o...#", "#.......#", "####D####"], roof="5a3a4a", side="c8a0a0", sbg="f0ece0", sfg="5a2a4a", door="wood", awning="7a3a6a", wall=1, floor=9),
-    B("BIGBANK", "bank", "FIRST NATIONAL", ["############", "#.K.K.#SSS.#", "#.....#....#", "#TTcTT#.SS.#", "#.....##V###", "#..........#", "#.G..G...G.#", "#..........#", "#####D######"], side="c8c0b0", wall=3, floor=11),
+    B("BIGBANK", "bank", "FIRST NATIONAL", ["############", "#.K.K.#SSS.#", "#.....#....#", "#TTcTT#S..S#", "#.....##V###", "#..........#", "#.G..G...G.#", "#..........#", "#####D######"], side="c8c0b0", wall=3, floor=11),
     B("TAILOR", "front", "TAILOR", ["#######", "#ss.Mw#", "#..K..#", "#crc.M#", "#.....#", "###D###"], roof="3a5a5a", side="d8c8a8", sbg="f0ece0", sfg="2a5a5a", door="wood", awning="2a8a7a", wall=1, floor=9),
     B("SASTRE", "adobe", "SASTRE", ["#######", "#ss.Mw#", "#..K..#", "#crc.M#", "#.....#", "###D###"], side="e6d2ac", wall=2, floor=12),
     B("ARMORY", "front", "ARMORER", ["########", "#gU.U.v#", "#..K...#", "#ccrc.f#", "#......#", "#x....q#", "####D###"], roof="3a3a42", side="7a6a5a", sbg="1e1420", sfg="d8a830", wall=1, floor=9),

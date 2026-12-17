@@ -9,7 +9,7 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.10.0"
+#define GAME_VERSION "1.11.0"
 #define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
@@ -34,7 +34,7 @@
 #define MAX_CP 420
 #define NTOWN 6
 #define NCHAPTER 7
-#define NHEIST 5
+#define NHEIST 6
 
 static inline float clampf(float v, float a, float b) { return v < a ? a : v > b ? b : v; }
 static inline float frand(void) { return (float)rand() / (float)RAND_MAX; }
@@ -89,12 +89,14 @@ enum {
     // 1.7.0 - the full-auto guns
     WP_GATPISTOL, WP_SCHNELL, WP_BERGMANN, WP_TYPEWRITER, WP_PEROSA, WP_GARDNER, WP_MADSEN, WP_LEWIS, WP_MAXIM, WP_CAMEL, WP_DRUMSG,
     WP_BRIMSTONE,
+    // 1.11.0
+    WP_MINIGUN, WP_PIPEREV, WP_PIPERIFLE,
     WP_COUNT
 };
 // WF_PIERCE: carries on through a body it drops. WF_PUNCH: goes through bodies regardless. WF_DUAL: one in each hand.
 // WF_HEAVY: slows you while it is out. WF_UNIQUE: taken off a bounty, never sold. WF_CRANK: barrels spin up while the trigger is held.
-// WF_BOOM: every round bursts where it lands.
-enum { WF_PIERCE = 1, WF_PUNCH = 2, WF_DUAL = 4, WF_HEAVY = 8, WF_UNIQUE = 16, WF_CRANK = 32, WF_BOOM = 64 };
+// WF_BOOM: every round bursts where it lands. WF_JAM: cheap work, now and then it jams.
+enum { WF_PIERCE = 1, WF_PUNCH = 2, WF_DUAL = 4, WF_HEAVY = 8, WF_UNIQUE = 16, WF_CRANK = 32, WF_BOOM = 64, WF_JAM = 128 };
 enum { ST_G = 1, ST_C = 2, ST_L = 4, ST_P = 8, ST_F = 16, ST_ALL = 15 };   // which towns stock it
 typedef struct {
     const char *name, *desc;
@@ -139,7 +141,10 @@ typedef struct {
     bool sees, koed, alive;
     bool introd, rallied;
     short foe1;     // a lawman's outlaw or an outlaw's lawman to shoot at, +1 (0: none)
+    short drive;    // the motor this one is driving (-1: on foot or horseback)
     float foeT;
+    float lookT, lookA;   // searching: standing and looking about
+    Vector2 searched;     // the last-seen spot already reached
     signed char avoidSide;
     float avoidT;
     // getting about town: a planned route, the errand in hand, and who this person is
@@ -171,7 +176,7 @@ typedef struct {
     bool on;
     unsigned char kind, owner;
     Vector2 pos, dir;
-    float spd, hp, hpMax, animT, t, smokeT, fireCd, dieT, engT, stuckT;
+    float spd, hp, hpMax, animT, t, smokeT, fireCd, dieT, engT, stuckT, drvT;
     int face, driver, route, wp;
     short cargo[2];
 } Vehicle;
@@ -258,10 +263,10 @@ typedef struct {
 
 // wardrobe.c
 enum { WR_HAT, WR_OUTFIT, WR_MASK, WR_FACE, WR_COUNT };
-enum { MK_BANDANA, MK_SKULL, MK_SACK };
+enum { MK_BANDANA, MK_SKULL, MK_SACK, MK_GAS };
 enum { FK_NONE, FK_STACHE, FK_BEARD, FK_PATCH, FK_CIGAR };
 enum { AL_NONE, AL_LEATHER, AL_BISON, AL_STEEL, AL_BOILER };
-#define WEAR_COUNT 33
+#define WEAR_COUNT 34
 #define ARMOR_COUNT 6
 typedef struct { const char *name, *desc; short price; unsigned char slot, stock, a; unsigned c[6]; } WearDef;
 typedef struct { const char *name, *desc; short price, hp; unsigned char look, stock; float slow; } ArmorDef;
@@ -285,6 +290,8 @@ typedef struct {
     float fireCd, reloadT, recoil, meleeT, meleeAng; float lmbBuf;
     int horse, myHorse, veh, myVeh, carry;
     short train, tcar;
+    float tlx, tly;
+    float spinPh;
     float invT, hurtFlash, dodgeT, walkT, stepT, deadT, whistleT, holdupT, useT, regenT, lassoT, tieT, exposeT;
     float bal, balPush, balT;
     float useNeed;
@@ -357,7 +364,7 @@ enum { UI_NONE, UI_SHOP, UI_BOARD, UI_DIALOG, UI_MAP, UI_STABLE, UI_TRAVEL, UI_C
 
 typedef struct {
     float volMusic, volSfx;
-    int shake, fullscreen, showFps, autoReload;
+    int shake, fullscreen, showFps, autoReload, blind;
 } Settings;
 
 extern Game G;
@@ -404,6 +411,19 @@ void ghost_end(void);
 void spr(int id, float x, float y, bool flip, Color tint);
 void spr_crop(int id, float x, float y, bool flip, int rows, Color tint);
 void spr_crop_top(int id, float x, float y, bool flip, int skip, Color tint);
+void spr_turn(int id, float x, float y, bool flip, float ox, float oy, float deg, Color tint);
+void gfx_mask_begin(void);
+void gfx_mask_end(Color tint);
+void gfx_face_overlay(int kind);
+// sight.c
+extern bool sightOn;
+void sight_update(void);
+bool sight_point(Vector2 q);
+bool sight_body(Vector2 p, float hw);
+bool sight_actor(int i);
+bool sight_tile(int tx, int ty);
+void sight_shadows(void);
+Color sight_shade(int tx, int ty);
 void spr_scaled(int id, float x, float y, bool flip, float sc, Color tint);
 void spr_rot(int id, float x, float y, float ang, bool flipY, Color tint);
 void spr_rot_piv(int id, float x, float y, float px, float py, float ang, bool flipY, Color tint);
@@ -556,7 +576,7 @@ bool roost_gate_open(void);
 void roost_gate_blast(Vector2 p, float r, float dmg);
 void world_map_refresh(void);
 int road_point_near(Vector2 p, float mind, float maxd);
-enum { DK_ACTOR, DK_HORSE, DK_VEH, DK_PLAYER, DK_ROOF, DK_TRAILER, DK_TRAIN };
+enum { DK_ACTOR, DK_HORSE, DK_VEH, DK_PLAYER, DK_ROOF, DK_TRAILER, DK_TRAIN, DK_DYN };
 void dq_add(int kind, int idx, float y);
 void draw_entity(int kind, int idx);
 void roof_draw(int i);
@@ -586,6 +606,10 @@ void veh_draw(Vehicle *v);
 void veh_damage(Vehicle *v, float d);
 Vector2 actor_hand(Actor *a);
 void rider_dismount(Actor *a);
+int veh_seat(int ai, int kind, Vector2 p);
+void driver_exit(Actor *a);
+float drive_speed(const Actor *a);
+void drive_move(Actor *a, Vector2 dir, float spd, float dt);
 void coach_holdup(Vehicle *v);
 void coach_loot(Vehicle *v);
 void actors_clear_far(void);
@@ -596,6 +620,8 @@ extern bool spawnNow;
 Bullet *bullet_add(int owner, int wpn, Vector2 p, float ang, bool enemy);
 void bullets_update(float dt);
 void bullets_draw(void);
+void dyn_queue(void);
+void dyn_draw(int i);
 void damage_actor(Actor *a, float dmg, Vector2 dir, bool lethal, bool byPlayer);
 void damage_player(float dmg, Vector2 from);
 void explode(Vector2 p, float r, float dmg, bool byPlayer);
@@ -625,7 +651,7 @@ const char *interact_prompt(void);
 int cur_wpn(void);
 
 // law.c
-enum { CR_ASSAULT, CR_MURDER, CR_LAWKILL, CR_ROB, CR_STORE, CR_BANK, CR_HORSE, CR_COACH, CR_VANDAL, CR_BURGLE, CR_SUSPECT, CR_MOTOR };
+enum { CR_ASSAULT, CR_MURDER, CR_LAWKILL, CR_ROB, CR_STORE, CR_BANK, CR_HORSE, CR_COACH, CR_VANDAL, CR_BURGLE, CR_SUSPECT, CR_MOTOR, CR_TRAIN };
 void crime(int kind, Vector2 at);
 void law_update(float dt);
 void law_clear(void);
@@ -636,6 +662,7 @@ int law_rank_i(void);
 int outlaw_rank_i(void);
 void honor_add(int d);
 bool notorious(void);
+bool pardon_needed(void);
 bool hooded(void);
 bool masked_safe(void);
 void loot_add(int amt);
@@ -691,7 +718,7 @@ bool ui_blocking(void);
 bool ui_resting(void);
 void ui_settings_draw(float x, float y, int sel);
 int ui_settings_input(float x, float y, int sel);
-#define NSETTINGS 5
+#define NSETTINGS 6
 
 // audio.c
 enum {
@@ -761,10 +788,10 @@ void settings_apply(void);
 #define RLN_MAX 7200
 #define RL_STEP 2.f
 #define MAX_RARC 32
-#define NTRAIN 2
+#define NTRAIN 3
 #define NRSTA 5
 enum { RK_NONE, RK_H, RK_V, RK_BEND };
-enum { CK_LOCO, CK_BOX, CK_PASS, CK_EXPRESS };
+enum { CK_LOCO, CK_BOX, CK_PASS, CK_EXPRESS, CK_GOLD, CK_VAULT, CK_CABOOSE };
 typedef struct { Vector2 c; float r, a0, sw; } RailArc;
 typedef struct { short x, y; } RailPortal;
 typedef struct { const char *name; short line, x0, x1, y; signed char side; } RailStation;
@@ -800,7 +827,20 @@ int train_fare(void);
 void trains_map(float mx, float my, float sc);
 void trains_debug(void);
 float trains_gap(void);
+bool train_actor_hidden(int ai);
+void train_draw_interiors(void);
+bool train_paying(int ti);
+void train_tp_beside(int ti, int k, int side);
 void trains_tp(int ti, float u);
 float train_route_len(int ti);
 float train_stop_u(int ti, int dir, int k);
+void train_ride_input(Vector2 in, float dt);
+int train_loot_kind(int *left);
+void train_grab_gold(void);
+void train_crack_vault(void);
+float train_actor_key(int ai, float def);
+const char *gold_hud(void);
+void gold_force_start(void);
+void gold_debug(void);
+void gold_tp(int car);
 

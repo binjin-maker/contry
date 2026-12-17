@@ -4,8 +4,9 @@ static const struct { int heat, fine; const char *name; } CR[] = {
     [CR_ASSAULT] = {1, 10, "Assault"}, [CR_MURDER] = {2, 60, "Murder"}, [CR_LAWKILL] = {3, 150, "Killing a lawman"}, [CR_ROB] = {1, 15, "Robbery"},
     [CR_STORE] = {2, 40, "Armed robbery"}, [CR_BANK] = {3, 200, "Bank robbery"}, [CR_HORSE] = {1, 20, "Horse theft"}, [CR_COACH] = {3, 120, "Stage robbery"},
     [CR_VANDAL] = {1, 5, "Disturbing the peace"}, [CR_BURGLE] = {1, 10, "Burglary"}, [CR_SUSPECT] = {1, 0, "Suspicious character"}, [CR_MOTOR] = {2, 120, "Motor theft"},
+    [CR_TRAIN] = {4, 300, "Train robbery"},
 };
-static float crimeCd[12];
+static float crimeCd[16];
 static const int LAWT[] = {0, 300, 1200, 3500, 8000}, OUTT[] = {0, 200, 1000, 3500, 9000, 20000};
 static const char *LAWN[] = {"Greenhorn", "Deputy", "Regulator", "Marshal", "Legend of the Law"};
 static const char *OUTN[] = {"Drifter", "Thief", "Bandit", "Desperado", "Most Wanted", "Legend of the Badlands"};
@@ -17,7 +18,7 @@ const char *outlaw_rank(void) { return OUTN[outlaw_rank_i()]; }
 // Steal enough and every gang in the territory knows your name: they let you be, and every lawman draws on sight.
 bool notorious(void) { return G.loot - G.pardonLoot >= OUTT[3]; }
 // A hood hides who you are, whatever you do in it. Any other mask hides you from the law until you shoot where they can see, break the law, or are wanted.
-bool hooded(void) { return P.masked && WEAR[P.wear[WR_MASK]].a == MK_SACK; }
+bool hooded(void) { return P.masked && (WEAR[P.wear[WR_MASK]].a == MK_SACK || WEAR[P.wear[WR_MASK]].a == MK_GAS); }
 bool masked_safe(void) { return P.masked && (hooded() || P.exposeT <= 0); }
 // what you steal in a hood is never put to your name
 void loot_add(int amt) { G.loot += amt; if (hooded()) G.pardonLoot += amt; }
@@ -36,7 +37,15 @@ void law_saw_shot(void) {
         if (vdist(a->pos, P.pos) < 260 && line_clear((Vector2){a->pos.x, a->pos.y - 6}, (Vector2){P.pos.x, P.pos.y - 6})) { P.exposeT = 30; return; }
     }
 }
-int pardon_price(void) { return 1000 + (G.loot - G.pardonLoot) / 4; }
+// what it costs to square your name, whatever state it's in
+int pardon_price(void) {
+    int p = 0;
+    if (notorious()) p += 1000 + (G.loot - G.pardonLoot) / 4;
+    if (G.bounty >= 1) p += 150 + (int)(G.bounty * 1.2f);
+    if (G.honor <= -30) p += 120 - G.honor * 4;
+    return p;
+}
+bool pardon_needed(void) { return notorious() || G.bounty >= 1 || G.honor <= -30; }
 bool surrendering(void) { return G.heat > 0 && G.surrT >= 1 && !G.shotLaw; }
 float law_escape_time(void) { return G.curTown >= 0 && towns[G.curTown].lawless ? 5 : 8 + 2.5f * G.heat; }
 // shoot at one of them and the rest of the bunch remembers what you are
@@ -85,17 +94,17 @@ static bool witnessed(Vector2 at) {
 
 void crime(int kind, Vector2 at) {
     int town = town_at(at);
-    if (town >= 0 && towns[town].lawless && kind != CR_LAWKILL) return;
+    if (town >= 0 && towns[town].lawless && kind != CR_LAWKILL && kind != CR_TRAIN) return;
     if (crimeCd[kind] > 0 && kind != CR_BANK) return;
     bool seen = witnessed(at);
-    if (!seen && kind != CR_BANK && kind != CR_COACH) return;
+    if (!seen && kind != CR_BANK && kind != CR_COACH && kind != CR_TRAIN) return;
     crimeCd[kind] = kind == CR_ASSAULT || kind == CR_VANDAL ? 3 : 0.4f;
     G.bounty += CR[kind].fine * (hooded() ? 0 : P.masked ? 0.35f : 1);
     if (P.masked && !hooded()) P.exposeT = 30;
     int h = CR[kind].heat;
     bool lawNear = town >= 0;
     for (int i = 0; i < MAX_ACT && !lawNear; i++) lawNear = act[i].on && act[i].faction == FA_LAW && act[i].alive && vdist(act[i].pos, P.pos) < 520;
-    if (lawNear || kind == CR_BANK || kind == CR_COACH || kind == CR_LAWKILL) {
+    if (lawNear || kind == CR_BANK || kind == CR_COACH || kind == CR_LAWKILL || kind == CR_TRAIN) {
         if (G.heat < h) G.heat = h;
         else if (h >= 2 && G.heat < 5) G.heat++;
         G.seenT = 0;
@@ -106,7 +115,7 @@ void crime(int kind, Vector2 at) {
         if (kind == CR_BANK && P.curBld >= 0) bld[P.curBld].alarmT = 30;
         if (kind == CR_BANK || kind == CR_STORE) sfx(SFX_alarm, 0.6f, 0.8f);
     }
-    ui_msg(TextFormat("WANTED: %s%s", CR[kind].name, hooded() ? " (hooded - nobody knows who)" : P.masked ? " (masked)" : ""));
+    ui_msg(TextFormat("WANTED: %s%s", CR[kind].name, hooded() ? " (face covered - nobody knows who)" : P.masked ? " (masked)" : ""));
     ui_hint(8, "You're wanted. Get out of their sight to lose them. The price on your head stays until you pay it off.");
 }
 
@@ -144,6 +153,18 @@ static Vector2 ring_spot(float r0, float r1) {
     return (Vector2){-1, -1};
 }
 
+// vk >= 0: comes driving that kind of motor instead of riding
+static int spawn_driver(int type, Vector2 p, int vk, unsigned flags) {
+    int ai = actor_spawn(type, p);
+    if (ai < 0) return -1;
+    act[ai].flags |= flags;
+    if (veh_seat(ai, vk, p) < 0) {
+        int h = horse_spawn(1 + rand() % 4, p, HO_NPC);
+        if (h >= 0) { act[ai].mount = (short)h; horses[h].rider = ai; }
+    }
+    return ai;
+}
+
 static int spawn_rider(int type, Vector2 p, bool mounted, unsigned flags) {
     int ai = actor_spawn(type, p);
     if (ai < 0) return -1;
@@ -172,7 +193,9 @@ static void spawn_law(void) {
     if (G.heat >= 5) type = r < 50 ? AT_MARSHAL : r < 80 ? AT_SOLDIER : AT_DEPUTY;
     else if (G.heat >= 4) type = r < 45 ? AT_MARSHAL : AT_DEPUTY;
     else if (G.heat >= 3) type = r < 22 ? AT_MARSHAL : AT_DEPUTY;
-    int ai = spawn_rider(type, p, mounted, AF_PURSUER);
+    // out on the open road some of them come in a motor wagon, more so when you're in one
+    bool motor = mounted && rand() % 100 < (P.veh >= 0 ? 45 : 20);
+    int ai = motor ? spawn_driver(type, p, VK_MOTOR, AF_PURSUER) : spawn_rider(type, p, mounted, AF_PURSUER);
     if (ai >= 0) { actor_alert(&act[ai], G.seenT < 1 ? P.pos : G.lawSaw); act[ai].state = AS_HUNT; act[ai].seeT = 0; }
 }
 
@@ -190,7 +213,7 @@ static void events(float dt) {
         for (int k = 0; k < n; k++) {
             Vector2 p = ring_spot(300, 380);
             if (p.x < 0) continue;
-            int ai = spawn_rider(AT_BHUNTER, p, true, AF_PURSUER | AF_AMBUSH);
+            int ai = k == 0 && rand() % 100 < 35 ? spawn_driver(AT_BHUNTER, p, VK_RUNABOUT, AF_PURSUER | AF_AMBUSH) : spawn_rider(AT_BHUNTER, p, true, AF_PURSUER | AF_AMBUSH);
             if (ai >= 0) { actor_alert(&act[ai], P.pos); act[ai].state = AS_HUNT; }
         }
         ui_banner("BOUNTY HUNTERS", TextFormat("They want the $%d on your head", (int)G.bounty));
@@ -205,8 +228,11 @@ static void events(float dt) {
         if (k < 42) {
             static const unsigned char T[4][3] = {{AT_BANDIT, AT_BANDIT, AT_KNIFER}, {AT_BANDIT, AT_RIFLEMAN, AT_SHOTGUNNER}, {AT_RIFLEMAN, AT_SHOTGUNNER, AT_DYNAMITER}, {AT_SHARP, AT_BRUTE, AT_RIFLEMAN}};
             int n = 2 + tier / 2 + rand() % 2;
+            bool buggy = rand() % 100 < (tier >= 2 ? 45 : 25);
             for (int j = 0; j < n; j++) {
-                int ai = spawn_rider(T[tier - 1][j % 3], find_free((Vector2){p.x + frange(-30, 30), p.y + frange(-20, 20)}, 40), j % 2 == 0 && T[tier - 1][j % 3] != AT_KNIFER, AF_AMBUSH);
+                Vector2 q = find_free((Vector2){p.x + frange(-30, 30), p.y + frange(-20, 20)}, 40);
+                int ai = j == 0 && buggy ? spawn_driver(T[tier - 1][1], q, tier >= 2 ? VK_DUNE : VK_BUGGY, AF_AMBUSH)
+                                          : spawn_rider(T[tier - 1][j % 3], q, j % 2 == 0 && T[tier - 1][j % 3] != AT_KNIFER, AF_AMBUSH);
                 if (ai >= 0) { actor_alert(&act[ai], P.pos); act[ai].state = AS_HUNT; act[ai].seeT = 0; }
             }
             ui_msg("Riders coming up fast...");

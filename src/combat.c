@@ -11,7 +11,7 @@ const WeaponDef WDEF[WP_COUNT] = {
     [WP_PEACEMAKER] = {"Peacemaker", "The gun that won the West.", WC_PISTOL, AM_PISTOL, 6, 1, 3, WS_REV4, SFX_shot_heavy, 0, 34, 430, 3.4f, 1.2f, 0.05f, 300, 580, 0, ST_L | ST_P},
     [WP_MAUSER] = {"Broomhandle", "Ten shots, fast as you can pull.", WC_PISTOL, AM_PISTOL, 10, 1, 3, WS_MAUSER, SFX_shot_smg, 0, 21, 700, 6.5f, 1.5f, 0.08f, 280, 600, 0, ST_L | ST_P},
     [WP_GOLDEN] = {"Golden Peacemaker", "Tom Holt's own. It remembers.", WC_PISTOL, AM_PISTOL, 6, 1, 4, WS_REVGOLD, SFX_shot_gold, 0, 48, 0, 4.0f, 0.9f, 0.03f, 320, 620, WF_UNIQUE, 0},
-    [WP_SAWED] = {"Sawed-Off", "Two barrels of bad news.", WC_SHOTGUN, AM_SHELL, 2, 6, 1, WS_SAWED, SFX_shotgun, 0, 10, 110, 2.2f, 1.5f, 0.30f, 130, 460, 0, ST_G | ST_C | ST_P},
+    [WP_SAWED] = {"Sawed-Off", "Two barrels of bad news.", WC_SHOTGUN, AM_SHELL, 2, 6, 1, WS_SAWED, SFX_shotgun, 0, 10, 110, 2.2f, 1.5f, 0.30f, 130, 460, 0, ST_P},
     [WP_VARMINT] = {"Varmint Rifle", "Light and quick.", WC_RIFLE, AM_RIFLE, 8, 1, 1, WS_VARMINT, SFX_shot_light2, 1, 23, 70, 2.2f, 1.8f, 0.03f, 380, 640, 0, ST_G | ST_C},
     [WP_REPEATER] = {"Lever Repeater", "Twelve rounds of rapid argument.", WC_RIFLE, AM_RIFLE, 12, 1, 2, WS_REPEATER, SFX_shot_lever, 1, 30, 260, 2.8f, 2.0f, 0.03f, 400, 660, 0, ST_C | ST_L | ST_P},
     [WP_BOLT] = {"Bolt-Action", "Hits like a mule.", WC_RIFLE, AM_RIFLE, 5, 1, 3, WS_BOLT, SFX_shot_bolt, 1, 64, 540, 1.15f, 2.0f, 0.012f, 470, 760, 0, ST_L | ST_P | ST_F},
@@ -30,7 +30,7 @@ const WeaponDef WDEF[WP_COUNT] = {
     [WP_DRAGOON] = {"Dragoon", "A horse pistol. Kicks like one.", WC_PISTOL, AM_PISTOL, 6, 1, 2, WS_DRAGOON, SFX_shot_dragoon, 0, 40, 260, 1.9f, 2.3f, 0.06f, 300, 580, 0, ST_C | ST_F},
     [WP_MARESLEG] = {"Mare's Leg", "A cut-down rifle on your hip.", WC_RIFLE, AM_RIFLE, 6, 1, 2, WS_MARESLEG, SFX_shot_carbine, 0, 32, 300, 2.3f, 1.8f, 0.035f, 360, 640, 0, ST_C | ST_P},
     [WP_LEMAT] = {"LeMat", "Nine in the wheel.", WC_PISTOL, AM_PISTOL, 9, 1, 3, WS_LEMAT, SFX_shot_mid2, 0, 30, 400, 3.3f, 1.7f, 0.055f, 290, 570, 0, ST_L | ST_P},
-    [WP_HANDCANNON] = {"Hand Cannon", "Two bores you could lose a thumb in.", WC_PISTOL, AM_PISTOL, 2, 1, 3, WS_HANDCANNON, SFX_shot_handcannon, 0, 75, 560, 1.6f, 1.7f, 0.05f, 240, 600, WF_PIERCE, ST_L | ST_P},
+    [WP_HANDCANNON] = {"Hand Cannon", "Two bores you could lose a thumb in.", WC_PISTOL, AM_PISTOL, 2, 1, 3, WS_HANDCANNON, SFX_shot_handcannon, 0, 75, 560, 1.6f, 1.7f, 0.05f, 240, 600, WF_PIERCE, ST_P},
     [WP_TWIN] = {"Twin Colts", "One in each hand.", WC_PISTOL, AM_PISTOL, 12, 1, 3, WS_TWIN, SFX_shot_twin, 0, 22, 820, 6.4f, 2.0f, 0.10f, 260, 560, WF_DUAL, ST_L | ST_P},
     [WP_LUGER] = {"Parabellum", "Straight off a ship from Hamburg.", WC_PISTOL, AM_PISTOL, 8, 1, 4, WS_LUGER, SFX_shot_luger, 0, 27, 980, 6.0f, 1.0f, 0.05f, 300, 640, 0, ST_P},
     [WP_SQUIRREL] = {"Squirrel Rifle", "Grandpa's muzzle-loader.", WC_RIFLE, AM_RIFLE, 1, 1, 1, WS_SQUIRREL, SFX_shot_single, 1, 58, 40, 0.8f, 1.9f, 0.012f, 430, 700, 0, ST_G},
@@ -54,20 +54,24 @@ const WeaponDef WDEF[WP_COUNT] = {
     [WP_GEMELAS] = {"Las Gemelas", "Rosa's twins. They never jam.", WC_PISTOL, AM_PISTOL, 12, 1, 4, WS_GEMELAS, SFX_shot_twin, 0, 25, 0, 7.2f, 1.8f, 0.08f, 280, 600, WF_UNIQUE | WF_DUAL, 0},
     [WP_COLONEL] = {"The Colonel", "Crane's own. Gold where it shows.", WC_RIFLE, AM_RIFLE, 8, 1, 4, WS_COLONEL, SFX_shot_auto, 1, 56, 0, 3.6f, 1.5f, 0.015f, 500, 800, WF_UNIQUE, 0},
     // full auto: hold the trigger
-    [WP_GATPISTOL] = {"Gatling Pistol", "Four barrels and a crank. A madman in Copperhead makes them.", WC_PISTOL, AM_PISTOL, 24, 1, 2, WS_GATPISTOL, SFX_shot_smg, 0, 13, 520, 10, 2.0f, 0.13f, 250, 540, WF_CRANK, ST_C | ST_L},
+    [WP_GATPISTOL] = {"Gatling Pistol", "Four barrels and a crank. A madman out in Perdition makes them.", WC_PISTOL, AM_PISTOL, 24, 1, 2, WS_GATPISTOL, SFX_shot_smg, 0, 13, 520, 10, 2.0f, 0.13f, 250, 540, WF_CRANK, ST_P},
     [WP_SCHNELL] = {"Schnellfeuer", "A Broomhandle with the selector filed loose. Hang on.", WC_PISTOL, AM_PISTOL, 20, 1, 4, WS_SCHNELL, SFX_shot_machpistol, 0, 15, 1450, 14, 1.7f, 0.12f, 270, 580, 0, ST_P},
-    [WP_BERGMANN] = {"Bergmann", "Thirty-two in a snail drum. Pistol rounds.", WC_RIFLE, AM_PISTOL, 32, 1, 3, WS_BERGMANN, SFX_shot_drum, 1, 20, 1150, 9, 2.4f, 0.07f, 320, 620, 0, ST_L | ST_P},
+    [WP_BERGMANN] = {"Bergmann", "Thirty-two in a snail drum. Pistol rounds.", WC_RIFLE, AM_PISTOL, 32, 1, 3, WS_BERGMANN, SFX_shot_drum, 1, 20, 1150, 9, 2.4f, 0.07f, 320, 620, 0, ST_P},
     [WP_TYPEWRITER] = {"Typewriter", "Fifty in the drum. Types fast, never edits.", WC_RIFLE, AM_PISTOL, 50, 1, 4, WS_TYPEWRITER, SFX_shot_drum, 1, 19, 2300, 12.5f, 3.0f, 0.085f, 320, 620, 0, ST_P},
     [WP_PEROSA] = {"Twin Perosa", "Two barrels, two magazines, one long burst.", WC_RIFLE, AM_PISTOL, 50, 1, 4, WS_PEROSA, SFX_shot_machpistol, 1, 11, 1900, 20, 2.6f, 0.12f, 280, 600, 0, ST_P},
-    [WP_GARDNER] = {"Gardner Gun", "Two barrels and a crank. Turn it like a coffee mill.", WC_RIFLE, AM_RIFLE, 40, 1, 2, WS_GARDNER, SFX_shot_gatling, 1, 20, 900, 7, 3.4f, 0.08f, 380, 660, WF_HEAVY | WF_CRANK, ST_C | ST_L | ST_F},
-    [WP_MADSEN] = {"Madsen", "Danish light machine gun. Light, the man said.", WC_RIFLE, AM_RIFLE, 30, 1, 3, WS_MADSEN, SFX_shot_lmg, 1, 28, 1650, 8, 2.6f, 0.05f, 420, 720, 0, ST_L | ST_F},
-    [WP_LEWIS] = {"Lewis Gun", "Forty-seven rounds in a pan on top.", WC_RIFLE, AM_RIFLE, 47, 1, 4, WS_LEWIS, SFX_shot_lmg, 1, 26, 2600, 9.5f, 3.2f, 0.06f, 420, 720, WF_HEAVY, ST_P | ST_F},
-    [WP_MAXIM] = {"Maxim Gun", "A hundred-round belt. The devil's paintbrush.", WC_RIFLE, AM_RIFLE, 100, 1, 4, WS_MAXIM, SFX_shot_maxim, 1, 30, 3900, 10, 4.5f, 0.06f, 440, 740, WF_HEAVY, ST_P | ST_F},
+    [WP_GARDNER] = {"Gardner Gun", "Two barrels and a crank. Turn it like a coffee mill.", WC_RIFLE, AM_RIFLE, 40, 1, 2, WS_GARDNER, SFX_shot_gatling, 1, 20, 900, 7, 3.4f, 0.08f, 380, 660, WF_HEAVY | WF_CRANK, ST_P},
+    [WP_MADSEN] = {"Madsen", "Danish light machine gun. Light, the man said.", WC_RIFLE, AM_RIFLE, 30, 1, 3, WS_MADSEN, SFX_shot_lmg, 1, 28, 1650, 8, 2.6f, 0.05f, 420, 720, 0, ST_P},
+    [WP_LEWIS] = {"Lewis Gun", "Forty-seven rounds in a pan on top.", WC_RIFLE, AM_RIFLE, 47, 1, 4, WS_LEWIS, SFX_shot_lmg, 1, 26, 2600, 9.5f, 3.2f, 0.06f, 420, 720, WF_HEAVY, ST_P},
+    [WP_MAXIM] = {"Maxim Gun", "A hundred-round belt. The devil's paintbrush.", WC_RIFLE, AM_RIFLE, 100, 1, 4, WS_MAXIM, SFX_shot_maxim, 1, 30, 3900, 10, 4.5f, 0.06f, 440, 740, WF_HEAVY, ST_P},
     [WP_CAMEL] = {"Camel Gatling", "Six barrels off a cavalry mount. Crank and pray.", WC_RIFLE, AM_RIFLE, 120, 1, 4, WS_CAMEL, SFX_shot_gatling, 1, 22, 4800, 15, 5.0f, 0.10f, 400, 680, WF_HEAVY | WF_CRANK, ST_P},
     [WP_DRUMSG] = {"Drum Shotgun", "Twelve shells in a drum. Fires till it's dry.", WC_SHOTGUN, AM_SHELL, 12, 7, 4, WS_DRUMSG, SFX_shotgun_drum, 1, 11, 2800, 5, 3.2f, 0.20f, 185, 500, 0, ST_P},
     [WP_BRIMSTONE] = {"Brimstone Minigun", "Six barrels on a clockwork motor. Every round goes bang.", WC_RIFLE, AM_BOOM, 150, 1, 4, WS_BRIMSTONE, SFX_shot_maxim, 1, 12, 6500, 16, 5.5f, 0.11f, 220, 430, WF_HEAVY | WF_CRANK | WF_BOOM, ST_P},
+    [WP_MINIGUN] = {"Minigun", "Six barrels on a clockwork motor, plain lead. Eats a belt in a breath.", WC_RIFLE, AM_RIFLE, 200, 1, 4, WS_MINIGUN, SFX_shot_maxim, 1, 17, 5200, 20, 6.0f, 0.10f, 380, 700, WF_HEAVY | WF_CRANK, ST_P},
+    // pipe guns: cheap, crude, they get the job done most days
+    [WP_PIPEREV] = {"Pipe Revolver", "A length of pipe and a wheel off a dead gun. It mostly fires.", WC_PISTOL, AM_PISTOL, 5, 1, 0, WS_PIPEREV, SFX_shot_tiny, 0, 17, 18, 2.6f, 1.9f, 0.10f, 230, 500, WF_JAM, ST_ALL},
+    [WP_PIPERIFLE] = {"Pipe Rifle", "Pipe, a plank and a spring. Full auto, after a fashion.", WC_RIFLE, AM_PISTOL, 24, 1, 1, WS_PIPERIFLE, SFX_shot_machpistol, 1, 12, 140, 8.5f, 2.6f, 0.12f, 270, 560, WF_JAM, ST_P},
 };
-const short GUN_ORDER[] = {WP_RUSTY, WP_DERRINGER, WP_PEPPERBOX, WP_CATTLEMAN, WP_NAVY, WP_SCHOFIELD, WP_VOLCANIC, WP_DRAGOON, WP_MARESLEG, WP_LEMAT, WP_PEACEMAKER, WP_HANDCANNON, WP_MAUSER, WP_GATPISTOL, WP_SCHNELL, WP_TWIN, WP_LUGER, WP_GEMELAS, WP_WEASEL, WP_TORMENTA, WP_GOLDEN, WP_SAWED, WP_HOWLER, WP_SQUIRREL, WP_VARMINT, WP_TRAPDOOR, WP_CARBINE, WP_REPEATER, WP_HENRY, WP_SHARPS, WP_BOLT, WP_EVANS, WP_BUFFALO, WP_LONGTOM, WP_AUTOLOADER, WP_ELEPHANT, WP_MG, WP_GARDNER, WP_BERGMANN, WP_MADSEN, WP_PEROSA, WP_TYPEWRITER, WP_LEWIS, WP_MAXIM, WP_CAMEL, WP_BRIMSTONE, WP_COLONEL, WP_GOODWORD, WP_BLUNDERBUSS, WP_DOUBLE, WP_PUMP, WP_LEVERSG, WP_GOOSE, WP_HUMPBACK, WP_DRUMSG, WP_SWEEPER};
+const short GUN_ORDER[] = {WP_RUSTY, WP_PIPEREV, WP_DERRINGER, WP_PEPPERBOX, WP_CATTLEMAN, WP_NAVY, WP_SCHOFIELD, WP_VOLCANIC, WP_DRAGOON, WP_MARESLEG, WP_LEMAT, WP_PEACEMAKER, WP_HANDCANNON, WP_MAUSER, WP_GATPISTOL, WP_SCHNELL, WP_TWIN, WP_LUGER, WP_GEMELAS, WP_WEASEL, WP_TORMENTA, WP_GOLDEN, WP_SAWED, WP_HOWLER, WP_SQUIRREL, WP_VARMINT, WP_TRAPDOOR, WP_CARBINE, WP_REPEATER, WP_HENRY, WP_SHARPS, WP_BOLT, WP_EVANS, WP_BUFFALO, WP_LONGTOM, WP_AUTOLOADER, WP_ELEPHANT, WP_PIPERIFLE, WP_MG, WP_GARDNER, WP_BERGMANN, WP_MADSEN, WP_PEROSA, WP_TYPEWRITER, WP_LEWIS, WP_MAXIM, WP_CAMEL, WP_MINIGUN, WP_BRIMSTONE, WP_COLONEL, WP_GOODWORD, WP_BLUNDERBUSS, WP_DOUBLE, WP_PUMP, WP_LEVERSG, WP_GOOSE, WP_HUMPBACK, WP_DRUMSG, WP_SWEEPER};
 const int GUN_ORDER_N = (int)(sizeof GUN_ORDER / sizeof GUN_ORDER[0]);
 Bullet *bullet_add(int owner, int wpn, Vector2 p, float ang, bool enemy) {
     static int next;
@@ -102,7 +106,7 @@ void fire_weapon(int wpn, Vector2 from, float ang, int owner, bool enemy, float 
         if (d->pellets > 1) { float k = frange(0.85f, 1.1f); b->vel = Vector2Scale(b->vel, k); }
     }
     bool far = enemy && vdist(from, P.pos) > 330 && d->cls != WC_GATLING;
-    float pm = wpn == WP_PEROSA ? 1.14f : wpn == WP_LEWIS ? 0.93f : wpn == WP_TYPEWRITER ? 0.94f : wpn == WP_GARDNER ? 1.08f : wpn == WP_CAMEL ? 0.9f : wpn == WP_GATPISTOL ? 1.12f : wpn == WP_BRIMSTONE ? 0.78f : 1;
+    float pm = wpn == WP_PEROSA ? 1.14f : wpn == WP_LEWIS ? 0.93f : wpn == WP_TYPEWRITER ? 0.94f : wpn == WP_GARDNER ? 1.08f : wpn == WP_CAMEL ? 0.9f : wpn == WP_GATPISTOL ? 1.12f : wpn == WP_BRIMSTONE ? 0.78f : wpn == WP_MINIGUN ? 0.9f : wpn == WP_PIPEREV ? 1.2f : wpn == WP_PIPERIFLE ? 1.15f : 1;
     sfx_at(far ? SFX_shot_enemy : d->sfx, from, far ? 0.9f : enemy ? 0.6f : wpn == WP_BRIMSTONE ? 0.55f : 0.85f, frange(0.95f, 1.05f) * pm * (enemy ? 0.96f : 1));
     muzzle_flash(from, ang, d->cls == WC_SHOTGUN || d->dmg > 60 || (d->flags & WF_BOOM) ? 2 : d->cls == WC_RIFLE || d->cls == WC_GATLING ? 1 : 0);
     part_add(PA_SMOKE, from, vpolar(ang, 20), 0.35f, 1.6f, rgba(230, 226, 220, 150));
@@ -136,6 +140,7 @@ void damage_player(float dmg, Vector2 from) {
         if (dmg <= 0) return;
     }
     if (P.horse >= 0 && rand() % 100 < 30) horses[P.horse].hp -= dmg * 0.6f;
+    if (P.masked && WEAR[P.wear[WR_MASK]].a == MK_GAS) dmg *= 0.95f;
     dmg = armor_absorb(dmg);
     if (dmg <= 0) {   // the armour took all of it
         P.invT = 0.14f; P.regenT = 0; G.combatT = 6;
@@ -284,6 +289,14 @@ static void impact(Bullet *b, bool wall) {
     b->on = false;
 }
 
+// a stick that went in through a door is under that building's roof
+static bool dyn_roofed(const Bullet *b) {
+    int tx = (int)floorf(b->pos.x / TILE), ty = (int)floorf(b->pos.y / TILE);
+    if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return false;
+    int bi = bldAt[ty][tx];
+    return bi && bld[bi - 1].alpha > 0.5f;
+}
+
 void bullets_update(float dt) {
     for (int i = 0; i < MAX_BUL; i++) {
         Bullet *b = &bul[i];
@@ -299,7 +312,7 @@ void bullets_update(float dt) {
                 b->z += b->vz * dt; b->vz -= 260 * dt;
                 if (b->life <= 0 || b->z <= 0) { b->z = 0; b->life = 0; }
             }
-            if (frand() < dt * 30) part_add(PA_SPARK, (Vector2){b->pos.x, b->pos.y - b->z - 3}, (Vector2){frange(-20, 20), frange(-30, -5)}, 0.2f, 1, rgba(255, 220, 120, 255));
+            if (frand() < dt * 30 && !dyn_roofed(b)) part_add(PA_SPARK, (Vector2){b->pos.x, b->pos.y - b->z - 3}, (Vector2){frange(-20, 20), frange(-30, -5)}, 0.2f, 1, rgba(255, 220, 120, 255));
             if (b->fuse <= 0) { b->on = false; explode(b->pos, 48, b->dmg, !b->enemy); }
             continue;
         }
@@ -332,11 +345,11 @@ void bullets_update(float dt) {
             }
             for (int k = 0; k < MAX_ACT && b->on; k++) {
                 Actor *a = &act[k];
-                if (!a->on || a->state == AS_DEAD || a->state == AS_CARRIED || a->state == AS_JAILED) continue;
+                if (!a->on || a->state == AS_DEAD || a->state == AS_CARRIED || a->state == AS_JAILED || train_actor_hidden(k)) continue;
                 // a lawman's or an outlaw's shot at the other side only finds the other side
                 if (b->owner >= 0 && (k == b->owner || a->faction == act[b->owner].faction || a->faction == FA_CIV || a->faction == FA_ANIMAL)) continue;
-                float cy = a->pos.y - (a->mount >= 0 ? 12 : a->state == AS_TIED || a->koed ? 3 : 6);
-                float rr = a->type == AT_BISON || a->type == AT_BEAR ? 9 : a->type == AT_COW || a->mount >= 0 ? 8 : a->type == AT_SNAKE || a->type == AT_CHICKEN || a->type == AT_RABBIT ? 4 : 6;
+                float cy = a->pos.y - (a->mount >= 0 ? 12 : a->drive >= 0 ? 10 : a->state == AS_TIED || a->koed ? 3 : 6);
+                float rr = a->type == AT_BISON || a->type == AT_BEAR ? 9 : a->type == AT_COW || a->mount >= 0 || a->drive >= 0 ? 8 : a->type == AT_SNAKE || a->type == AT_CHICKEN || a->type == AT_RABBIT ? 4 : 6;
                 if (fabsf(a->pos.x - b->pos.x) > rr || fabsf(cy - b->pos.y) > rr + 1) continue;
                 float dmg = b->dmg;
                 float d0 = vdist(b->start, b->pos);
@@ -365,6 +378,31 @@ void bullets_update(float dt) {
     }
 }
 
+// sticks on the ground take their place among walls and roofs, so one inside a building is under its roof
+void dyn_queue(void) {
+    for (int i = 0; i < MAX_BUL; i++) {
+        Bullet *b = &bul[i];
+        if (!b->on || b->kind != BU_DYNAMITE || !on_screen(b->pos, 60)) continue;
+        if (b->z <= 0 || dyn_roofed(b)) dq_add(DK_DYN, i, b->pos.y);
+    }
+}
+
+void dyn_draw(int i) {
+    Bullet *b = &bul[i];
+    if (!b->on) return;
+    float x = b->pos.x - icam.x, y = b->pos.y - icam.y;
+    bool roofed = dyn_roofed(b);
+    if (b->z <= 0) {
+        if (!roofed) {
+            float k = 1 - clampf(b->fuse / 1.5f, 0, 1);
+            DrawCircleLines((int)x, (int)y, 48 * (0.5f + 0.5f * k), rgba(255, 70, 50, (int)(90 + 140 * k)));
+            if (((int)(b->fuse * 10)) & 1) DrawCircleLines((int)x, (int)y, 46, rgba(255, 200, 80, 120));
+        }
+    } else spr(SP_SHADOW, b->pos.x, b->pos.y + 1, false, rgba(255, 255, 255, 70));
+    spr_rot(SP_PROJ + 1, b->pos.x, b->pos.y - b->z - 2, b->z > 0 ? b->spin : 0.3f, false, WHITE);
+    if (!roofed) glow_add(b->pos.x + 3, b->pos.y - b->z - 4, 5, rgba(255, 200, 90, 200));
+}
+
 void bullets_draw(void) {
     for (int i = 0; i < MAX_BUL; i++) {
         Bullet *b = &bul[i];
@@ -372,13 +410,7 @@ void bullets_draw(void) {
         float x = b->pos.x - icam.x, y = b->pos.y - icam.y;
         if (x < -40 || y < -40 || x > VW + 40 || y > VH + 40) continue;
         if (b->kind == BU_DYNAMITE) {
-            if (b->z <= 0) {
-                float k = 1 - clampf(b->fuse / 1.5f, 0, 1);
-                DrawCircleLines((int)x, (int)y, 48 * (0.5f + 0.5f * k), rgba(255, 70, 50, (int)(90 + 140 * k)));
-                if (((int)(b->fuse * 10)) & 1) DrawCircleLines((int)x, (int)y, 46, rgba(255, 200, 80, 120));
-            } else spr(SP_SHADOW, b->pos.x, b->pos.y + 1, false, rgba(255, 255, 255, 70));
-            spr_rot(SP_PROJ + 1, b->pos.x, b->pos.y - b->z - 2, b->z > 0 ? b->spin : 0.3f, false, WHITE);
-            glow_add(b->pos.x + 3, b->pos.y - b->z - 4, 5, rgba(255, 200, 90, 200));
+            if (b->z > 0 && !dyn_roofed(b)) dyn_draw(i);
             continue;
         }
         if (b->kind == BU_KNIFE) { spr_rot(SP_PROJ + 2, b->pos.x, b->pos.y, b->ang, false, WHITE); continue; }

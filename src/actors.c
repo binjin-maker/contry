@@ -82,6 +82,7 @@ const VehDef VDEF[VK_COUNT] = {
     [VK_RUNABOUT] = {"Curved-Dash Runabout", "Fastest thing on four wheels.", 2600, 292, 132, 2.9f, 190, 0.2f},
     [VK_WAR] = {"War Wagon", "Iron Ike's boiler-plate monster. Gatling on top.", 0, 172, 62, 1.7f, 750, 0.6f},
     [VK_COACH] = {"Stagecoach", "", 0, 104, 50, 1.6f, 300, 0.5f},
+    [VK_DUNE] = {"Dune Buggy", "Tube frame, fat tyres. Sand, rock or riverbed, she don't care.", 1600, 236, 112, 2.8f, 160, 1.0f},
 };
 
 void actors_clear(void) {
@@ -101,7 +102,7 @@ int actor_spawn(int type, Vector2 p) {
         memset(a, 0, sizeof *a);
         a->on = a->alive = true;
         a->type = (short)type;
-        a->spawn = a->mount = a->bounty = a->bld = -1;
+        a->spawn = a->mount = a->bounty = a->bld = a->drive = -1;
         a->town = 255;
         a->faction = d->faction;
         a->flags = d->flags;
@@ -153,8 +154,71 @@ Actor *actor_near(Vector2 p, float maxd, bool (*f)(Actor *)) {
 }
 
 Vector2 actor_hand(Actor *a) {
-    float oy = a->mount >= 0 ? -15 : -5;
+    float oy = a->mount >= 0 ? -15 : a->drive >= 0 ? -13 : -5;
     return (Vector2){a->pos.x + cosf(a->aim) * 4, a->pos.y + oy + sinf(a->aim) * 3};
+}
+
+// lawmen and outlaws drive motors too: the driver sits where the motor is, and the motor goes where he steers
+int veh_seat(int ai, int kind, Vector2 p) {
+    int v = veh_spawn(kind, find_free(p, 50), 0);
+    if (v < 0) return -1;
+    veh[v].driver = ai;
+    act[ai].drive = (short)v;
+    act[ai].pos = veh[v].pos;
+    return v;
+}
+
+void driver_exit(Actor *a) {
+    if (a->drive < 0) return;
+    Vehicle *v = &veh[a->drive];
+    if (v->driver == (int)(a - act)) v->driver = -1;
+    a->drive = -1;
+    a->pos = find_free((Vector2){v->pos.x - v->dir.y * 14, v->pos.y + 9}, 30);
+}
+
+float drive_speed(const Actor *a) {
+    const Vehicle *v = &veh[a->drive];
+    const VehDef *d = &VDEF[v->kind];
+    float top = d->top * (1 - (1 - terrain_speed(v->pos, 2)) * (1 - d->off));
+    if (v->hp < v->hpMax * 0.3f) top *= 0.7f;
+    return top * 0.8f;
+}
+
+void drive_move(Actor *a, Vector2 dir, float spd, float dt) {
+    Vehicle *v = &veh[a->drive];
+    const VehDef *d = &VDEF[v->kind];
+    v->drvT = 0;
+    float cur = atan2f(v->dir.y, v->dir.x), target = 0;
+    if ((dir.x || dir.y) && spd > 1 && a->roped <= 0 && a->stun <= 0) {
+        float da = wrap_pi(atan2f(dir.y, dir.x) - cur);
+        float tr = d->turn * (v->spd < 30 ? 2.2f : 1) * dt;
+        cur += clampf(da, -tr, tr);
+        v->dir = (Vector2){cosf(cur), sinf(cur)};
+        target = spd * (fabsf(da) > 1.3f ? 0.4f : fabsf(da) > 0.6f ? 0.75f : 1);
+    }
+    bool backing = v->stuckT < 0;
+    if (backing) { v->stuckT += dt; target = -45; }   // backing out of a jam
+    v->spd += clampf(target - v->spd, -d->accel * 2.2f * dt, d->accel * dt);
+    Vector2 before = v->pos;
+    bool hit = move_circle(&v->pos, Vector2Scale(v->dir, v->spd * dt), 8);
+    int tx = (int)floorf(v->pos.x / TILE), ty = (int)floorf(v->pos.y / TILE);
+    if (tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H && bldAt[ty][tx]) { v->pos = before; hit = true; }
+    float moved = vdist(before, v->pos) / fmaxf(dt, 0.0001f);
+    if (hit && fabsf(v->spd) > 20 && moved < fabsf(v->spd) * 0.4f) v->spd *= 0.4f;
+    // wanting to go but getting nowhere: back up and come at it from another angle
+    if (!backing) {
+        if (target > 20 && moved < target * 0.3f) v->stuckT += dt;
+        else if (v->stuckT > 0) v->stuckT = fmaxf(0, v->stuckT - dt * 0.5f);
+        if (v->stuckT > 1.0f) { v->stuckT = -0.8f; v->dir = vpolar(cur + (rand() & 1 ? 1.2f : -1.2f), 1); }
+    }
+    if (fabsf(v->dir.x) > 0.25f) v->face = v->dir.x > 0 ? 1 : -1;
+    a->pos = v->pos;
+    a->vel = Vector2Scale(v->dir, v->spd);
+    if (P.veh < 0 && !P.dead && v->spd > 60 && vdist(v->pos, P.pos) < 15) {
+        damage_player(10 + v->spd * 0.05f, v->pos);
+        P.dodgeT = 0.25f; P.dodgeDir = Vector2Normalize(Vector2Subtract(P.pos, v->pos));
+        v->spd *= 0.6f;
+    }
 }
 
 void rider_dismount(Actor *a) {
@@ -322,7 +386,7 @@ void veh_damage(Vehicle *v, float d) {
 void veh_draw(Vehicle *v) {
     bool flip = v->face < 0;
     int fr = ((int)v->animT) & 1;
-    spr(SP_SHADOW + (v->kind >= VK_WAR ? 4 : 3), v->pos.x, v->pos.y + 1, false, rgba(255, 255, 255, 80));
+    spr(SP_SHADOW + (v->kind == VK_WAR || v->kind == VK_COACH ? 4 : 3), v->pos.x, v->pos.y + 1, false, rgba(255, 255, 255, 80));
     if (v->kind == VK_COACH) {
         float hx = v->pos.x + v->face * 30;
         int hf = v->spd > 10 ? 1 + ((int)(v->animT * 0.8f)) % 4 : 0;
@@ -335,6 +399,15 @@ void veh_draw(Vehicle *v) {
     // the driver sits on the seat in plain view, from the waist up
     if (ch >= 0 && v->kind != VK_WAR) spr_crop(CHSPR[ch], v->pos.x + VEHSEAT[v->kind][0] * v->face, v->pos.y + VEHSEAT[v->kind][1] + 3, flip, v->kind == VK_COACH ? 13 : 12, WHITE);
     if (v->driver == -2 && v->kind != VK_WAR) player_weapon_draw();
+    if (v->driver >= 0 && v->kind != VK_WAR && v->kind != VK_COACH) {
+        Actor *a = &act[v->driver];
+        int wp = ADEF[a->type].wpn;
+        if (wpn_is_gun(wp) && (a->state == AS_FIGHT || a->state == AS_HUNT)) {
+            Vector2 h = actor_hand(a);
+            h.x += VEHSEAT[v->kind][0] * v->face;
+            spr_rot(WSPR[WDEF[wp].ws], h.x, h.y, a->aim, cosf(a->aim) < 0, WHITE);
+        }
+    }
     if (v->kind == VK_WAR && v->driver == -2) {
         Vector2 m = {v->pos.x, v->pos.y - 22};
         spr_rot(WSPR[WS_GATLING], m.x, m.y, P.aim, cosf(P.aim) < 0, WHITE);
@@ -399,8 +472,8 @@ static void veh_sounds(Vehicle *v, int i, float dt) {
     float t = clampf(v->spd / d->top, 0, 1.2f);
     bool running = v->driver != -1 && v->dieT <= 0;
     v->engT = running ? fminf(1, v->engT + dt * 1.1f) : 0;
-    if (running && (v->kind == VK_MOTOR || v->kind == VK_RUNABOUT)) {
-        float base = v->kind == VK_RUNABOUT ? 1.1f : 0.92f;
+    if (running && (v->kind == VK_MOTOR || v->kind == VK_RUNABOUT || v->kind == VK_DUNE)) {
+        float base = v->kind == VK_RUNABOUT ? 1.1f : v->kind == VK_DUNE ? 1.28f : 0.92f;
         loop_at(LP_eng_gas, i, v->pos, (0.34f + 0.5f * t) * (0.25f + 0.75f * v->engT), base * (0.8f + 0.55f * t) * (0.6f + 0.4f * v->engT));
     } else if (running && (v->kind == VK_BUGGY || v->kind == VK_WAR)) {
         float base = v->kind == VK_WAR ? 0.78f : 1.f, m = clampf(v->spd / 25.f, 0, 1);
@@ -435,6 +508,11 @@ void vehs_update(float dt) {
             coach_update(v, dt);
             if (v->smokeT > 0 && G.day - v->smokeT > 1.5f) v->smokeT = 0;
         } else if (v->driver == -1) v->spd = fmaxf(0, v->spd - 140 * dt);
+        if (v->driver >= 0 && v->kind != VK_WAR && v->kind != VK_COACH) {
+            Actor *a = &act[v->driver];
+            if (!a->on || a->drive != i || a->state == AS_DEAD || a->state == AS_DOWN || a->state == AS_TIED || a->state == AS_CARRIED) { v->driver = -1; if (a->drive == i) a->drive = -1; }
+            else if ((v->drvT += dt) > 0.15f) v->spd = fmaxf(0, v->spd - 140 * dt);
+        }
         if (v->driver >= 0 && v->kind == VK_WAR) {
             Actor *a = &act[v->driver];
             if (!a->on || a->state == AS_DEAD) v->driver = -1;
@@ -470,7 +548,7 @@ void vehs_update(float dt) {
             }
         }
         if (P.veh < 0 && P.horse < 0 && !P.dead) {
-            float ax = v->kind >= VK_WAR ? 18 : 13, ay = 6.5f;
+            float ax = v->kind == VK_WAR || v->kind == VK_COACH ? 18 : 13, ay = 6.5f;
             float dx = P.pos.x - v->pos.x, dy = P.pos.y - (v->pos.y - 1);
             float q = dx * dx / (ax * ax) + dy * dy / (ay * ay);
             if (q < 1) {
@@ -483,7 +561,7 @@ void vehs_update(float dt) {
             v->smokeT -= dt * (v->kind == VK_COACH ? 0 : 1);
             if (v->kind != VK_COACH && v->smokeT <= 0) {
                 v->smokeT = v->kind == VK_BUGGY || v->kind == VK_WAR ? 0.12f : 0.3f;
-                Vector2 e = {v->pos.x - v->face * (v->kind == VK_WAR ? 14 : 11), v->pos.y - (v->kind == VK_BUGGY ? 22 : v->kind == VK_WAR ? 28 : 6)};
+                Vector2 e = {v->pos.x - v->face * (v->kind == VK_WAR ? 14 : v->kind == VK_DUNE ? 17 : 11), v->pos.y - (v->kind == VK_BUGGY ? 22 : v->kind == VK_WAR ? 28 : v->kind == VK_DUNE ? 19 : 6)};
                 part_add(PA_SMOKE, e, (Vector2){frange(-6, 6), -18}, 0.6f, 2.6f, v->kind == VK_BUGGY ? rgba(230, 230, 236, 255) : rgba(70, 66, 74, 255));
             }
             if (frand() < dt * v->spd * 0.08f) dust_puff((Vector2){v->pos.x - v->dir.x * 10, v->pos.y}, 1, 16);

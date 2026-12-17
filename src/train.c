@@ -25,9 +25,11 @@ const RailStation RSTA[NRSTA] = {
     {"Dry Gulch", 1, 107, 128, 187, 1},
 };
 
-static const unsigned char CARS[NTRAIN][6] = {{CK_LOCO, CK_BOX, CK_PASS, CK_PASS}, {CK_LOCO, CK_EXPRESS, CK_PASS, CK_PASS, CK_PASS}};
-static const int NCARS[NTRAIN] = {4, 5};
-static const char *TNAME[NTRAIN] = {"the Territory local", "the Overland Express"};
+static const unsigned char CARS[NTRAIN][8] = {{CK_LOCO, CK_BOX, CK_PASS, CK_PASS}, {CK_LOCO, CK_EXPRESS, CK_PASS, CK_PASS, CK_PASS},
+                                              {CK_LOCO, CK_PASS, CK_GOLD, CK_GOLD, CK_VAULT, CK_GOLD, CK_CABOOSE}};
+static const int NCARS[NTRAIN] = {4, 5, 7};
+static const char *TNAME[NTRAIN] = {"the Territory local", "the Overland Express", "the Gold Rush Special"};
+#define GOLD_LAPS 3
 #define GAP 3.f
 #define FARE 2
 
@@ -158,18 +160,40 @@ static signed char stopSta[NTRAIN][2][NRSTA];
 static int nstop[NTRAIN][2];
 static bool routesReady;
 
-static Vector2 route_pos(const Train *t, float u, Vector2 *tan, int *line) {
+// The Gold Rush Special comes in from the west tunnel, goes round the loop three times without stopping,
+// and runs out along the main line into the east tunnel.
+static float gold_len(void) { return sA1 + GOLD_LAPS * rlLen[1] + (GOLD_LAPS - 1) * routeA + (rlLen[0] - sA0); }
+
+static void route_ls(const Train *t, float u, int *line, float *s) {
     if (t->kind == 0) {
         u = fmodf(u, routeLocal);
         if (u < 0) u += routeLocal;
-        if (u < routeA) { if (line) *line = 0; return rl_pos(0, sA0 + u, tan); }
-        if (line) *line = 1;
-        return rl_pos(1, u - routeA, tan);
+        if (u < routeA) { *line = 0; *s = sA0 + u; } else { *line = 1; *s = u - routeA; }
+        return;
     }
-    if (line) *line = 0;
-    if (t->dir > 0) return rl_pos(0, u, tan);
-    Vector2 p = rl_pos(0, rlLen[0] - u, tan);
-    if (tan) *tan = Vector2Negate(*tan);
+    if (t->kind == 2) {
+        if (u < sA1) { *line = 0; *s = u; return; }
+        float v = u - sA1;
+        for (int lap = 0; lap < GOLD_LAPS; lap++) {
+            if (v < rlLen[1]) { *line = 1; *s = v; return; }
+            v -= rlLen[1];
+            if (lap == GOLD_LAPS - 1 || v < routeA) { *line = 0; *s = sA0 + v; return; }
+            v -= routeA;
+        }
+        *line = 0; *s = sA0 + v;
+        return;
+    }
+    *line = 0;
+    *s = t->dir > 0 ? u : rlLen[0] - u;
+}
+
+static Vector2 route_pos(const Train *t, float u, Vector2 *tan, int *line) {
+    int L;
+    float s;
+    route_ls(t, u, &L, &s);
+    if (line) *line = L;
+    Vector2 p = rl_pos(L, s, tan);
+    if (tan && t->kind == 1 && t->dir < 0) *tan = Vector2Negate(*tan);
     return p;
 }
 
@@ -217,11 +241,14 @@ static void routes_init(void) {
     routesReady = true;
 }
 
+static void gold_reset(void);
+
 void trains_reset(void) {
     routesReady = false;
     trackTok = -1;
     memset(trains, 0, sizeof trains);
     if (P.train >= 0) P.train = -1;
+    gold_reset();
 }
 
 static void trains_spawn(void) {
@@ -238,10 +265,16 @@ static void trains_spawn(void) {
     e->u = -train_len(1) - 40;
     e->offT = 25;
     e->atStop = e->leftStop = -1;
+    Train *g = &trains[2];
+    memset(g, 0, sizeof *g);
+    g->kind = 2; g->dir = 1;
+    g->atStop = g->leftStop = -1;
 }
 
 // ---------------------------------------------------------------- the cars
-typedef struct { Vector2 f, r, c; bool vert, south, east; float key; } CarPos;
+// A car sits on the track by its two ends: it points from its rear to its front and turns as the track turns.
+typedef struct { Vector2 f, r, c, dir, perp; float ang, hl, hw, key; bool vert, south, east; } CarPos;
+#define CAR_HW 9.f
 
 static float car_front_u(int ti, int k) {
     float u = trains[ti].u;
@@ -251,21 +284,32 @@ static float car_front_u(int ti, int k) {
 
 static CarPos car_pos(int ti, int k) {
     CarPos p;
-    float u = car_front_u(ti, k);
+    float u = car_front_u(ti, k), L = clen(CARS[ti][k]);
     p.f = route_pos(&trains[ti], u, NULL, NULL);
-    p.r = route_pos(&trains[ti], u - clen(CARS[ti][k]), NULL, NULL);
+    p.r = route_pos(&trains[ti], u - L, NULL, NULL);
     p.c = Vector2Scale(Vector2Add(p.f, p.r), 0.5f);
-    p.vert = fabsf(p.f.y - p.r.y) > fabsf(p.f.x - p.r.x);
-    p.south = p.f.y > p.r.y;
-    p.east = p.f.x > p.r.x;
-    p.key = p.vert ? fmaxf(p.f.y, p.r.y) : p.c.y + 7;
+    Vector2 d = Vector2Subtract(p.f, p.r);
+    float dl = Vector2Length(d);
+    p.dir = dl > 0.01f ? Vector2Scale(d, 1 / dl) : (Vector2){1, 0};
+    p.perp = (Vector2){-p.dir.y, p.dir.x};
+    p.ang = atan2f(p.dir.y, p.dir.x);
+    p.hl = L * 0.5f;
+    p.hw = CAR_HW;
+    p.vert = fabsf(p.dir.y) > fabsf(p.dir.x);
+    p.south = p.dir.y > 0;
+    p.east = p.dir.x > 0;
+    p.key = p.c.y + fabsf(p.dir.y) * p.hl + fabsf(p.perp.y) * p.hw - (p.vert ? 0 : 1);
     return p;
 }
 
-static void car_box(const CarPos *p, int kind, Vector2 *mn, Vector2 *mx) {
-    float hl = clen(kind) * 0.5f;
-    if (p->vert) { *mn = (Vector2){p->c.x - 10, p->c.y - hl}; *mx = (Vector2){p->c.x + 10, p->c.y + hl}; }
-    else { *mn = (Vector2){p->c.x - hl, p->c.y - 8}; *mx = (Vector2){p->c.x + hl, p->c.y + 8}; }
+static void car_local(const CarPos *cp, Vector2 p, float *lx, float *ly) {
+    Vector2 d = Vector2Subtract(p, cp->c);
+    *lx = Vector2DotProduct(d, cp->dir);
+    *ly = Vector2DotProduct(d, cp->perp);
+}
+
+static Vector2 car_world(const CarPos *cp, float lx, float ly) {
+    return Vector2Add(cp->c, Vector2Add(Vector2Scale(cp->dir, lx), Vector2Scale(cp->perp, ly)));
 }
 
 // is this spot under the hill, past a tunnel mouth?
@@ -279,22 +323,24 @@ static bool in_tunnel(Vector2 p) {
 
 static bool car_hidden(const CarPos *p) { return in_tunnel(p->f) && in_tunnel(p->r); }
 
+static bool train_out(int ti) { return trains[ti].on && trains[ti].offT <= 0; }
+
 // push a circle out of every car; true if it was touching one
 static bool push_out(Vector2 *pos, float r, int skipTrain) {
     bool hit = false;
     for (int ti = 0; ti < NTRAIN; ti++) {
-        if (!trains[ti].on || trains[ti].offT > 0 || ti == skipTrain) continue;
+        if (!train_out(ti) || ti == skipTrain) continue;
         for (int k = 0; k < NCARS[ti]; k++) {
             CarPos cp = car_pos(ti, k);
             if (car_hidden(&cp)) continue;
-            Vector2 mn, mx;
-            car_box(&cp, CARS[ti][k], &mn, &mx);
-            mn.x -= r; mn.y -= r; mx.x += r; mx.y += r;
-            if (pos->x <= mn.x || pos->x >= mx.x || pos->y <= mn.y || pos->y >= mx.y) continue;
-            float dl = pos->x - mn.x, dr = mx.x - pos->x, du = pos->y - mn.y, dd = mx.y - pos->y;
-            float m = fminf(fminf(dl, dr), fminf(du, dd));
-            Vector2 to = *pos;
-            if (m == dl) to.x = mn.x; else if (m == dr) to.x = mx.x; else if (m == du) to.y = mn.y; else to.y = mx.y;
+            float lx, ly;
+            car_local(&cp, *pos, &lx, &ly);
+            float ex = cp.hl + r - fabsf(lx), ey = cp.hw + r - fabsf(ly);
+            if (ex <= 0 || ey <= 0) continue;
+            float nlx = lx, nly = ly;
+            if (ey <= ex) nly = (ly >= 0 ? 1 : -1) * (cp.hw + r);
+            else nlx = (lx >= 0 ? 1 : -1) * (cp.hl + r);
+            Vector2 to = car_world(&cp, nlx, nly);
             move_circle(pos, Vector2Subtract(to, *pos), r);
             if (vdist(*pos, to) > 2) *pos = to;   // a wall behind: the train wins
             hit = true;
@@ -305,16 +351,39 @@ static bool push_out(Vector2 *pos, float r, int skipTrain) {
 
 bool train_near(Vector2 p, float r) {
     for (int ti = 0; ti < NTRAIN; ti++) {
-        if (!trains[ti].on || trains[ti].offT > 0) continue;
+        if (!train_out(ti)) continue;
         for (int k = 0; k < NCARS[ti]; k++) {
             CarPos cp = car_pos(ti, k);
             if (car_hidden(&cp)) continue;
-            Vector2 mn, mx;
-            car_box(&cp, CARS[ti][k], &mn, &mx);
-            float dx = fmaxf(fmaxf(mn.x - p.x, 0), p.x - mx.x), dy = fmaxf(fmaxf(mn.y - p.y, 0), p.y - mx.y);
+            float lx, ly;
+            car_local(&cp, p, &lx, &ly);
+            float dx = fmaxf(fabsf(lx) - cp.hl, 0), dy = fmaxf(fabsf(ly) - cp.hw, 0);
             if (dx * dx + dy * dy < r * r) return true;
         }
     }
+    return false;
+}
+
+// ---------------------------------------------------------------- the Gold Rush Special: state
+static unsigned char goldLeft[8];
+static bool vaultDone, boxDone;
+static int goldRanDay = -1, goldToldDay = -1;
+static bool localHeld;
+typedef struct { short a, car; float lx, ly; } TrainGuard;
+#define MAX_TG 6
+static TrainGuard tg[MAX_TG];
+static int ntg;
+
+static void gold_reset(void) {
+    memset(goldLeft, 0, sizeof goldLeft);
+    vaultDone = boxDone = false;
+    goldRanDay = goldToldDay = -1;
+    localHeld = false;
+    ntg = 0;
+}
+
+bool train_actor_hidden(int ai) {
+    for (int i = 0; i < ntg; i++) if (tg[i].a == ai) return P.train != 2;
     return false;
 }
 
@@ -325,8 +394,7 @@ static float bend_limit(const Train *t, float u, float spd) {
     for (float d = 0; d < 260; d += 8) {
         int line = 0;
         float s;
-        if (t->kind == 0) { float uu = fmodf(u + d, routeLocal); if (uu < 0) uu += routeLocal; s = uu < routeA ? sA0 + uu : uu - routeA; line = uu < routeA ? 0 : 1; }
-        else s = t->dir > 0 ? u + d : rlLen[0] - (u + d);
+        route_ls(t, u + d, &line, &s);
         int i = (int)(s / RL_STEP);
         if (i < 0 || i >= rlN[line] || !rlBend[line][i]) continue;
         lim = fminf(lim, sqrtf(58 * 58 + 2 * 70 * d));
@@ -337,7 +405,7 @@ static float bend_limit(const Train *t, float u, float spd) {
 static void whistle(Train *t, Vector2 at, float vol) {
     if (t->whistleCd > 0) return;
     t->whistleCd = 7;
-    sfx_at(SFX_train_whistle, at, vol, t->kind ? 0.92f : 1.04f);
+    sfx_at(SFX_train_whistle, at, vol, t->kind == 2 ? 0.84f : t->kind ? 0.92f : 1.04f);
 }
 
 static void hit_things(int ti, float dt) {
@@ -346,15 +414,11 @@ static void hit_things(int ti, float dt) {
     if (t->spd < 25) return;
     CarPos lp = car_pos(ti, 0);
     if (car_hidden(&lp)) return;
-    Vector2 tn;
-    route_pos(t, t->u, &tn, NULL);
-    Vector2 nose = Vector2Add(lp.f, Vector2Scale(tn, -6));
-    Vector2 side = {-tn.y, tn.x};
+    Vector2 nose = Vector2Add(lp.f, Vector2Scale(lp.dir, -6));
     float hitDmg = 26 + t->spd * 0.25f;
-    // the player
     if (P.train < 0 && !P.dead && t->hitCd <= 0 && vdist(P.pos, nose) < 15) {
-        float sgn = Vector2DotProduct(Vector2Subtract(P.pos, lp.c), side) >= 0 ? 1.f : -1.f;
-        Vector2 kick = Vector2Scale(side, sgn * 30);
+        float sgn = Vector2DotProduct(Vector2Subtract(P.pos, lp.c), lp.perp) >= 0 ? 1.f : -1.f;
+        Vector2 kick = Vector2Scale(lp.perp, sgn * 30);
         if (P.horse >= 0) { horses[P.horse].hp -= hitDmg * 0.8f; move_circle(&horses[P.horse].pos, kick, 6); }
         else if (P.veh >= 0) { veh_damage(&veh[P.veh], hitDmg); move_circle(&veh[P.veh].pos, kick, 8); }
         move_circle(&P.pos, kick, 4);
@@ -366,19 +430,24 @@ static void hit_things(int ti, float dt) {
     }
     for (int i = 0; i < MAX_ACT; i++) {
         Actor *a = &act[i];
-        if (!a->on || !a->alive || a->state == AS_CARRIED || vdist(a->pos, nose) > 14) continue;
-        float sgn = Vector2DotProduct(Vector2Subtract(a->pos, lp.c), side) >= 0 ? 1.f : -1.f;
-        damage_actor(a, 70, Vector2Scale(side, sgn), true, false);
-        move_circle(&a->pos, Vector2Scale(side, sgn * 26), 4);
+        if (!a->on || !a->alive || a->state == AS_CARRIED || vdist(a->pos, nose) > 14 || train_actor_hidden(i)) continue;
+        bool rider = false;
+        for (int g = 0; g < ntg; g++) if (tg[g].a == i) rider = true;
+        if (rider) continue;
+        float sgn = Vector2DotProduct(Vector2Subtract(a->pos, lp.c), lp.perp) >= 0 ? 1.f : -1.f;
+        damage_actor(a, 70, Vector2Scale(lp.perp, sgn), true, false);
+        move_circle(&a->pos, Vector2Scale(lp.perp, sgn * 26), 4);
     }
     for (int i = 0; i < MAX_HORSE; i++) {
         Horse *h = &horses[i];
         if (!h->on || h->rider != -1 || vdist(h->pos, nose) > 16) continue;
-        float sgn = Vector2DotProduct(Vector2Subtract(h->pos, lp.c), side) >= 0 ? 1.f : -1.f;
+        float sgn = Vector2DotProduct(Vector2Subtract(h->pos, lp.c), lp.perp) >= 0 ? 1.f : -1.f;
         h->hp -= 30;
-        move_circle(&h->pos, Vector2Scale(side, sgn * 28), 6);
+        move_circle(&h->pos, Vector2Scale(lp.perp, sgn * 28), 6);
     }
 }
+
+static void gold_end(void);
 
 static void step(int ti, float dt) {
     Train *t = &trains[ti];
@@ -389,6 +458,15 @@ static void step(int ti, float dt) {
         return;
     }
     float len = train_len(ti);
+    // the gold train never stops: it only eases off for the bends
+    if (ti == 2) {
+        float target = fminf(150, bend_limit(t, t->u, 150));
+        if (t->spd < target) t->spd = fminf(target, t->spd + 38 * dt);
+        else t->spd = fmaxf(target, t->spd - 85 * dt);
+        t->u += t->spd * dt;
+        if (t->u > gold_len() + len + 30) gold_end();
+        return;
+    }
     int di = t->dir > 0 ? 0 : 1;
     // the next stop in running order
     float dStop = 1e9f;
@@ -457,6 +535,7 @@ static void step(int ti, float dt) {
         t->spd = 0;
         t->offT = 70 + (float)(rand() % 60);
         t->leftStop = -1;
+        boxDone = false;
         if (trackTok == ti) trackTok = -1;
     }
 }
@@ -467,72 +546,84 @@ static void effects(int ti, float dt) {
     CarPos lp = car_pos(ti, 0);
     if (car_hidden(&lp) && vdist(lp.f, P.pos) > 200) return;
     float sp = clampf(t->spd / 128.f, 0, 1);
-    Vector2 tn;
-    route_pos(t, t->u, &tn, NULL);
-    Vector2 stack = lp.vert ? (Vector2){lp.c.x, lp.south ? lp.f.y - 29 : lp.f.y - 4} : (Vector2){lp.f.x - tn.x * 17, lp.c.y - 25};
+    Vector2 stack = Vector2Add(car_world(&lp, lp.hl * 0.45f, 0), (Vector2){0, lp.vert ? -12.f : -26.f});
     t->puffT -= dt * (t->spd > 3 ? 1.5f + t->spd / 14.f : 0.7f);
     if (t->puffT <= 0 && !in_tunnel(stack)) {
         t->puffT = 1;
-        part_add(PA_SMOKE, stack, (Vector2){-tn.x * t->spd * 0.25f + frange(-6, 6), -26 + frange(-6, 4)}, 1.7f, frange(3.5f, 5.5f), rgba(66, 62, 72, 255));
+        part_add(PA_SMOKE, stack, (Vector2){-lp.dir.x * t->spd * 0.25f + frange(-6, 6), -26 + frange(-6, 4)}, 1.7f, frange(3.5f, 5.5f), rgba(66, 62, 72, 255));
     }
     if ((t->spd < 1 && frand() < dt * 2.5f) || (t->spd > 1 && t->spd < 30 && frand() < dt * 6))
         part_add(PA_SMOKE, (Vector2){lp.c.x + frange(-14, 14), lp.c.y + 4}, (Vector2){frange(-14, 14), -10}, 0.9f, 3, rgba(236, 236, 240, 200));
     if (car_hidden(&lp)) return;
     int id = 7000 + ti * 8;
     if (t->spd > 2) {
-        loop_at(LP_eng_steam, id, lp.f, 0.5f + 0.35f * sp, 0.55f + 0.6f * sp);
+        loop_at(LP_eng_steam, id, lp.f, 0.5f + 0.35f * sp, (ti == 2 ? 0.5f : 0.55f) + 0.6f * sp);
         CarPos mp = car_pos(ti, NCARS[ti] / 2);
         loop_at(LP_wheels, id + 1, mp.c, 0.28f * clampf(t->spd / 60.f, 0.2f, 1.2f), 0.55f + 0.5f * sp);
     } else loop_at(LP_simmer, id + 2, lp.f, 0.35f, 0.85f);
 }
 
 // ---------------------------------------------------------------- riding
+// Aboard, you are inside a car: where you stand is kept in the car's own terms (along it, across it), so the
+// car carries you round the bends while you walk its floor, and through the end doors into the next car.
 static bool at_platform(int ti) { return trains[ti].wait > 0 && trains[ti].atStop >= 0; }
 
 bool train_board_spot(int *ti, int *k) {
-    if (P.train >= 0 || P.horse >= 0 || P.veh >= 0 || P.carry >= 0) return false;
+    if (P.train >= 0 || P.carry >= 0 || P.dead) return false;
+    float best = 1e9f;
     for (int i = 0; i < NTRAIN; i++) {
-        if (!trains[i].on || !at_platform(i) || i == 1) continue;
-        for (int c = 1; c < NCARS[i]; c++) {
-            if (CARS[i][c] != CK_PASS) continue;
+        if (!train_out(i)) continue;
+        for (int c = 0; c < NCARS[i]; c++) {
             CarPos cp = car_pos(i, c);
-            Vector2 mn, mx;
-            car_box(&cp, CARS[i][c], &mn, &mx);
-            float dx = fmaxf(fmaxf(mn.x - P.pos.x, 0), P.pos.x - mx.x), dy = fmaxf(fmaxf(mn.y - P.pos.y, 0), P.pos.y - mx.y);
-            if (dx * dx + dy * dy < 22 * 22) { *ti = i; *k = c; return true; }
+            if (car_hidden(&cp) || in_tunnel(cp.c)) continue;
+            float lx, ly;
+            car_local(&cp, P.pos, &lx, &ly);
+            if (fabsf(lx) > cp.hl + 2) continue;
+            float side = fabsf(ly) - cp.hw;
+            if (side < -3 || side > 20 || side >= best) continue;
+            best = side; *ti = i; *k = c;
         }
     }
-    return false;
+    return best < 1e8f;
 }
 
-bool train_express_near(void) {
-    if (!trains[1].on || trains[1].offT > 0 || trains[1].wait <= 0) return false;
-    for (int c = 0; c < NCARS[1]; c++) {
-        CarPos cp = car_pos(1, c);
-        if (vdist(cp.c, P.pos) < 40) return true;
-    }
-    return false;
-}
-
-static Vector2 roof(int ti, int k) {
-    CarPos cp = car_pos(ti, k);
-    if (cp.vert) return (Vector2){cp.c.x, cp.c.y - 13};
-    return (Vector2){cp.c.x, cp.c.y - 17};
-}
+bool train_express_near(void) { return false; }
 
 int train_fare(void) { return FARE; }
+bool train_paying(int ti) { return ti == 0 && at_platform(ti); }
+
+static void gold_alarm(void) {
+    for (int i = 0; i < ntg; i++) if (tg[i].a >= 0 && act[tg[i].a].on && act[tg[i].a].alive) { act[tg[i].a].flags |= AF_ANGRY; actor_alert(&act[tg[i].a], P.pos); }
+}
 
 void train_board(int ti, int k) {
-    if (P.money < FARE) { ui_msg(TextFormat("The fare is $%d. You can't make it.", FARE)); return; }
-    P.money -= FARE;
+    bool paying = train_paying(ti);
+    if (paying && P.money < FARE) { ui_msg(TextFormat("The fare is $%d. You can't make it.", FARE)); return; }
+    bool moving = trains[ti].spd > 12;
+    if (P.horse >= 0) player_dismount();
+    if (P.veh >= 0) player_exit_veh();
+    if (paying) { P.money -= FARE; sfx(SFX_coin, 0.4f, 1); }
+    CarPos cp = car_pos(ti, k);
+    float lx, ly;
+    car_local(&cp, P.pos, &lx, &ly);
     P.train = (short)ti;
     P.tcar = (short)k;
+    P.tlx = clampf(lx, -cp.hl + 5, cp.hl - 5);
+    if (k == 0) P.tlx = clampf(P.tlx, -cp.hl + 3, -cp.hl + 15);
+    P.tly = (ly >= 0 ? 1.f : -1.f) * (cp.hw - 4);
     P.holdupTgt = -1;
     P.lassoOut = false;
-    P.pos = roof(ti, k);
-    sfx(SFX_coin, 0.4f, 1);
-    ui_msg(TextFormat("All aboard %s. E gets you off at the next stop.", TNAME[ti]));
-    ui_hint(20, "Riding the train: you can shoot from the roof. Press E at a station to get off, or jump while it's moving - it hurts.");
+    P.vel = (Vector2){0, 0};
+    P.pos = car_world(&cp, P.tlx, P.tly);
+    if (moving) dust_puff(P.pos, 4, 30);
+    if (ti == 2) {
+        crime(CR_TRAIN, P.pos);
+        gold_alarm();
+        ui_msg("You're aboard the Gold Rush Special! Grab the gold and jump before she leaves.");
+        ui_hint(21, "The gold train: hold E in a gold car to grab bars, or in the vault car to crack the vault. The guards ride inside. Space jumps off.");
+    } else if (paying) ui_msg(TextFormat("All aboard %s. E gets you off at the next stop.", TNAME[ti]));
+    else ui_msg(TextFormat(moving ? "You swing aboard %s." : "You climb aboard %s.", TNAME[ti]));
+    ui_hint(20, "Aboard a train: walk through the cars with WASD, out through the end doors. Space jumps off, which hurts if she's moving. E gets you off at a station.");
 }
 
 void train_alight(void) {
@@ -540,16 +631,14 @@ void train_alight(void) {
     int ti = P.train;
     Train *t = &trains[ti];
     CarPos cp = car_pos(ti, P.tcar);
-    Vector2 tn;
-    route_pos(t, car_front_u(ti, P.tcar), &tn, NULL);
-    Vector2 side = {-tn.y, tn.x};
-    // step down onto the platform if there is one, else whichever side is clear
-    Vector2 best = cp.c;
+    float pref = P.tly >= 0 ? 1.f : -1.f;
+    Vector2 best = car_world(&cp, P.tlx, pref * (cp.hw + 11));
     float bs = -1;
-    for (int sg = -1; sg <= 1; sg += 2) {
-        Vector2 q = Vector2Add(cp.c, Vector2Scale(side, sg * 22.f));
+    for (int k = 0; k < 2; k++) {
+        float sg = k ? -pref : pref;
+        Vector2 q = car_world(&cp, P.tlx, sg * (cp.hw + 11));
         int tx = (int)floorf(q.x / TILE), ty = (int)floorf(q.y / TILE);
-        float sc = (tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H && ter[ty][tx] == T_BOARD) ? 2 : 1;
+        float sc = (tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H && ter[ty][tx] == T_BOARD) ? 3 : 2 - k;
         if (blocked_at(q, 4)) sc = 0;
         if (sc > bs) { bs = sc; best = q; }
     }
@@ -569,28 +658,223 @@ void train_drop_rider(void) {
     if (P.train < 0) return;
     CarPos cp = car_pos(P.train, P.tcar);
     P.train = -1;
-    P.pos = find_free((Vector2){cp.c.x, cp.c.y + 24}, 60);
+    P.pos = find_free(car_world(&cp, P.tlx, (P.tly >= 0 ? 1 : -1) * (cp.hw + 12)), 60);
 }
 
 bool train_riding_moving(void) { return P.train >= 0 && trains[P.train].spd > 12; }
 
-float train_rider_key(void) {
-    if (P.train < 0) return P.pos.y;
-    CarPos cp = car_pos(P.train, P.tcar);
-    return cp.key + 0.5f;
+float train_rider_key(void) { return P.pos.y; }
+
+void train_ride_input(Vector2 in, float dt) {
+    if (P.train < 0) return;
+    if (kpress(KEY_SPACE)) { train_alight(); return; }
+    int ti = P.train;
+    CarPos cp = car_pos(ti, P.tcar);
+    if (Vector2Length(in) > 1) in = Vector2Normalize(in);
+    float spd = 48;
+    P.tlx += Vector2DotProduct(in, cp.dir) * spd * dt;
+    P.tly += Vector2DotProduct(in, cp.perp) * spd * dt;
+    P.tly = clampf(P.tly, -(cp.hw - 4), cp.hw - 4);
+    float front = P.tcar == 0 ? -cp.hl + 16 : cp.hl - 3;
+    if (P.tlx > front) {
+        if (P.tcar > 0 && P.tcar - 1 != 0) { P.tcar--; CarPos np = car_pos(ti, P.tcar); P.tlx = -np.hl + 4; }
+        else if (P.tcar == 1) { P.tcar = 0; CarPos np = car_pos(ti, 0); P.tlx = -np.hl + 4; }
+        else P.tlx = front;
+    } else if (P.tlx < -cp.hl + 3) {
+        if (P.tcar < NCARS[ti] - 1) { P.tcar++; CarPos np = car_pos(ti, P.tcar); P.tlx = (P.tcar == 0 ? -np.hl + 15 : np.hl - 4); }
+        else P.tlx = -cp.hl + 3;
+    }
+    P.vel = Vector2Scale(in, spd);
+}
+
+// ---------------------------------------------------------------- the Gold Rush Special
+static void gold_guards(void) {
+    static const struct { short type, car; float lx, ly; const char *name; } GD[] = {
+        {AT_GUARD, 1, -12, 3, "Railroad guard"}, {AT_DEPUTY, 1, 13, -3, "Railroad guard"}, {AT_GUARD, 4, -6, 2, "Vault guard"}, {AT_MARSHAL, 6, 5, 0, "Railroad detective"},
+    };
+    ntg = 0;
+    for (int i = 0; i < 4; i++) {
+        CarPos cp = car_pos(2, GD[i].car);
+        int ai = actor_spawn(GD[i].type, car_world(&cp, GD[i].lx, GD[i].ly));
+        if (ai < 0) continue;
+        snprintf(act[ai].name, sizeof act[ai].name, "%s", GD[i].name);
+        tg[ntg++] = (TrainGuard){(short)ai, GD[i].car, GD[i].lx, GD[i].ly};
+    }
+}
+
+static void gold_start(void) {
+    Train *g = &trains[2];
+    memset(g, 0, sizeof *g);
+    g->on = true; g->kind = 2; g->dir = 1;
+    g->u = -train_len(2) - 40;
+    g->spd = 70;
+    g->atStop = g->leftStop = -1;
+    for (int k = 0; k < NCARS[2]; k++) goldLeft[k] = CARS[2][k] == CK_GOLD ? 6 : 0;
+    vaultDone = false;
+    // the line is cleared for her: the local waits in the yard, the express up in the hills
+    if (trains[0].on) { localHeld = true; trains[0].on = false; trains[0].inZone = false; }
+    trains[1].offT = 1e8f;
+    trackTok = -1;
+    gold_guards();
+    ui_banner("THE GOLD RUSH SPECIAL", "Three laps of the railroad, then she's gone east. She won't stop for anybody.");
+    sfx(SFX_train_whistle, 0.5f, 0.84f);
+}
+
+static void gold_end(void) {
+    if (P.train == 2) train_alight();
+    trains[2].on = false;
+    for (int i = 0; i < ntg; i++) if (tg[i].a >= 0 && act[tg[i].a].on && act[tg[i].a].alive) act[tg[i].a].on = false;
+    ntg = 0;
+    if (localHeld) { trains[0].on = true; trains[0].spd = 0; trains[0].wait = 4; trains[0].atStop = -1; localHeld = false; }
+    trains[1].offT = 20 + (float)(rand() % 40);
+    ui_msg("The Gold Rush Special is gone east.");
+}
+
+static bool gold_can_start(void) {
+    if (trains[1].on && trains[1].offT <= 0) return false;
+    if (P.train == 0 || P.train == 1) return false;
+    if (trains[0].on)
+        for (int k = 0; k < NCARS[0]; k++) { CarPos cp = car_pos(0, k); if (on_screen(cp.c, 120)) return false; }
+    return true;
+}
+
+static void gold_schedule(void) {
+    int day = (int)G.day;
+    if (day % 2 != 1) return;
+    if (G.clock >= 6 && G.clock < 13 && goldToldDay != day) {
+        goldToldDay = day;
+        ui_msg("Word on the wire: the Gold Rush Special runs today at one o'clock. Three laps of the railroad, then she's gone.");
+    }
+    // from noon the express is kept up in the hills once it's off the line, so the line is clear for her
+    if (!trains[2].on && goldRanDay != day && G.clock >= 12 && G.clock < 16 && trains[1].on && trains[1].offT > 0) trains[1].offT = fmaxf(trains[1].offT, 20);
+    if (!trains[2].on && G.clock >= 13 && G.clock < 16 && goldRanDay != day && gold_can_start()) { goldRanDay = day; gold_start(); }
+}
+
+void gold_force_start(void) {
+    if (!routesReady) trains_spawn();
+    if (trains[2].on) return;
+    if (P.train == 0 || P.train == 1) train_drop_rider();
+    if (trains[1].on && trains[1].offT <= 0) { trains[1].u = -train_len(1) - 40; trains[1].spd = 0; }
+    goldRanDay = (int)G.day;
+    gold_start();
+}
+
+// the guards ride inside: they move about their car, and the car carries them
+static void guards_before(void) {
+    for (int i = 0; i < ntg; i++) {
+        if (tg[i].a < 0) continue;
+        Actor *a = &act[tg[i].a];
+        if (!a->on || !a->alive || a->state == AS_TIED || a->state == AS_CARRIED || a->state == AS_DOWN || a->state == AS_DEAD) { tg[i].a = -1; continue; }
+        CarPos cp = car_pos(2, tg[i].car);
+        float lx, ly;
+        car_local(&cp, a->pos, &lx, &ly);
+        tg[i].lx = clampf(lx, -cp.hl + 4, cp.hl - 4);
+        tg[i].ly = clampf(ly, -(cp.hw - 4), cp.hw - 4);
+    }
+}
+
+static void guards_after(void) {
+    for (int i = 0; i < ntg; i++) {
+        if (tg[i].a < 0) continue;
+        CarPos cp = car_pos(2, tg[i].car);
+        act[tg[i].a].pos = car_world(&cp, tg[i].lx, tg[i].ly);
+        act[tg[i].a].knock = (Vector2){0, 0};
+    }
+}
+
+int train_loot_kind(int *left) {
+    if (P.train < 0) return 0;
+    int kind = CARS[P.train][P.tcar];
+    if (P.train == 2 && kind == CK_GOLD && goldLeft[P.tcar] > 0) { if (left) *left = goldLeft[P.tcar]; return 1; }
+    if (P.train == 2 && kind == CK_VAULT && !vaultDone) return 2;
+    if (P.train == 1 && kind == CK_EXPRESS && !boxDone) return 3;
+    return 0;
+}
+
+void train_grab_gold(void) {
+    int left;
+    if (train_loot_kind(&left) != 1) return;
+    goldLeft[P.tcar]--;
+    P.gold++;
+    loot_add(120);
+    dnum_text(P.pos, "Gold bar", rgba(255, 226, 90, 255));
+    sfx(SFX_coins, 0.5f, 0.8f);
+    if (goldLeft[P.tcar] == 0) ui_msg("That car's picked clean.");
+}
+
+void train_crack_vault(void) {
+    int k = train_loot_kind(NULL);
+    float m = 1 + 0.05f * outlaw_rank_i();
+    if (k == 2) {
+        vaultDone = true;
+        int amt = (int)(irange(520, 820) * m);
+        P.money += amt; P.gold += 3;
+        loot_add(amt + 360);
+        dnum_text(P.pos, TextFormat("+$%d and 3 gold bars", amt), rgba(255, 226, 90, 255));
+        sfx(SFX_coins, 0.7f, 0.7f);
+        heist_done(5);
+    } else if (k == 3) {
+        boxDone = true;
+        int amt = (int)(irange(180, 320) * m);
+        P.money += amt;
+        loot_add(amt);
+        crime(CR_TRAIN, P.pos);
+        dnum_text(P.pos, TextFormat("+$%d", amt), rgba(255, 226, 90, 255));
+        sfx(SFX_coins, 0.6f, 0.8f);
+        ui_msg("The express strongbox breaks open.");
+    }
+}
+
+const char *gold_hud(void) {
+    if (trains[2].on) {
+        Train *g = &trains[2];
+        if (g->u < 0) return "THE GOLD RUSH SPECIAL - coming out of the west tunnel";
+        if (g->u > sA1 + GOLD_LAPS * rlLen[1] + (GOLD_LAPS - 1) * routeA) return "THE GOLD RUSH SPECIAL - heading east out of the territory";
+        int lap = g->u < sA1 ? 1 : 1 + (int)((g->u - sA1) / (rlLen[1] + routeA));
+        if (lap > GOLD_LAPS) lap = GOLD_LAPS;
+        return TextFormat("THE GOLD RUSH SPECIAL - lap %d of %d", lap, GOLD_LAPS);
+    }
+    int day = (int)G.day;
+    if (day % 2 == 1 && G.clock >= 6 && G.clock < 13) return "Gold Rush Special due at one o'clock";
+    return NULL;
+}
+
+void gold_debug(void) {
+    Train *g = &trains[2];
+    int alive = 0;
+    for (int i = 0; i < ntg; i++) alive += tg[i].a >= 0 && act[tg[i].a].on && act[tg[i].a].alive;
+    CarPos lp = car_pos(2, 0);
+    fprintf(stderr, "GOLD on %d u %.0f of %.0f spd %.0f at %.1f,%.1f guards %d gold %d,%d,%d vault %d local %d express off %.0f rider %d car %d day %.3f clock %.2f ran %d can %d hud '%s'\n", g->on, g->u, gold_len(), g->spd,
+            lp.f.x / TILE, lp.f.y / TILE, alive, goldLeft[2], goldLeft[3], goldLeft[5], vaultDone, trains[0].on, trains[1].offT, P.train, P.tcar, G.day, G.clock, goldRanDay, gold_can_start(), gold_hud() ? gold_hud() : "");
+}
+
+void train_tp_beside(int ti, int k, int side) {
+    if (ti < 0 || ti >= NTRAIN || k < 0 || k >= NCARS[ti] || !trains[ti].on) return;
+    CarPos cp = car_pos(ti, k);
+    P.pos = find_free(car_world(&cp, 0, (side ? -1 : 1) * (cp.hw + 12)), 30);
+    update_camera(0, true);
+}
+
+void gold_tp(int car) {
+    if (!trains[2].on || car < 0 || car >= NCARS[2]) return;
+    CarPos cp = car_pos(2, car);
+    P.pos = find_free(car_world(&cp, 0, cp.hw + 13), 30);
+    update_camera(0, true);
 }
 
 // ---------------------------------------------------------------- the frame
 void trains_update(float dt) {
     if (!worldReady || G.state != ST_PLAY) return;
     if (!routesReady) { trains_spawn(); if (!routesReady) return; }
-    for (int i = 0; i < NTRAIN; i++) if (trains[i].on) { step(i, dt); hit_things(i, dt); effects(i, dt); }
+    gold_schedule();
+    guards_before();
+    for (int i = 0; i < NTRAIN; i++) if (trains[i].on) { step(i, dt); if (trains[i].on) { hit_things(i, dt); effects(i, dt); } }
+    guards_after();
     // whoever stands in the way gets shouldered aside, and the engineer leans on the whistle
     for (int i = 0; i < NTRAIN; i++) {
         Train *t = &trains[i];
-        if (!t->on || t->offT > 0 || t->spd < 20) continue;
-        Vector2 tn;
-        Vector2 ahead = route_pos(t, t->u + 140, &tn, NULL);
+        if (!train_out(i) || t->spd < 20) continue;
+        Vector2 ahead = route_pos(t, t->u + 140, NULL, NULL);
         if (P.train < 0 && vdist(ahead, P.pos) < 100 && !in_tunnel(ahead)) whistle(t, car_pos(i, 0).f, 0.85f);
         int tx = (int)floorf(ahead.x / TILE), ty = (int)floorf(ahead.y / TILE);
         if (tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H && (tfl[ty][tx] & TF_ROAD) && !(tfl[ty][tx] & TF_TOWN)) whistle(t, car_pos(i, 0).f, 0.6f);
@@ -598,20 +882,24 @@ void trains_update(float dt) {
     if (P.train >= 0) {
         if (!trains[P.train].on) P.train = -1;
         else {
-            P.pos = roof(P.train, P.tcar);
-            P.vel = (Vector2){0, 0};
             Train *t = &trains[P.train];
-            if (t->wait > 0 && t->atStop >= 0 && t->wait > 13.5f - dt) {
-                const RailStation *st = &RSTA[t->atStop];
-                ui_msg(TextFormat("%s. Press E to get off.", st->name));
-            }
+            CarPos cp = car_pos(P.train, P.tcar);
+            P.pos = car_world(&cp, P.tlx, P.tly);
+            // nobody rides into the hills: off before the tunnel
+            if (in_tunnel(route_pos(t, car_front_u(P.train, P.tcar) + 75, NULL, NULL))) { train_alight(); ui_msg("You jump clear before the tunnel."); }
+            else if (t->wait > 0 && t->atStop >= 0 && t->wait > 13.5f - dt) ui_msg(TextFormat("%s. Press E to get off.", RSTA[t->atStop].name));
         }
     } else if (!P.dead) {
         if (P.horse >= 0) { if (push_out(&horses[P.horse].pos, 6, -1)) P.pos = horses[P.horse].pos; }
         else if (P.veh >= 0) { if (push_out(&veh[P.veh].pos, 9, -1)) P.pos = veh[P.veh].pos; }
         else push_out(&P.pos, 4, -1);
     }
-    for (int i = 0; i < MAX_ACT; i++) if (act[i].on && act[i].state != AS_CARRIED && on_screen(act[i].pos, 200)) push_out(&act[i].pos, 4, -1);
+    for (int i = 0; i < MAX_ACT; i++) {
+        if (!act[i].on || act[i].state == AS_CARRIED || !on_screen(act[i].pos, 200)) continue;
+        bool rider = false;
+        for (int g = 0; g < ntg; g++) if (tg[g].a == i) rider = true;
+        if (!rider) push_out(&act[i].pos, 4, -1);
+    }
     for (int i = 0; i < MAX_HORSE; i++) if (horses[i].on && horses[i].rider == -1 && on_screen(horses[i].pos, 200)) push_out(&horses[i].pos, 6, -1);
     for (int i = 0; i < MAX_VEH; i++) if (veh[i].on && i != P.veh && on_screen(veh[i].pos, 300)) push_out(&veh[i].pos, 9, -1);
     if (TRL.on && on_screen(TRL.pos, 200)) push_out(&TRL.pos, 5, -1);
@@ -621,7 +909,7 @@ void trains_update(float dt) {
 void trains_queue(void) {
     if (!routesReady) return;
     for (int ti = 0; ti < NTRAIN; ti++) {
-        if (!trains[ti].on || trains[ti].offT > 0) continue;
+        if (!train_out(ti) || ti == P.train) continue;
         for (int k = 0; k < NCARS[ti]; k++) {
             CarPos cp = car_pos(ti, k);
             if (car_hidden(&cp) || !on_screen(cp.c, 90)) continue;
@@ -630,30 +918,63 @@ void trains_queue(void) {
     }
 }
 
+static int gold_fill(int ti, int k) { int n = ti == 2 ? goldLeft[k] : 6; return n >= 4 ? 0 : n >= 1 ? 1 : 2; }
+
 void train_car_draw(int idx) {
     int ti = idx / 8, k = idx % 8;
     if (ti >= NTRAIN || k >= NCARS[ti]) return;
     CarPos cp = car_pos(ti, k);
     int kind = CARS[ti][k];
     if (!cp.vert) {
-        int id = kind == CK_LOCO ? SP_P_LOCO : kind == CK_PASS ? SP_P_PASSCAR : kind == CK_EXPRESS ? SP_TRAINX : SP_P_BOXCAR;
-        spr(SP_SHADOW + 3, cp.c.x, cp.c.y + 8, false, rgba(255, 255, 255, 70));
-        spr(id, cp.c.x, cp.c.y + 7, kind == CK_LOCO ? !cp.east : false, WHITE);
+        int id = kind == CK_LOCO ? SP_P_LOCO : kind == CK_PASS ? SP_P_PASSCAR : kind == CK_EXPRESS ? SP_TRAINX : kind == CK_GOLD ? SP_GOLDH + gold_fill(ti, k)
+               : kind == CK_VAULT ? SP_GOLDH + 3 : kind == CK_CABOOSE ? SP_GOLDH + 4 : SP_P_BOXCAR;
+        float rot = cp.east ? cp.ang : cp.ang - PI;
+        while (rot > PI) rot -= 2 * PI;
+        while (rot < -PI) rot += 2 * PI;
+        const SprRect *s = &SPR[id];
+        if (fabsf(rot) < 0.03f) spr(SP_SHADOW + 3, cp.c.x, cp.c.y + 8, false, rgba(255, 255, 255, 70));
+        spr_turn(id, cp.c.x, cp.c.y, !cp.east, (float)s->px, (float)(s->h - 1 - 7), rot * RAD2DEG, WHITE);
         return;
     }
-    int id = kind == CK_LOCO ? SP_TRAINV + (cp.south ? 0 : 1) : SP_TRAINV + (kind == CK_BOX ? 2 : kind == CK_PASS ? 3 : 4);
-    float by = fmaxf(cp.f.y, cp.r.y) + 1;
-    // half into a tunnel: only what is still outside the hill shows
+    int id = kind == CK_LOCO ? SP_TRAINV + (cp.south ? 0 : 1) : kind == CK_GOLD ? SP_GOLDV + gold_fill(ti, k) : kind == CK_VAULT ? SP_GOLDV + 3 : kind == CK_CABOOSE ? SP_GOLDV + 4
+           : SP_TRAINV + (kind == CK_BOX ? 2 : kind == CK_PASS ? 3 : 4);
     const SprRect *s = &SPR[id];
-    float top = by - s->py;
-    int skip = 0;
+    float foot = clen(kind) - 2;
+    // half into a tunnel: only what is still outside the hill shows
     for (int i = 0; i < 2; i++) {
         float x = rportal[i].x * TILE + 8.f, yc = (rportal[i].y + 1) * TILE;
-        if (fabsf(cp.c.x - x) < 14 && fminf(cp.f.y, cp.r.y) < yc) skip = (int)(yc - (kind == CK_LOCO ? 19 : 17) - top);
+        if (fabsf(cp.c.x - x) < 14 && fminf(cp.f.y, cp.r.y) < yc) {
+            float by = fmaxf(cp.f.y, cp.r.y) + 1, top = by - s->py;
+            int skip = (int)(yc - (kind == CK_LOCO ? 19 : 17) - top);
+            if (skip >= s->h) return;
+            spr_crop_top(id, cp.c.x, by, false, skip, WHITE);
+            return;
+        }
     }
-    if (skip <= 0) { spr(id, cp.c.x, by, false, WHITE); return; }
-    if (skip >= s->h) return;
-    spr_crop_top(id, cp.c.x, by, false, skip, WHITE);
+    float rot = cp.south ? cp.ang - PI / 2 : cp.ang + PI / 2;
+    while (rot > PI) rot -= 2 * PI;
+    while (rot < -PI) rot += 2 * PI;
+    spr_turn(id, cp.c.x, cp.c.y, false, (float)s->px, (float)(s->h - 1) - foot / 2, rot * RAD2DEG, WHITE);
+}
+
+// the train you ride shows its insides: floor plans that turn with the cars
+void train_draw_interiors(void) {
+    if (P.train < 0 || !trains[P.train].on) return;
+    int ti = P.train;
+    for (int k = 0; k < NCARS[ti]; k++) {
+        CarPos cp = car_pos(ti, k);
+        if (car_hidden(&cp) || !on_screen(cp.c, 90)) continue;
+        int kind = CARS[ti][k];
+        int id = SP_TRAININ + (kind == CK_LOCO ? 0 : kind == CK_BOX ? 1 : kind == CK_PASS ? 2 : kind == CK_EXPRESS ? 3 : kind == CK_GOLD ? 4 + gold_fill(ti, k) : kind == CK_VAULT ? 7 : 8);
+        const SprRect *s = &SPR[id];
+        spr_turn(id, cp.c.x, cp.c.y, false, s->w * 0.5f, s->h * 0.5f, cp.ang * RAD2DEG, WHITE);
+        if (k + 1 < NCARS[ti]) {
+            CarPos np = car_pos(ti, k + 1);
+            Vector2 a = car_world(&cp, -cp.hl - 1, 0), b = car_world(&np, np.hl + 1, 0);
+            Vector2 m = Vector2Lerp(a, b, 0.5f);
+            DrawRectanglePro((Rectangle){roundf(m.x - icam.x), roundf(m.y - icam.y), 6, 8}, (Vector2){3, 4}, cp.ang * RAD2DEG, rgba(60, 44, 30, 255));
+        }
+    }
 }
 
 // the bends are drawn, not tiled: gravel, ties, then the two rails
@@ -708,28 +1029,32 @@ int rail_portal_at(int tx, int ty) {
 // ---------------------------------------------------------------- maps and debugging
 void trains_map(float mx, float my, float sc) {
     for (int ti = 0; ti < NTRAIN; ti++) {
-        if (!trains[ti].on || trains[ti].offT > 0) continue;
+        if (!train_out(ti)) continue;
         CarPos cp = car_pos(ti, 0);
         if (car_hidden(&cp)) continue;
         int x = (int)(mx + cp.c.x / TILE * sc), y = (int)(my + cp.c.y / TILE * sc);
         DrawRectangle(x - 2, y - 2, 5, 4, rgba(20, 12, 28, 255));
-        DrawRectangle(x - 1, y - 1, 3, 2, ti ? rgba(255, 214, 90, 255) : rgba(240, 240, 240, 255));
+        DrawRectangle(x - 1, y - 1, 3, 2, ti == 2 ? rgba(255, 214, 60, 255) : ti ? rgba(240, 180, 120, 255) : rgba(240, 240, 240, 255));
+        if (ti == 2) DrawRectangleLines(x - 3, y - 3, 7, 6, rgba(255, 214, 60, 255));
     }
 }
 
-// closest the two trains' cars come to each other, both out in the open
+// closest the trains' cars come to each other, out in the open
 float trains_gap(void) {
     float best = 1e9f;
-    if (!trains[0].on || !trains[1].on || trains[1].offT > 0) return best;
-    for (int a = 0; a < NCARS[0]; a++) {
-        CarPos pa = car_pos(0, a);
-        if (car_hidden(&pa)) continue;
-        for (int b = 0; b < NCARS[1]; b++) {
-            CarPos pb = car_pos(1, b);
-            if (car_hidden(&pb)) continue;
-            best = fminf(best, vdist(pa.c, pb.c));
+    for (int ta = 0; ta < NTRAIN; ta++)
+        for (int tb = ta + 1; tb < NTRAIN; tb++) {
+            if (!train_out(ta) || !train_out(tb)) continue;
+            for (int a = 0; a < NCARS[ta]; a++) {
+                CarPos pa = car_pos(ta, a);
+                if (car_hidden(&pa)) continue;
+                for (int b = 0; b < NCARS[tb]; b++) {
+                    CarPos pb = car_pos(tb, b);
+                    if (car_hidden(&pb)) continue;
+                    best = fminf(best, vdist(pa.c, pb.c));
+                }
+            }
         }
-    }
     return best;
 }
 
@@ -750,5 +1075,5 @@ void trains_tp(int ti, float u) {
     trains[ti].wait = 0;
 }
 
-float train_route_len(int ti) { return ti == 0 ? routeLocal : rlLen[0]; }
+float train_route_len(int ti) { return ti == 0 ? routeLocal : ti == 2 ? gold_len() : rlLen[0]; }
 float train_stop_u(int ti, int dir, int k) { int di = dir > 0 ? 0 : 1; return k < nstop[ti][di] ? stopU[ti][di][k] : -1; }

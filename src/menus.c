@@ -140,7 +140,7 @@ static void build(void) {
         add(IK_AMMO_P, 1, pr(17), "Crate of pistol rounds x60", "For the guns that never stop.", true);
         add(IK_AMMO_R, 1, pr(21), "Crate of rifle rounds x40", "A belt's worth, near enough.", true);
         add(IK_AMMO_S, 1, pr(21), "Crate of shells x30", "Feeds a drum twice and a half.", true);
-        if (t == TN_PERDITION || t == TN_HOLE || P.owned[WP_BRIMSTONE]) {
+        if (t >= 0 && towns[t].lawless) {
             add(IK_AMMO_X, 0, pr(54), "Explosive rounds x30", TextFormat("For the Brimstone. You have %d.", P.ammo[AM_BOOM]), true);
             add(IK_AMMO_X, 1, pr(240), "Belt of explosive rounds x150", "A full belt. Stand well back.", true);
         }
@@ -188,6 +188,10 @@ static void build(void) {
             int v = (int)(BREED[h->breed].price * 0.45f * (0.5f + 0.5f * h->hp / fmaxf(1, h->hpMax)));
             add(IK_SELLHORSE, 0, -(v < 15 ? 15 : v), TextFormat("Sell my %s", BREED[h->breed].name), "Cash in hand. You walk out of here.", true);
         }
+        if (t >= 0 && towns[t].lawless) {
+            bool haveV = P.myVeh >= 0 && veh[P.myVeh].on;
+            add(IK_VEH, VK_DUNE, pr(VDEF[VK_DUNE].price), VDEF[VK_DUNE].name, TextFormat("%s  Top speed %d, on any ground.", VDEF[VK_DUNE].desc, (int)VDEF[VK_DUNE].top), !(haveV && veh[P.myVeh].kind == VK_DUNE));
+        }
         add_carts();
     } break;
     case RO_GARAGE: {
@@ -227,7 +231,7 @@ static void build(void) {
         add(IK_KNIVES, 0, pr(8), "Throwing knives x3", TextFormat("You have %d.", P.knives), true);
         add(IK_TONIC, 0, pr(8), "Health tonic", TextFormat("You have %d.", P.tonics), true);
         if (G.bounty >= 1) add(IK_BRIBE, 0, (int)ceilf(G.bounty * 1.3f), "Make my posters disappear", t == TN_HOLE ? "A rider takes the money to a friend at the telegraph office tonight." : "A man at the telegraph office owes Whisper a favor.", true);
-        if (notorious() && t != TN_HOLE) add(IK_PARDON, 0, pardon_price(), "Buy a governor's pardon", "Your slate wiped clean. The law forgets your face - and the gangs forget your name.", true);
+        if (pardon_needed()) add(IK_PARDON, 0, pardon_price(), "Buy a governor's pardon", "Your name squared with the law: the price on your head, your bad name and your notoriety, all gone. The gangs forget you too. You're Neutral again.", G.heat <= 0);
         break;
     case RO_SHERIFF:
         snprintf(uiTitle, sizeof uiTitle, t == TN_FORT ? "U.S. MARSHAL" : "SHERIFF'S OFFICE");
@@ -435,7 +439,7 @@ static void buy(int idx) {
     case IK_TURNIN: ui_close(); bounty_turn_in(t); return;
     case IK_PAYBOUNTY: law_pay(); charge = false; ui_msg("Your name is clear. Keep it that way."); break;
     case IK_BRIBE: G.bounty = 0; ui_msg("\"What posters?\""); break;
-    case IK_PARDON: G.pardonLoot = G.loot; G.bounty = 0; law_clear(); ui_banner("PARDONED", "Signed and sealed in Fort Caldwell"); ui_msg("\"The governor owed a man who owed me. You're nobody again.\""); break;
+    case IK_PARDON: G.pardonLoot = G.loot; G.bounty = 0; if (G.honor < 0) G.honor = 0; law_clear(); ui_banner("PARDONED", "The law doesn't care about you now. Neutral."); ui_msg("\"The governor owed a man who owed me. You're nobody again.\""); break;
     case IK_BOARD: G.ui = UI_BOARD; G.uiSel = 0; return;
     case IK_NEXT: ui_close(); say1(t == TN_GULCH ? "Sheriff Holt" : "Sheriff", CH_SHERIFF, objective_text()[0] ? objective_text() : "Nothing on my desk. Check the board, or go make the roads safer."); return;
     case IK_SELLGOLD: P.gold--; break;

@@ -2,15 +2,16 @@
 
 Bounty bounties[MAX_BOUNTY];
 const char *CHAPTER_NAME[NCHAPTER] = {"Small Fry", "Short Fuse", "Mad Dog", "Last Rites", "Iron and Salt", "Snake Eyes", "The Vulture"};
-const char *HEIST_NAME[NHEIST] = {"Easy Money", "Stand and Deliver", "Small Town Savings", "Copper Kings", "The Big One"};
+const char *HEIST_NAME[NHEIST] = {"Easy Money", "Stand and Deliver", "Small Town Savings", "Copper Kings", "The Big One", "Gold Fever"};
 const char *HEIST_DESC[NHEIST] = {
     "Stick up the Dry Gulch general store. Aim at the keeper and press F.",
     "Shoot at a stagecoach to stop it, drop the messengers, then loot the strongbox.",
     "Empty both safes in the Dry Gulch bank. The vault door needs dynamite.",
     "Crack the vault of the Copperhead bank.",
     "First National of San Lazaro. Five safes and half the lawmen in the territory.",
+    "Board the Gold Rush Special while she's rolling and crack her vault.",
 };
-static const int HEIST_BONUS[NHEIST] = {40, 120, 250, 500, 1500};
+static const int HEIST_BONUS[NHEIST] = {40, 120, 250, 500, 1500, 800};
 
 static const struct { unsigned char type; short reward; const char *crime, *where; } CH[NCHAPTER] = {
     {AT_PETE, 60, "Horse theft, scouting for the Vulture Gang", "Rustler's Gulch (south)"},

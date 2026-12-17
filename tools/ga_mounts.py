@@ -159,7 +159,44 @@ def veh_coach(f):
     paste(o, outline(wheel(11, True, yl, f)), 27, 19)
     return o
 
-VEH = [("BUGGY", veh_buggy, (-1, -14)), ("MOTOR", veh_motor, (1, -14)), ("RUNABOUT", veh_runabout, (-2, -13)), ("WAR", veh_war, (2, -22)), ("COACH", veh_coach, (17, -18))]
+def knobby(d, f):
+    im = new(d, d)
+    ell(im, 0, 0, d - 1, d - 1, hx("1e1a22"))
+    ell(im, 2, 2, d - 3, d - 3, hx("34303a"))
+    c = (d - 1) / 2
+    p = im.load()
+    for k in range(12):
+        a = k * math.pi / 6 + f * math.pi / 12
+        x, y = int(round(c + math.cos(a) * c)), int(round(c + math.sin(a) * c))
+        if 0 <= x < d and 0 <= y < d: p[x, y] = hx("4e4a56")
+    for k in range(3):
+        a = k * 2 * math.pi / 3 + f * math.pi / 3
+        line(im, [(c + math.cos(a) * 1.5, c + math.sin(a) * 1.5), (c + math.cos(a) * (c - 3), c + math.sin(a) * (c - 3))], hx("6a6a76"))
+    ell(im, c - 2, c - 2, c + 2, c + 2, hx("9a9aa6"))
+    p[int(round(c)), int(round(c))] = hx("3a3440")
+    return im
+
+def veh_dune(f):
+    im = new(36, 24)
+    tube, tubel = hx("2a2630"), hx("5a5666")
+    bod, bodd, bodl = hx("b8642a"), hx("7a3e18"), hx("e08a40")
+    poly(im, [(7, 13), (27, 13), (31, 15), (30, 18), (8, 18), (5, 16)], bod)
+    line(im, [(7, 13), (27, 13)], bodl); line(im, [(8, 18), (30, 18)], bodd)
+    line(im, [(9, 13), (12, 3)], tube); line(im, [(12, 3), (21, 3)], tube); line(im, [(21, 3), (26, 13)], tube)
+    line(im, [(10, 12), (13, 4)], tubel); line(im, [(13, 2), (20, 2)], tubel)
+    line(im, [(16, 3), (16, 13)], tube)
+    rect(im, 1, 10, 7, 14, hx("4a4a56")); rect(im, 1, 10, 7, 10, hx("8a8a96")); rect(im, 2, 12, 6, 12, hx("2a2430"))
+    line(im, [(2, 9), (1, 4)], hx("6a6a76")); im.putpixel((1, 4), hx("2a2430"))
+    rect(im, 13, 8, 15, 13, hx("3a2416")); rect(im, 13, 8, 15, 8, hx("5a3a26"))
+    line(im, [(24, 13), (22, 8)], tube); rect(im, 21, 7, 23, 8, tube)
+    rect(im, 31, 15, 34, 16, tube); lampf(im, 31, 11)
+    for (x, y) in ((19, 15), (21, 15), (20, 16)): im.putpixel((x, y), hx("f0ece0"))
+    o = outline(im)
+    paste(o, outline(knobby(13, f)), 0, 11)
+    paste(o, outline(knobby(12, f)), 23, 12)
+    return o
+
+VEH = [("BUGGY", veh_buggy, (-1, -14)), ("MOTOR", veh_motor, (1, -14)), ("RUNABOUT", veh_runabout, (-2, -13)), ("WAR", veh_war, (2, -22)), ("COACH", veh_coach, (17, -18)), ("DUNE", veh_dune, (-4, -13))]
 for key, fn, seat in VEH:
     group(f"V_{key}", [fn(0), fn(1)], "bc")
 defines.append("enum { " + ", ".join(f"VK_{k}" for k, _, _ in VEH) + ", VK_COUNT };")

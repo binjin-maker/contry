@@ -7,7 +7,7 @@
 #define MKDIR(p) mkdir(p, 0755)
 #endif
 
-Settings SV = {0.7f, 0.8f, 1, 0, 0, 1};
+Settings SV = {0.7f, 0.8f, 1, 0, 0, 1, 1};
 static char dirPath[420];
 static char crimeStore[MAX_BOUNTY][48];
 
@@ -39,7 +39,7 @@ void settings_apply(void) {
 void settings_write(void) {
     FILE *f = fopen(file("settings.txt"), "w");
     if (!f) return;
-    fprintf(f, "music=%.2f\nsfx=%.2f\nshake=%d\nfullscreen=%d\nautoreload=%d\n", SV.volMusic, SV.volSfx, SV.shake, SV.fullscreen, SV.autoReload);
+    fprintf(f, "music=%.2f\nsfx=%.2f\nshake=%d\nfullscreen=%d\nautoreload=%d\nblind=%d\n", SV.volMusic, SV.volSfx, SV.shake, SV.fullscreen, SV.autoReload, SV.blind);
     fclose(f);
 }
 
@@ -54,6 +54,7 @@ void settings_read(void) {
         else if (!strcmp(k, "shake")) SV.shake = v != 0;
         else if (!strcmp(k, "fullscreen")) SV.fullscreen = v != 0;
         else if (!strcmp(k, "autoreload")) SV.autoReload = v != 0;
+        else if (!strcmp(k, "blind")) SV.blind = v != 0;
     }
     fclose(f);
 }

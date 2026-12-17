@@ -88,7 +88,7 @@ void minimap_draw(float x, float y, int size) {
         float ax = a->pos.x / TILE - sx, ay = a->pos.y / TILE - sy;
         if (ax < 1 || ay < 1 || ax > size - 1 || ay > size - 1) continue;
         if (a->flags & AF_TARGET) map_icon(MI_TARGET, x + ax, y + ay);
-        else if (actor_hostile(a) && (a->state == AS_FIGHT || a->state == AS_HUNT)) DrawRectangle((int)(x + ax) - 1, (int)(y + ay) - 1, 2, 2, a->faction == FA_LAW ? rgba(110, 170, 255, 255) : rgba(255, 70, 60, 255));
+        else if (actor_hostile(a) && (a->state == AS_FIGHT || a->state == AS_HUNT) && vdist(a->pos, P.pos) < 330 && sight_actor(i)) DrawRectangle((int)(x + ax) - 1, (int)(y + ay) - 1, 2, 2, a->faction == FA_LAW ? rgba(110, 170, 255, 255) : rgba(255, 70, 60, 255));
     }
     if (P.myHorse >= 0 && horses[P.myHorse].on && P.horse < 0) {
         float hx = horses[P.myHorse].pos.x / TILE - sx, hy = horses[P.myHorse].pos.y / TILE - sy;
@@ -230,16 +230,32 @@ void ui_hud(void) {
     stat_bar(8, 20 + oy, 1, P.eye, P.eyeMax, rgba(255, 176, 48, 255), false);
     stat_bar(8, 32 + oy, 2, P.stam < 0 ? 0 : P.stam, 100, rgba(110, 208, 112, 255), false);
     // money and law
-    panel(4, 47 + oy, 92, G.heat > 0 || G.bounty >= 1 ? 30 : 16, UI_BG, G.heat > 0 ? rgba(230, 70, 60, 255) : UI_BD);
+    bool wanted = G.heat > 0 || G.bounty >= 1;
+    panel(4, 47 + oy, 92, wanted ? 43 : 29, UI_BG, G.heat > 0 ? rgba(230, 70, 60, 255) : UI_BD);
     spr_ui(SP_ICON + 3, 8, 51 + oy, WHITE);
     text(TextFormat("%d", P.money), 18, 50 + oy, 10, rgba(140, 240, 140, 255));
     if (P.tonics > 0) { spr_ui(SP_PICK + PK_TONIC - 1, 62, 50 + oy, WHITE); text(TextFormat("%d", P.tonics), 71, 50 + oy, 10, UI_TXT); }
-    if (G.heat > 0 || G.bounty >= 1) {
+    if (wanted) {
         for (int i = 0; i < 5; i++) spr_ui(SP_WSTAR + (i < G.heat ? (((int)(gtime * 4) & 1) && G.seenT < 1 ? 2 : 0) : 1), 7 + i * 9, 63 + oy, WHITE);
         if (G.bounty >= 1) text(TextFormat("$%d", (int)G.bounty), 56, 63 + oy, 10, rgba(255, 110, 90, 255));
     }
-    if (P.masked) text(hooded() ? "HOODED" : masked_safe() ? "MASKED" : "MASKED - SEEN", 8, (G.heat > 0 || G.bounty >= 1 ? 80 : 66) + oy, 10, rgba(255, 120, 100, 255));
+    {
+        // how the law sees you right now
+        const char *ls; Color lc;
+        if (G.heat > 0) { ls = "HUNTED"; lc = rgba(255, 90, 70, 255); }
+        else if (masked_safe() && (G.bounty >= 1 || notorious())) { ls = "UNRECOGNIZED"; lc = rgba(150, 180, 230, 255); }
+        else if (notorious()) { ls = "NOTORIOUS"; lc = rgba(240, 96, 60, 255); }
+        else if (G.bounty >= 1) { ls = "WANTED"; lc = rgba(255, 160, 80, 255); }
+        else if (G.honor <= -30) { ls = "UNFRIENDLY"; lc = rgba(232, 200, 90, 255); }
+        else if (G.honor >= 35) { ls = "RESPECTED"; lc = rgba(140, 232, 140, 255); }
+        else { ls = "NEUTRAL"; lc = rgba(206, 200, 190, 255); }
+        float ly = (wanted ? 76 : 62) + oy;
+        text("LAW", 8, ly, 10, UI_DIM);
+        text(ls, 34, ly, 10, lc);
+    }
+    if (P.masked) text(hooded() ? (WEAR[P.wear[WR_MASK]].a == MK_GAS ? "GAS MASK" : "HOODED") : masked_safe() ? "MASKED" : "MASKED - SEEN", 8, (wanted ? 93 : 79) + oy, 10, rgba(255, 120, 100, 255));
     if (surrendering()) text_csh("HANDS UP - THE LAW IS COMING", VW / 2.f, 26, 10, rgba(255, 230, 160, 255));
+    { const char *gh = gold_hud(); if (gh) text_csh(gh, VW / 2.f, surrendering() ? 38 : 26, 10, rgba(255, 214, 80, 255)); }
     if (G.heat > 0 && G.seenT > 2) {
         float esc = law_escape_time();
         bar(VW / 2.f - 40, 6, 80, 6, 1 - G.seenT / esc, rgba(230, 70, 60, 255), rgba(54, 40, 44, 255));
@@ -386,7 +402,7 @@ void ui_cursor(void) {
     spr_ui(SP_CURSOR + (menu ? 1 : 0), mouseV.x - (menu ? 0 : 5), mouseV.y - (menu ? 0 : 5), WHITE);
 }
 
-static const char *SETN[NSETTINGS] = {"Music", "Sound", "Screen shake", "Fullscreen", "Auto reload"};
+static const char *SETN[NSETTINGS] = {"Music", "Sound", "Screen shake", "Fullscreen", "Auto reload", "Blind spots"};
 void ui_settings_draw(float x, float y, int sel) {
     for (int i = 0; i < NSETTINGS; i++) {
         Color c = i == sel ? UI_GOLD : UI_TXT;
@@ -395,7 +411,7 @@ void ui_settings_draw(float x, float y, int sel) {
             float v = i == 0 ? SV.volMusic : SV.volSfx;
             bar(x + 100, y + i * 16, 80, 9, v, rgba(230, 170, 70, 255), rgba(54, 40, 44, 255));
         } else {
-            int v = i == 2 ? SV.shake : i == 3 ? SV.fullscreen : SV.autoReload;
+            int v = i == 2 ? SV.shake : i == 3 ? SV.fullscreen : i == 4 ? SV.autoReload : SV.blind;
             text_sh(v ? "ON" : "OFF", x + 100, y + i * 16, 10, v ? rgba(160, 255, 160, 255) : UI_DIM);
         }
     }
@@ -428,7 +444,7 @@ int ui_settings_input(float x, float y, int sel) {
         sfx(SFX_menu_move, 0.5f, 1);
         settings_write();
     } else if (sel >= 2 && sel < NSETTINGS && (dir || ok)) {
-        int *v = sel == 2 ? &SV.shake : sel == 3 ? &SV.fullscreen : &SV.autoReload;
+        int *v = sel == 2 ? &SV.shake : sel == 3 ? &SV.fullscreen : sel == 4 ? &SV.autoReload : &SV.blind;
         *v = !*v;
         settings_apply();
         settings_write();
@@ -528,9 +544,9 @@ void ui_title(float dt) {
     bool has = save_exists();
     float my = VH * 0.62f + 14;
     if (G.menuPage == 1) {
-        panel(VW / 2.f - 110, my - 30, 220, 124, UI_BG, UI_BD);
-        ui_settings_draw(VW / 2.f - 96, my - 22, G.menuSel);
-        int r = ui_settings_input(VW / 2.f - 96, my - 22, G.menuSel);
+        panel(VW / 2.f - 110, my - 46, 220, 132, UI_BG, UI_BD);
+        ui_settings_draw(VW / 2.f - 96, my - 38, G.menuSel);
+        int r = ui_settings_input(VW / 2.f - 96, my - 38, G.menuSel);
         if (r < 0 || kpress(KEY_ESCAPE)) { G.menuPage = 0; G.menuSel = 0; } else G.menuSel = r;
         return;
     }

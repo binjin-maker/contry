@@ -11,7 +11,7 @@ __asm__(KS_RSEC ".balign 16\n.globl atlas_png\natlas_png:\n.incbin \"res/atlas.p
 extern const unsigned char atlas_png[], atlas_png_end[];
 
 Texture2D atlas;
-static RenderTexture2D rt, lightRT;
+static RenderTexture2D rt, lightRT, maskRT;
 static Shader solidSh;
 int VW = 480, VH = 270, VSCALE = 2;
 Vector2 cam;
@@ -42,8 +42,11 @@ void gfx_resize(void) {
     VW = vw; VH = vh; VSCALE = sc;
     if (rt.id) UnloadRenderTexture(rt);
     if (lightRT.id) UnloadRenderTexture(lightRT);
+    if (maskRT.id) UnloadRenderTexture(maskRT);
     rt = LoadRenderTexture(VW, VH);
     lightRT = LoadRenderTexture(VW, VH);
+    maskRT = LoadRenderTexture(VW, VH);
+    SetTextureFilter(maskRT.texture, TEXTURE_FILTER_POINT);
     SetTextureFilter(rt.texture, TEXTURE_FILTER_POINT);
     SetTextureFilter(lightRT.texture, TEXTURE_FILTER_POINT);
 }
@@ -125,6 +128,16 @@ void spr_crop(int id, float x, float y, bool flip, int rows, Color tint) {
     DrawTextureRec(atlas, (Rectangle){(float)s->x, (float)s->y, flip ? -(float)s->w : (float)s->w, (float)rows}, d, tint);
 }
 
+void spr_turn(int id, float x, float y, bool flip, float ox, float oy, float deg, Color tint) {
+    if (id < 0 || id >= SPR_COUNT) return;
+    if (ghostOn) tint = ghostCol;
+    const SprRect *s = &SPR[id];
+    if (fabsf(deg) < 1.5f) { spr(id, x - ox + s->px, y - oy + s->py, flip, tint); return; }
+    Rectangle src = {(float)s->x, (float)s->y, flip ? -(float)s->w : (float)s->w, (float)s->h};
+    Rectangle dst = {roundf(x - icam.x), roundf(y - icam.y), (float)s->w, (float)s->h};
+    DrawTexturePro(atlas, src, dst, (Vector2){flip ? s->w - ox : ox, oy}, deg, tint);
+}
+
 void spr_crop_top(int id, float x, float y, bool flip, int skip, Color tint) {
     if (id < 0 || id >= SPR_COUNT) return;
     if (ghostOn) tint = ghostCol;
@@ -189,6 +202,128 @@ void gfx_draw_glows(void) {
         DrawTexturePro(atlas, srect(id, false, false), dst, (Vector2){0, 0}, 0, g->c);
     }
     EndBlendMode();
+}
+
+// a one-colour mask drawn off to the side, then laid over the frame at one strength however often shapes overlap
+void gfx_mask_begin(void) {
+    EndTextureMode();
+    BeginTextureMode(maskRT);
+    ClearBackground(BLANK);
+    rlDisableBackfaceCulling();
+}
+
+void gfx_mask_end(Color tint) {
+    rlDrawRenderBatchActive();
+    rlEnableBackfaceCulling();
+    EndTextureMode();
+    BeginTextureMode(rt);
+    DrawTextureRec(maskRT.texture, (Rectangle){0, 0, (float)VW, -(float)VH}, (Vector2){0, 0}, tint);
+}
+
+// ---------------------------------------------------------------- looking out through a hood or a gas mask
+static Texture2D faceTex[2];
+static int faceW, faceH;
+
+static unsigned fh(unsigned x, unsigned y, unsigned s) { unsigned h = x * 374761393u + y * 668265263u + s * 2246822519u; h = (h ^ (h >> 13)) * 1274126177u; return h ^ (h >> 16); }
+static float fhf(unsigned x, unsigned y, unsigned s) { return (fh(x, y, s) & 0xffff) / 65535.f; }
+static float smooth01(float a, float b, float x) { float t = clampf((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+
+static void blend_px(Color *px, int w, int h, int x, int y, Color c, float a) {
+    if (x < 0 || y < 0 || x >= w || y >= h || a <= 0) return;
+    Color *d = &px[y * w + x];
+    float da = d->a / 255.f, oa = a + da * (1 - a);
+    if (oa <= 0) return;
+    d->r = (unsigned char)((c.r * a + d->r * da * (1 - a)) / oa);
+    d->g = (unsigned char)((c.g * a + d->g * da * (1 - a)) / oa);
+    d->b = (unsigned char)((c.b * a + d->b * da * (1 - a)) / oa);
+    d->a = (unsigned char)(oa * 255);
+}
+
+static void face_build(void) {
+    for (int k = 0; k < 2; k++) if (faceTex[k].id) UnloadTexture(faceTex[k]);
+    int w = VW, h = VH;
+    float cx = w * 0.5f, cy = h * 0.5f;
+    Image im = GenImageColor(w, h, BLANK);
+    Color *px = (Color *)im.data;
+    // the hood: sackcloth at the edges of a wide, ragged pair of eye holes
+    float rx = w * 0.44f, ry = h * 0.62f, ex = w * 0.13f;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            float d1 = hypotf((x - (cx - ex)) / rx, (y - cy + h * 0.02f) / ry), d2 = hypotf((x - (cx + ex)) / rx, (y - cy + h * 0.02f) / ry);
+            float d = fminf(d1, d2) + (fhf(x / 3, y / 3, 7) - 0.5f) * 0.08f;
+            float t = smooth01(0.80f, 1.08f, d);
+            float a = 0.12f + 0.80f * t;
+            int weave = ((x + y) % 4 < 2) ^ ((x - y) % 4 < 2);
+            Color c = weave ? rgba(46, 34, 20, 255) : rgba(30, 22, 14, 255);
+            px[y * w + x] = (Color){c.r, c.g, c.b, (unsigned char)(255 * a)};
+        }
+    faceTex[0] = LoadTextureFromImage(im);
+    // the gas mask: one wide goggle lens, a rubber skirt round the edge, scuffed glass
+    float A = w * 0.485f, B = h * 0.47f, gy = cy - h * 0.01f;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            float u = (x - cx) / A, v = (y - gy) / B;
+            float e = powf(fabsf(u), 4) + powf(fabsf(v), 4);
+            // the nose pocket pushes the bottom edge up in the middle
+            float nose = v > 0 ? 0.55f * expf(-u * u * 40) * v * v : 0;
+            float q = powf(e + nose, 0.25f);
+            Color c;
+            float a;
+            if (q > 1) { c = rgba(8, 8, 10, 255); a = 0.96f; }
+            else if (q > 0.975f) {
+                float shine = clampf(-v * 0.8f - u * 0.3f, 0, 1);
+                c = rgba((unsigned char)(48 + 46 * shine), (unsigned char)(50 + 46 * shine), (unsigned char)(48 + 42 * shine), 255);
+                a = 1;
+            } else { c = rgba(16, 26, 24, 255); a = 0.14f + 0.22f * powf(q, 6); }
+            px[y * w + x] = (Color){c.r, c.g, c.b, (unsigned char)(255 * a)};
+        }
+    // the hose, dropping away out of the bottom corner
+    for (float t = 0; t <= 1; t += 0.002f) {
+        float hx_ = w * (0.57f + 0.07f * t), hy_ = h * (0.89f + 0.14f * t * t), r = h * (0.032f + 0.01f * t);
+        for (int yy = (int)(hy_ - r); yy <= (int)(hy_ + r); yy++)
+            for (int xx = (int)(hx_ - r); xx <= (int)(hx_ + r); xx++) {
+                float d = hypotf(xx - hx_, yy - hy_) / r;
+                if (d > 1 || xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+                int ring = ((int)(t * 60)) & 1;
+                Color c = ring ? rgba(14, 14, 16, 255) : rgba(30, 30, 34, 255);
+                if (d < 0.35f && yy < hy_) c = rgba(58, 58, 64, 255);
+                px[yy * w + xx] = c;
+            }
+    }
+    for (int s = 0; s < 10; s++) {
+        unsigned sd = (unsigned)(s * 7 + 3);
+        float x0 = cx + (fhf(sd, 1, 11) - 0.5f) * A * 1.6f, y0 = gy + (fhf(sd, 2, 11) - 0.5f) * B * 1.4f;
+        float dir = fhf(sd, 3, 11) * 6.283f, len = 20 + fhf(sd, 4, 11) * 55, bend = (fhf(sd, 5, 11) - 0.5f) * 0.6f;
+        for (float t = 0; t <= len; t += 0.5f) {
+            float dd = dir + bend * t / len;
+            int xx = (int)(x0 + cosf(dd) * t), yy = (int)(y0 + sinf(dd) * t);
+            if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+            float u = (xx - cx) / A, v = (yy - gy) / B;
+            if (powf(fabsf(u), 4) + powf(fabsf(v), 4) > 0.85f) continue;
+            blend_px(px, w, h, xx, yy, rgba(222, 228, 220, 255), 0.12f + 0.05f * sinf(t * 0.4f));
+        }
+    }
+    for (int s = 0; s < 6; s++) {
+        unsigned sd = (unsigned)(s * 13 + 5);
+        float x0 = cx + (fhf(sd, 1, 23) - 0.5f) * A * 1.6f, y0 = gy + (fhf(sd, 2, 23) - 0.5f) * B * 1.4f, rr = 10 + fhf(sd, 3, 23) * 20;
+        for (int yy = (int)(y0 - rr); yy <= (int)(y0 + rr); yy++)
+            for (int xx = (int)(x0 - rr); xx <= (int)(x0 + rr); xx++) {
+                float d = hypotf(xx - x0, yy - y0) / rr;
+                if (d >= 1) continue;
+                float u = (xx - cx) / A, v = (yy - gy) / B;
+                if (powf(fabsf(u), 4) + powf(fabsf(v), 4) > 0.85f) continue;
+                blend_px(px, w, h, xx, yy, rgba(196, 200, 188, 255), 0.06f * (1 - d * d) * (0.6f + 0.4f * fhf(xx, yy, 29)));
+            }
+    }
+    faceTex[1] = LoadTextureFromImage(im);
+    UnloadImage(im);
+    faceW = w; faceH = h;
+}
+
+void gfx_face_overlay(int kind) {
+    if (kind < 0 || kind > 1) return;
+    if (faceW != VW || faceH != VH || !faceTex[kind].id) face_build();
+    DrawTexture(faceTex[kind], 0, 0, WHITE);
 }
 
 void gfx_lighting(float ambient, Color amb) {
