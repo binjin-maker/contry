@@ -9,7 +9,7 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.11.1"
+#define GAME_VERSION "1.11.2"
 #define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
@@ -829,6 +829,7 @@ int train_fare(void);
 void trains_map(float mx, float my, float sc);
 void trains_debug(void);
 float trains_gap(void);
+void gold_map(float mx, float my, float sc, bool big, float cx0, float cy0, float cw, float ch);
 bool train_actor_hidden(int ai);
 void train_draw_interiors(void);
 bool train_paying(int ti);

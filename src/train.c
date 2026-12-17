@@ -1029,14 +1029,49 @@ int rail_portal_at(int tx, int ty) {
 // ---------------------------------------------------------------- maps and debugging
 void trains_map(float mx, float my, float sc) {
     for (int ti = 0; ti < NTRAIN; ti++) {
-        if (!train_out(ti)) continue;
+        if (!train_out(ti) || ti == 2) continue;
         CarPos cp = car_pos(ti, 0);
         if (car_hidden(&cp)) continue;
         int x = (int)(mx + cp.c.x / TILE * sc), y = (int)(my + cp.c.y / TILE * sc);
         DrawRectangle(x - 2, y - 2, 5, 4, rgba(20, 12, 28, 255));
-        DrawRectangle(x - 1, y - 1, 3, 2, ti == 2 ? rgba(255, 214, 60, 255) : ti ? rgba(240, 180, 120, 255) : rgba(240, 240, 240, 255));
-        if (ti == 2) DrawRectangleLines(x - 3, y - 3, 7, 6, rgba(255, 214, 60, 255));
+        DrawRectangle(x - 1, y - 1, 3, 2, ti ? rgba(240, 180, 120, 255) : rgba(240, 240, 240, 255));
     }
+}
+
+// the Gold Rush Special stands out on the maps: a gold engine with its name on the big map,
+// a beacon on the minimap, and an arrow on the minimap's rim pointing the way when she's off it
+void gold_map(float mx, float my, float sc, bool big, float cx0, float cy0, float cw, float ch) {
+    if (!trains[2].on) return;
+    CarPos cp = car_pos(2, 0);
+    Vector2 at = cp.c;
+    if (car_hidden(&cp)) at = (Vector2){rportal[trains[2].u < 1000 ? 0 : 1].x * TILE + 8.f, (rportal[trains[2].u < 1000 ? 0 : 1].y + 1) * TILE + 0.f};
+    float x = mx + at.x / TILE * sc, y = my + at.y / TILE * sc;
+    Color gold = rgba(255, 214, 60, 255), dark = rgba(20, 12, 28, 255);
+    float pulse = 0.5f + 0.5f * sinf(gtime * 5);
+    bool inside = x >= cx0 + 3 && y >= cy0 + 3 && x <= cx0 + cw - 3 && y <= cy0 + ch - 3;
+    if (inside) {
+        DrawCircleLines((int)x, (int)y, 4 + 3 * pulse, cfade(gold, 0.9f - 0.5f * pulse));
+        // a little engine: boiler, cab, smokestack
+        DrawRectangle((int)x - 5, (int)y - 2, 11, 6, dark);
+        DrawRectangle((int)x - 4, (int)y - 1, 6, 4, gold);
+        DrawRectangle((int)x + 2, (int)y - 3, 3, 6, dark);
+        DrawRectangle((int)x + 3, (int)y - 2, 1, 4, rgba(200, 150, 30, 255));
+        DrawRectangle((int)x - 3, (int)y - 4, 2, 3, dark);
+        if (big) text_sh("GOLD TRAIN", x + 8, y - 5, 10, gold);
+        return;
+    }
+    if (big) return;
+    // off the minimap: an arrow on its rim
+    float ccx = cx0 + cw / 2, ccy = cy0 + ch / 2, dx = x - ccx, dy = y - ccy;
+    float k = fminf((cw / 2 - 7) / fmaxf(fabsf(dx), 0.01f), (ch / 2 - 7) / fmaxf(fabsf(dy), 0.01f));
+    float ax = ccx + dx * k, ay = ccy + dy * k, ang = atan2f(dy, dx);
+    Vector2 tip = {ax + cosf(ang) * 6.5f, ay + sinf(ang) * 6.5f}, l = {ax + cosf(ang + 2.4f) * 5.5f, ay + sinf(ang + 2.4f) * 5.5f}, r = {ax + cosf(ang - 2.4f) * 5.5f, ay + sinf(ang - 2.4f) * 5.5f};
+    DrawTriangle(tip, r, l, dark);
+    DrawTriangle(tip, l, r, dark);
+    Vector2 t2 = {ax + cosf(ang) * 4.5f, ay + sinf(ang) * 4.5f}, l2 = {ax + cosf(ang + 2.4f) * 3.4f, ay + sinf(ang + 2.4f) * 3.4f}, r2 = {ax + cosf(ang - 2.4f) * 3.4f, ay + sinf(ang - 2.4f) * 3.4f};
+    Color fill = {(unsigned char)(255), (unsigned char)(214 + 41 * pulse), (unsigned char)(60 + 150 * pulse), 255};
+    DrawTriangle(t2, r2, l2, fill);
+    DrawTriangle(t2, l2, r2, fill);
 }
 
 // closest the trains' cars come to each other, out in the open
