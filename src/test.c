@@ -10,6 +10,7 @@ void ui_test_pick_name(const char *s);
 static unsigned char tk[400], tm[3];
 bool testMouseVOn;
 Vector2 testMouseV;
+bool testPlowAuto;
 bool kdown(int k) { return IsKeyDown(k) || (k >= 0 && k < 400 && tk[k]); }
 bool kpress(int k) { return IsKeyPressed(k) || (k >= 0 && k < 400 && (tk[k] & 2)); }
 bool mdown(int b) { return IsMouseButtonDown(b) || (b >= 0 && b < 3 && tm[b]); }
@@ -363,6 +364,18 @@ void test_cmd(const char *c) {
         if (best >= 0) { talk_start(best); talk_test(-1); }
     }
     else if (!strcmp(c, "freight")) freight_debug();
+    else if (sscanf(c, "plowjob:%d", &n) == 1) {
+        int best = -1; float bd = 1e9f;
+        for (int i = TOWN_LO; i < TOWN_HI; i++) { float d = hypotf(P.pos.x / TILE - towns[i].x, P.pos.y / TILE - towns[i].y); if (!towns[i].lawless && d < bd) { bd = d; best = i; } }
+        int tw[3], pp[3], yd[3], k = best >= 0 ? plow_offers(best, tw, pp, yd, 3) : 0;
+        for (int i = 0; i < k; i++) fprintf(stderr, "PLOWOFFER %s %d: toward %s $%d %d yd out\n", towns[best].name, i, towns[tw[i]].name, pp[i], yd[i]);
+        bool ok = best >= 0 && plow_accept(best, n);
+        fprintf(stderr, "PLOWJOB town %s slot %d -> %d\n", best >= 0 ? towns[best].name : "-", n, ok);
+        plow_debug();
+    }
+    else if (!strcmp(c, "plowstat")) plow_debug();
+    else if (!strcmp(c, "tpplow")) { plow_test_tp(); update_camera(0, true); spawnNow = true; }
+    else if (sscanf(c, "plowauto:%d", &n) == 1) { extern bool testPlowAuto; testPlowAuto = n != 0; if (!n) testMove = (Vector2){0, 0}; }
     else if (!strncmp(c, "sayedge=", 8)) {
         int best = -1; float bx = -1e9f;
         for (int i = 0; i < MAX_ACT; i++) if (act[i].on && act[i].alive && ADEF[act[i].type].ch >= 0 && on_screen(act[i].pos, -10) && act[i].pos.x > bx) { bx = act[i].pos.x; best = i; }

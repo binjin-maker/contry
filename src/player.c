@@ -127,10 +127,11 @@ void player_enter_veh(int vi) {
     P.reloadT = 0;
     v->engT = 0;
     if (v->kind == VK_CARRIAGE) sfx(SFX_swing, 0.45f, 0.7f);   // a flick of the reins
-    else if (v->kind == VK_MOTOR || v->kind == VK_RUNABOUT || v->kind == VK_DUNE || v->kind == VK_TOURING || v->kind == VK_SPEEDSTER || v->kind == VK_ARMORED || v->kind == VK_SAND || v->kind == VK_SNOWMO || v->kind == VK_SNOWBUG)
-        sfx(SFX_engine_start, 0.7f, v->kind == VK_SNOWMO ? 1.5f : v->kind == VK_SNOWBUG ? 0.8f : v->kind == VK_RUNABOUT ? 1.1f : v->kind == VK_DUNE ? 1.28f : v->kind == VK_SAND ? 1.16f : v->kind == VK_SPEEDSTER ? 1.22f : v->kind == VK_ARMORED ? 0.72f : 0.92f);
+    else if (v->kind == VK_MOTOR || v->kind == VK_RUNABOUT || v->kind == VK_DUNE || v->kind == VK_TOURING || v->kind == VK_SPEEDSTER || v->kind == VK_ARMORED || v->kind == VK_SAND || v->kind == VK_SNOWMO || v->kind == VK_SNOWBUG || veh_plow(v->kind))
+        sfx(SFX_engine_start, 0.7f, v->kind == VK_SNOWMO ? 1.5f : v->kind == VK_SNOWBUG ? 0.8f : v->kind == VK_PLOW ? 1.2f : v->kind == VK_PLOWTRUCK ? 0.66f : v->kind == VK_RUNABOUT ? 1.1f : v->kind == VK_DUNE ? 1.28f : v->kind == VK_SAND ? 1.16f : v->kind == VK_SPEEDSTER ? 1.22f : v->kind == VK_ARMORED ? 0.72f : 0.92f);
     else sfx(SFX_steam_start, 0.55f, v->kind == VK_WAR ? 0.8f : 1.f);
     if (veh_snowkind(v->kind)) ui_hint(26, "WASD steers. Snow machines and sleds fly over snow and ice, and drag on bare ground.");
+    if (veh_plow(v->kind)) ui_hint(28, "A plow scrapes the snow ahead of it down to packed road. What it shoves rides on the blade (the white bar) and slows you, a lot in deep drifts, until it spills off the ends. The motor works pay to have drifted roads pushed open.");
     else if (worldCountry) ui_hint(23, "WASD steers. Up here an ordinary motor crawls in snow, sticks in drifts and slides on ice.");
     else ui_hint(2, "WASD steers. Motors fly on roads and salt, and crawl through sand.");
 }
@@ -682,6 +683,7 @@ static void drive(float dt) {
     Vector2 in = {(float)(kdown(KEY_D) || kdown(KEY_RIGHT)) - (float)(kdown(KEY_A) || kdown(KEY_LEFT)), (float)(kdown(KEY_S) || kdown(KEY_DOWN)) - (float)(kdown(KEY_W) || kdown(KEY_UP))};
     if (testMove.x || testMove.y) in = testMove;
     float top = d->top * veh_ground(v->kind, v->pos);
+    if (veh_plow(v->kind)) top *= plow_blade(v, dt);
     if (v->hp < v->hpMax * 0.3f) top *= 0.7f;
     if (P.veh == P.myVeh) top *= trailer_drag(2);
     int tx0 = (int)floorf(v->pos.x / TILE), ty0 = (int)floorf(v->pos.y / TILE);
@@ -689,7 +691,7 @@ static void drive(float dt) {
     bool ice = gt == T_ICE;
     // a drift holds an ordinary motor that's lost its way on: below a crawl the wheels only spin
     bool bogged = false;
-    if (gt == T_DEEP && !veh_snowkind(v->kind)) {
+    if (gt == T_DEEP && !veh_snowkind(v->kind) && !veh_plow(v->kind)) {
         v->bogT = v->spd < 24 ? v->bogT + dt : 0;
         if (v->bogT > 0.25f) {
             bogged = true; top = fminf(top, 9);

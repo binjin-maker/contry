@@ -460,13 +460,15 @@ bool bounty_here(int i) {
     return town_country(bounties[i].town) == worldCountry;
 }
 bool bounty_live(int i) { Bounty *b = &bounties[i]; return bounty_here(i) && (b->state == BS_ACTIVE || b->state == BS_ALIVE || b->state == BS_DEAD); }
-// which job the screen follows: -2 your fare, -3 your freight, 0 and up a poster, -1 nothing. With all, unchecked ones too.
+// which job the screen follows: -2 your fare, -3 your freight, -4 your road job, 0 and up a poster, -1 nothing. With all, unchecked ones too.
 static int objective_pick(bool all) {
     char tb[8];
     if (!taxi_objective(tb, sizeof tb, NULL)) trackOff &= ~TRK_TAXI;
     if (!freight_objective(tb, sizeof tb, NULL)) trackOff &= ~TRK_FREIGHT;
+    if (!plow_objective(tb, sizeof tb, NULL)) trackOff &= ~TRK_PLOW;
     if (taxi_objective(tb, sizeof tb, NULL) && (all || !(trackOff & TRK_TAXI))) return -2;
     if (freight_objective(tb, sizeof tb, NULL) && (all || !(trackOff & TRK_FREIGHT))) return -3;
+    if (plow_objective(tb, sizeof tb, NULL) && (all || !(trackOff & TRK_PLOW))) return -4;
     if (G.chapter < NCHAPTER && !worldCountry && (all || !bounties[0].hide)) return 0;
     for (int i = 1; i < MAX_BOUNTY; i++) if (bounty_live(i) && (all || !bounties[i].hide)) return i;
     return -1;
@@ -476,6 +478,7 @@ static const char *objective_of(int pick) {
     static char buf[120];
     if (pick == -2) { taxi_objective(buf, sizeof buf, NULL); return buf; }
     if (pick == -3) { freight_objective(buf, sizeof buf, NULL); return buf; }
+    if (pick == -4) { plow_objective(buf, sizeof buf, NULL); return buf; }
     if (pick < 0) return "";
     Bounty *b = &bounties[pick];
     if (pick > 0) {
@@ -496,7 +499,7 @@ const char *objective_line(int pick) { return objective_of(pick); }
 
 bool objective_pos(Vector2 *out) {
     int pick = objective_pick(false);
-    { char tb[8]; if (pick == -2) return taxi_objective(tb, sizeof tb, out); if (pick == -3) return freight_objective(tb, sizeof tb, out); }
+    { char tb[8]; if (pick == -2) return taxi_objective(tb, sizeof tb, out); if (pick == -3) return freight_objective(tb, sizeof tb, out); if (pick == -4) return plow_objective(tb, sizeof tb, out); }
     if (pick < 0) return false;
     Bounty *b = &bounties[pick];
     // no poster yet: Sheriff Holt to begin with, after that whichever sheriff is nearest

@@ -145,10 +145,11 @@ void minimap_draw(float x, float y, int size) {
 #define MAX_JROW 24
 static struct { int id; Rectangle r; } jrow[MAX_JROW];
 static int njrow;
-static bool job_tracked(int id) { return id == -2 ? !(trackOff & TRK_TAXI) : id == -3 ? !(trackOff & TRK_FREIGHT) : id >= 0 ? !bounties[id].hide : false; }
+static bool job_tracked(int id) { return id == -2 ? !(trackOff & TRK_TAXI) : id == -3 ? !(trackOff & TRK_FREIGHT) : id == -4 ? !(trackOff & TRK_PLOW) : id >= 0 ? !bounties[id].hide : false; }
 static void job_toggle(int id) {
     if (id == -2) trackOff ^= TRK_TAXI;
     else if (id == -3) trackOff ^= TRK_FREIGHT;
+    else if (id == -4) trackOff ^= TRK_PLOW;
     else if (id >= 0) bounties[id].hide = !bounties[id].hide;
     sfx(SFX_menu_sel, 0.4f, job_tracked(id) ? 1.1f : 0.9f);
 }
@@ -301,6 +302,7 @@ void bigmap_draw(void) {
         char fb[8];
         if (taxi_objective(fb, sizeof fb, &fp) && !(trackOff & TRK_TAXI)) map_icon(MI_TARGET, MX(fp.x), MY(fp.y));
         if (freight_objective(fb, sizeof fb, &fp) && !(trackOff & TRK_FREIGHT)) map_icon(MI_TARGET, MX(fp.x), MY(fp.y));
+        if (plow_objective(fb, sizeof fb, &fp) && !(trackOff & TRK_PLOW)) map_icon(MI_TARGET, MX(fp.x), MY(fp.y));
     }
     for (int i = 0; i < MAX_BOUNTY; i++) {
         Bounty *b = &bounties[i];
@@ -350,6 +352,7 @@ void bigmap_draw(void) {
         for (int i = 1; i < MAX_BOUNTY; i++) total += bounty_live(i);
         if (taxi_objective(jb, sizeof jb, NULL)) y += job_row(-2, jb, NULL, tx, y, ww);
         if (freight_objective(jb, sizeof jb, NULL)) y += job_row(-3, jb, NULL, tx, y, ww);
+        if (plow_objective(jb, sizeof jb, NULL)) y += job_row(-4, jb, NULL, tx, y, ww);
         if (G.chapter < NCHAPTER && !worldCountry) y += job_row(0, objective_line(0), NULL, tx, y, ww);
         for (int i = 1; i < MAX_BOUNTY; i++) {
             Bounty *b = &bounties[i];
@@ -541,7 +544,11 @@ void ui_hud(void) {
     }
     // your mount's health sits on its own row above the slot numbers
     if (mounted) { Horse *h = &horses[P.horse]; bar(wx, wy - 25, 40, 5, h->hp / h->hpMax, rgba(200, 120, 90, 255), rgba(54, 40, 44, 255)); }
-    if (P.veh >= 0) { Vehicle *v = &veh[P.veh]; bar(wx, wy - 26, 60, 6, v->hp / v->hpMax, rgba(150, 170, 200, 255), rgba(54, 40, 44, 255)); }
+    if (P.veh >= 0) {
+        Vehicle *v = &veh[P.veh];
+        bar(wx, wy - 26, 60, 6, v->hp / v->hpMax, rgba(150, 170, 200, 255), rgba(54, 40, 44, 255));
+        if (veh_plow(v->kind)) bar(wx + 63, wy - 26, 38, 6, plow_strain(v), rgba(236, 242, 250, 255), rgba(54, 40, 44, 255));   // the snow on the blade
+    }
     if (G.ui == UI_NONE) ui_update_bar(4, VH - 58, 150, true);
     // objective
     const char *ob = objective_text();

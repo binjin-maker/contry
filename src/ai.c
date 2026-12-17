@@ -833,6 +833,7 @@ static void spawn_town_horses(int ti) {
         int kind = b->role == RO_GARAGE ? (t->tier >= 3 ? VK_MOTOR : VK_BUGGY) : b->role == RO_HOTEL ? VK_MOTOR : b->kind == BK_BIGBANK ? VK_RUNABOUT : (b->role == RO_SALOON && t->lawless) ? VK_DUNE : -1;
         // up north the money parks something better; in Overland, whatever gets through the snow
         if (worldCountry) kind = b->role == RO_GARAGE || (b->role == RO_SALOON && t->lawless) ? VK_SNOWMO : b->role == RO_HOTEL || b->kind == BK_BIGBANK ? VK_SNOWBUG : b->role == RO_STABLE ? VK_SLED : -1;
+        if (worldCountry && b->role == RO_GARAGE && !t->lawless) kind = (i + ti) % 3 == 0 ? VK_SNOWMO : (i + ti) % 3 == 1 ? VK_PLOW : VK_PLOWTRUCK;   // 1.16.5: the works' own plow
         else if (kind >= 0 && zone_of(t->x, t->y) == Z_NORTH && !t->lawless) {
             static const unsigned char NV[] = {VK_TOURING, VK_LANDAU, VK_SPEEDSTER, VK_MOTOR};
             kind = b->kind == BK_BIGBANK ? VK_ARMORED : b->role == RO_STABLE ? VK_CARRIAGE : NV[(i * 7 + ti) % 4];

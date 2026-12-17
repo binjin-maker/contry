@@ -86,6 +86,7 @@ static void reset_state(void) {
     traffic_reset();
     taxi_reset();
     freight_reset();
+    plow_reset();
     mapline_reset();
 }
 
@@ -172,6 +173,7 @@ void country_cross(void) {
 static void cross_now(void) {
     int to = !worldCountry;
     if (freight_active()) freight_abandon();
+    if (plow_active()) plow_abandon();
     if (P.veh >= 0) player_exit_veh();
     if (P.horse >= 0) player_dismount();
     G.country = to;
@@ -305,6 +307,7 @@ int main(void) {
         { extern bool testMouseVOn; extern Vector2 testMouseV; if (testMouseVOn) mouseV = testMouseV; }
         if (testMode && getenv("DG_AIM")) { float ax = 0, ay = 0; sscanf(getenv("DG_AIM"), "%f,%f", &ax, &ay); mouseWV = (Vector2){WVW / 2.f + ax, WVH / 2.f + ay}; }
         if (testMode && strstr(testMode, "bot") && G.state != ST_TITLE) test_bot();
+        { extern bool testPlowAuto; if (testPlowAuto && G.state == ST_PLAY) plow_autodrive(); }
         if (testAimOn) mouseWV = (Vector2){testAimW.x - cam.x, testAimW.y - cam.y};
         mouseW = (Vector2){mouseWV.x + cam.x, mouseWV.y + cam.y};
         if (kpress(KEY_F11)) { SV.fullscreen = !SV.fullscreen; settings_apply(); settings_write(); }
@@ -341,6 +344,7 @@ int main(void) {
                     traffic_update(wdt);
                     taxi_update(wdt);
                     freight_update(wdt);
+                    plow_update(wdt);
                     trains_update(wdt);
                     bullets_update(wdt);
                     pickups_update(wdt);

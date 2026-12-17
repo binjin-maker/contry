@@ -755,6 +755,8 @@ static void say_work(void) {
             "Ore pays, if you've a pickaxe and a strong back. The hills up here are full of it.",
             "Firewood sells everywhere up here. Nobody ever has enough. An axe pays for itself the first afternoon.",
             "Haul tied men in a cart, four at a time, and the sheriff pays for each. Saves a lot of cold riding.",
+            "The motor works pays for plowing. Every storm drifts a road shut, and somebody has to push it open.",
+            "A plow truck clears a road in a pass or two. A stand-on plow's cheaper, but a big drift stops it near dead.",
         };
         set_line(PICK(OJOBS, h >> 4));
         return;

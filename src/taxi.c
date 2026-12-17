@@ -15,7 +15,7 @@ void taxi_reset(void) { memset(&F, 0, sizeof F); F.a = -1; F.nextT = 20; }
 static bool seat_free(int vi) {
     if (vi < 0 || !veh[vi].on) return false;
     int k = veh[vi].kind;
-    return k != VK_WAR && k != VK_COACH && k != VK_WAGON && veh[vi].pass < 0 && veh[vi].dieT <= 0;
+    return k != VK_WAR && k != VK_COACH && k != VK_WAGON && k != VK_PLOW && veh[vi].pass < 0 && veh[vi].dieT <= 0;
 }
 
 static bool fare_ok_ex(const Actor *a, bool talking) {

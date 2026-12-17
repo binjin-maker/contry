@@ -425,6 +425,56 @@ def veh_sled(f):
     line(im, [(31, 13), (33, 13)], hx("c8b890"))
     return outline(im)
 
+def veh_plow(f):
+    # a plow engine: a steel plate at the back to stand on, the engine on short tracks, controls on a post, a blade in front
+    im = new(40, 24)
+    yl, yd, yh = hx("e0a028"), hx("a8701a"), hx("f8cc58")
+    st, sd, sl = hx("7a7e8a"), hx("4a4e58"), hx("a8acb8")
+    # the platform you stand on, diamond plate, and its rail
+    rect(im, 1, 16, 12, 18, st); rect(im, 1, 16, 12, 16, sl); rect(im, 1, 18, 12, 18, sd)
+    for x in range(2, 12, 3): im.putpixel((x, 17), sl)
+    line(im, [(1, 16), (1, 10)], sd); line(im, [(1, 10), (4, 10)], sl)
+    # the engine block and its cowl
+    rect(im, 12, 9, 27, 17, yl); rect(im, 12, 9, 27, 9, yh); rect(im, 12, 17, 27, 17, yd)
+    for x in (15, 18, 21): rect(im, x, 11, x, 14, yd)
+    rect(im, 23, 6, 25, 9, hx("3a3440")); rect(im, 22, 5, 26, 6, hx("2a2430"))
+    # the control post with its wheel, up where the driver's hands are
+    line(im, [(12, 12), (9, 6)], sd); rect(im, 7, 5, 11, 6, hx("2a2430"))
+    # the blade: tall, curved, steel with a yellow edge
+    poly(im, [(28, 6), (33, 4), (36, 6), (37, 20), (34, 21), (28, 19)], st); line(im, [(33, 4), (36, 6)], sl)
+    line(im, [(36, 6), (37, 20)], yh); line(im, [(28, 19), (34, 21)], sd)
+    line(im, [(27, 12), (29, 12)], sd); line(im, [(27, 15), (29, 15)], sd)
+    lampf(im, 26, 7)
+    o = outline(im)
+    paste(o, outline(track(16, f)), 11, 17)
+    return o
+
+def veh_plowtruck(f):
+    # a plow truck: a closed steel cab, a long hood, big wheels, a wide angled blade on its push frame
+    im = new(58, 34)
+    rd, rdd, rdl = hx("c8642a"), hx("8a3e18"), hx("e88a4a")
+    st, sd, sl = hx("7a7e8a"), hx("4a4e58"), hx("a8acb8")
+    # the bed and frame
+    rect(im, 2, 16, 40, 25, rd); rect(im, 2, 16, 40, 16, rdl); rect(im, 2, 25, 40, 25, rdd)
+    rect(im, 2, 19, 14, 20, rdd)
+    # the cab, closed, glass all round
+    rect(im, 15, 5, 30, 16, rd); rect(im, 15, 5, 30, 5, rdl); rect(im, 15, 16, 30, 16, rdd)
+    rect(im, 17, 7, 22, 11, hx("2a3440")); rect(im, 24, 7, 28, 11, hx("2a3440")); line(im, [(17, 7), (22, 7)], hx("5a6a78")); line(im, [(24, 7), (28, 7)], hx("5a6a78"))
+    rect(im, 13, 3, 32, 4, rdd)
+    # the hood and grille
+    rect(im, 31, 10, 42, 16, rd); rect(im, 31, 10, 42, 10, rdl); rect(im, 41, 11, 43, 21, hx("2a2430"))
+    for y in (12, 15, 18): line(im, [(41, y), (43, y)], hx("6a6a76"))
+    # exhaust stack and the amber beacon on the roof
+    rect(im, 12, 0, 13, 15, hx("2a2430")); rect(im, 22, 1, 23, 2, hx("ffb030")); im.putpixel((22, 1), hx("ffe070"))
+    # push frame and the blade, wide and angled, black and yellow stripes along its edge
+    line(im, [(43, 20), (47, 20)], sd); line(im, [(43, 24), (47, 24)], sd)
+    poly(im, [(46, 8), (52, 5), (56, 8), (57, 30), (53, 32), (46, 28)], st); line(im, [(52, 5), (56, 8)], sl); line(im, [(46, 28), (53, 32)], sd)
+    for i, y in enumerate(range(8, 30, 3)): line(im, [(56, y), (57, y + 2)], hx("f0c030") if i % 2 == 0 else hx("2a2430"))
+    lampf(im, 40, 8)
+    o = outline(im)
+    for x in (4, 27): paste(o, outline(wheel(13, True, hx("3a3e4a"), f)), x, 21)
+    return o
+
 def dog(pose, coat):
     # a husky, side view, facing right: grey back, white belly and face, curled tail; pose 0 stands, 1-4 run
     im = new(16, 11); p = im.load()
@@ -447,7 +497,8 @@ group("DOG", [dog(k, 0) for k in range(5)] + [dog(k, 1) for k in range(5)], "bc"
 VEH = [("BUGGY", veh_buggy, (-1, -14)), ("MOTOR", veh_motor, (1, -14)), ("RUNABOUT", veh_runabout, (-2, -13)), ("WAR", veh_war, (2, -22)), ("COACH", veh_coach, (17, -18)), ("DUNE", veh_dune, (-4, -13)),
        ("TOURING", veh_touring, (1, -14)), ("LANDAU", veh_landau, (2, -15)), ("SPEEDSTER", veh_speedster, (-11, -9)), ("ARMORED", veh_armored, (15, -16)), ("CARRIAGE", veh_carriage, (-1, -13)),
        ("WAGON", veh_wagon, (14, -15)), ("SAND", veh_sand, (-4, -12)),
-       ("SNOWMO", veh_snowmo, (-4, -9)), ("SNOWBUG", veh_snowbug, (-4, -16)), ("SLED", veh_sled, (-11, -11))]
+       ("SNOWMO", veh_snowmo, (-4, -9)), ("SNOWBUG", veh_snowbug, (-4, -16)), ("SLED", veh_sled, (-11, -11)),
+       ("PLOW", veh_plow, (-13, -10)), ("PLOWTRUCK", veh_plowtruck, (-6, -24))]
 for key, fn, seat in VEH:
     group(f"V_{key}", [fn(0), fn(1)], "bc")
 defines.append("enum { " + ", ".join(f"VK_{k}" for k, _, _ in VEH) + ", VK_COUNT };")

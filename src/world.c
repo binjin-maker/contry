@@ -919,43 +919,52 @@ static Color rock_col(int x, int y) {
     return (Color){(unsigned char)c[0], (unsigned char)c[1], (unsigned char)c[2], 255};
 }
 
-static void gen_map_texture(void) {
+// one tile of the map: its ground, or the rock, the building, the wall, the rails or the trees on it
+static Color map_px(int x, int y) {
     static const Color TC[T_COUNT] = {{217, 180, 122, 255}, {236, 208, 154, 255}, {203, 162, 122, 255}, {235, 230, 216, 255}, {189, 107, 72, 255}, {176, 164, 96, 255},
                                       {195, 154, 104, 255}, {150, 112, 72, 255}, {63, 149, 181, 255}, {122, 82, 50, 255}, {160, 140, 110, 255}, {140, 136, 130, 255}, {170, 100, 66, 255},
                                       {143, 162, 87, 255}, {104, 112, 72, 255}, {74, 68, 80, 255}, {168, 164, 156, 255}, {230, 236, 243, 255}, {244, 247, 251, 255},
                                       {166, 210, 230, 255}, {198, 202, 210, 255}, {150, 148, 160, 255}};
+    Color c = TC[ter[y][x]];
+    if (wal[y][x] == W_CLIFF && reliefH) {
+        // mountains: the rock's own colour, lit from the north-west; cliff faces dark, rims light
+        bool edge = y + 1 < MAP_H && wal[y + 1][x] != W_CLIFF, rim = y > 0 && wal[y - 1][x] != W_CLIFF;
+        Color b = rock_col(x, y);
+        int i0 = y * MAP_W + x;
+        float hn = reliefH[(y > 1 ? y - 2 : y) * MAP_W + (x > 1 ? x - 2 : x)], hs = reliefH[(y < MAP_H - 2 ? y + 2 : y) * MAP_W + (x < MAP_W - 2 ? x + 2 : x)];
+        float sh = clampf(1.0f + (hn - hs) * 0.011f, 0.62f, 1.3f);
+        if (zone_land(x, y) == Z_GRAND && ((reliefH[i0] / 9) & 1)) sh *= 0.93f;   // the canyon's rock lies in bands
+        if (edge) sh *= 0.62f;
+        else if (rim) sh = fmaxf(sh, 1.18f);
+        c = rgba((int)clampf(b.r * sh, 0, 255), (int)clampf(b.g * sh, 0, 255), (int)clampf(b.b * sh, 0, 255), 255);
+    } else if (wal[y][x] == W_CLIFF) {
+        c = rgba(160, 110, 84, 255);
+    } else if (bldAt[y][x]) c = rgba(96, 60, 44, 255);
+    else if (wal[y][x] && y == roostGateY && x >= roostGateX && x < roostGateX + 3) c = rgba(232, 178, 42, 255);   // the barred gate
+    else if (wal[y][x]) c = rgba(84, 60, 44, 255);
+    else if (tfl[y][x] & TF_RAIL) c = (x & 1) ? rgba(90, 90, 100, 255) : rgba(70, 60, 56, 255);
+    else if (obj[y][x] && PROPDEF[obj[y][x]].col == 4) c = rgba(150, 112, 86, 255);
+    else if (obj[y][x] >= PR_CACTUS1 && obj[y][x] <= PR_PEAR) c = rgba(120, 160, 90, 255);
+    else if (obj[y][x] == PR_PINE || obj[y][x] == PR_SPRUCE || obj[y][x] == PR_BIRCH) c = rgba(52, 92, 58, 255);
+    else if (obj[y][x] == PR_SNOWPINE || obj[y][x] == PR_SNOWSPRUCE) c = rgba(70, 104, 84, 255);
+    else if ((x + y) & 1) { c.r = (unsigned char)(c.r * 0.97f); c.g = (unsigned char)(c.g * 0.97f); c.b = (unsigned char)(c.b * 0.97f); }
+    // until you have ridden into the Hole, the map shows only a mesa where it stands
+    if (!worldCountry && !towns[TN_HOLE].found && wal[y][x] != W_CLIFF && abs(x - towns[TN_HOLE].x) < 40 && y > towns[TN_HOLE].y - 23 && y < towns[TN_HOLE].y + 31 && (tfl[y][x] & TF_TOWN || bldAt[y][x] || hole_inside(x, y)))
+        c = rgba(178, 104, 76, 255);
+    if (drift && (drift[y * MAP_W + x] & 3)) c = rgba(252, 253, 255, 255);
+    return c;
+}
+// 1.16.5: a tile that changed under a plow, or under a drift, without drawing the whole map again
+void map_tile_refresh(int x, int y) {
+    if (!mapTex.id || !inb(x, y)) return;
+    Color c = map_px(x, y);
+    UpdateTextureRec(mapTex, (Rectangle){(float)x, (float)y, 1, 1}, &c);
+}
+static void gen_map_texture(void) {
     Image im = GenImageColor(MAP_W, MAP_H, BLACK);
     Color *px = (Color *)im.data;
     for (int y = 0; y < MAP_H; y++)
-        for (int x = 0; x < MAP_W; x++) {
-            Color c = TC[ter[y][x]];
-            if (wal[y][x] == W_CLIFF && reliefH) {
-                // mountains: the rock's own colour, lit from the north-west; cliff faces dark, rims light
-                bool edge = y + 1 < MAP_H && wal[y + 1][x] != W_CLIFF, rim = y > 0 && wal[y - 1][x] != W_CLIFF;
-                Color b = rock_col(x, y);
-                int i0 = y * MAP_W + x;
-                float hn = reliefH[(y > 1 ? y - 2 : y) * MAP_W + (x > 1 ? x - 2 : x)], hs = reliefH[(y < MAP_H - 2 ? y + 2 : y) * MAP_W + (x < MAP_W - 2 ? x + 2 : x)];
-                float sh = clampf(1.0f + (hn - hs) * 0.011f, 0.62f, 1.3f);
-                if (zone_land(x, y) == Z_GRAND && ((reliefH[i0] / 9) & 1)) sh *= 0.93f;   // the canyon's rock lies in bands
-                if (edge) sh *= 0.62f;
-                else if (rim) sh = fmaxf(sh, 1.18f);
-                c = rgba((int)clampf(b.r * sh, 0, 255), (int)clampf(b.g * sh, 0, 255), (int)clampf(b.b * sh, 0, 255), 255);
-            } else if (wal[y][x] == W_CLIFF) {
-                c = rgba(160, 110, 84, 255);
-            } else if (bldAt[y][x]) c = rgba(96, 60, 44, 255);
-            else if (wal[y][x] && y == roostGateY && x >= roostGateX && x < roostGateX + 3) c = rgba(232, 178, 42, 255);   // the barred gate
-            else if (wal[y][x]) c = rgba(84, 60, 44, 255);
-            else if (tfl[y][x] & TF_RAIL) c = (x & 1) ? rgba(90, 90, 100, 255) : rgba(70, 60, 56, 255);
-            else if (obj[y][x] && PROPDEF[obj[y][x]].col == 4) c = rgba(150, 112, 86, 255);
-            else if (obj[y][x] >= PR_CACTUS1 && obj[y][x] <= PR_PEAR) c = rgba(120, 160, 90, 255);
-            else if (obj[y][x] == PR_PINE || obj[y][x] == PR_SPRUCE || obj[y][x] == PR_BIRCH) c = rgba(52, 92, 58, 255);
-            else if (obj[y][x] == PR_SNOWPINE || obj[y][x] == PR_SNOWSPRUCE) c = rgba(70, 104, 84, 255);
-            else if ((x + y) & 1) { c.r = (unsigned char)(c.r * 0.97f); c.g = (unsigned char)(c.g * 0.97f); c.b = (unsigned char)(c.b * 0.97f); }
-            // until you have ridden into the Hole, the map shows only a mesa where it stands
-            if (!worldCountry && !towns[TN_HOLE].found && wal[y][x] != W_CLIFF && abs(x - towns[TN_HOLE].x) < 40 && y > towns[TN_HOLE].y - 23 && y < towns[TN_HOLE].y + 31 && (tfl[y][x] & TF_TOWN || bldAt[y][x] || hole_inside(x, y)))
-                c = rgba(178, 104, 76, 255);
-            px[y * MAP_W + x] = c;
-        }
+        for (int x = 0; x < MAP_W; x++) px[y * MAP_W + x] = map_px(x, y);
     if (getenv("DG_CATDUMP")) {
         FILE *cf = fopen(getenv("DG_CATDUMP"), "wb");
         if (cf) {

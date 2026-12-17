@@ -808,6 +808,46 @@ def freight(kind):
     return outline(im)
 group("FREIGHT", [freight(0), freight(1)], "bc")
 
+def drift(size, var):
+    # a wind-heaped drift across a road: a lumpy mound, lit from the north-west, blue in its lee
+    import math, random
+    r = random.Random(size * 31 + var * 7 + 5)
+    w, h = 16 + size * 3, 6 + size * 3
+    rx, ry, H = w / 2 - 1, 2.6 + size * 0.7, 2.4 + size * 2.2
+    lumps = [(0.0, 0.1, 0.95, 0.72)] + [(r.uniform(-0.5, 0.5), r.uniform(-0.35, 0.2), r.uniform(0.4, 0.6), r.uniform(0.7, 1.0)) for _ in range(3)]
+    def ht(gx, gy):
+        s = 0
+        for ox, oy, rr, hh in lumps:
+            d = ((gx / rx - ox) / rr) ** 2 + ((gy / ry - oy) / rr) ** 2
+            if d < 1: s = max(s, H * hh * (1 - d) ** 0.8)
+        return s
+    im = new(w, h); p = im.load()
+    zb = [[-1e9] * w for _ in range(h)]
+    L = (-0.5, 0.3, 0.81)
+    cols = [hx("b4c2d8"), hx("cad6e6"), hx("dfe7f1"), hx("eef3f9"), hx("fcfdff")]
+    steps = 4
+    for iy in range(int(-ry * steps) - 1, int(ry * steps) + 2):
+        gy = iy / steps
+        for ix in range(int(-rx * steps) - 1, int(rx * steps) + 2):
+            gx = ix / steps
+            z = ht(gx, gy)
+            if z <= 0.05: continue
+            dx = (ht(gx + 0.5, gy) - ht(gx - 0.5, gy)); dy = (ht(gx, gy + 0.5) - ht(gx, gy - 0.5))
+            nx, ny, nz = -dx, -dy, 1.0
+            ln = math.sqrt(nx * nx + ny * ny + nz * nz)
+            lit = (nx * L[0] + ny * L[1] + nz * L[2]) / ln
+            k = 0 if lit < 0.3 else 1 if lit < 0.5 else 2 if lit < 0.66 else 3 if lit < 0.84 else 4
+            sx = int(round(w / 2 - 0.5 + gx)); sy = int(round(h - 1 - (ry - gy) * 0.9 - z * 0.85))
+            for yy in range(sy, min(h, sy + 2)):
+                if 0 <= sx < w and 0 <= yy < h and gy >= zb[yy][sx]:
+                    zb[yy][sx] = gy; p[sx, yy] = cols[k]
+    # sparkle along the crest
+    for _ in range(2 + size):
+        x, y = r.randint(2, w - 3), r.randint(1, h - 3)
+        if p[x, y][3] and p[x, y] in (cols[3], cols[4]): p[x, y] = hx("ffffff")
+    return outline(im, hx("7d8aa2"))
+group("DRIFT", [drift(s, v) for s in (1, 2, 3) for v in (0, 1)], "bc")
+
 
 # ---- 1.15.0: the Grand Canyon's things
 def olla(v):

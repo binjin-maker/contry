@@ -9,7 +9,7 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.16.4"
+#define GAME_VERSION "1.16.5"
 #define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
@@ -373,6 +373,8 @@ typedef struct {
     Vector2 vel;     // 1.16.0: where it's actually going, which on ice isn't always where it's pointed
     float bogT;      // stuck in a drift
     float snow;      // settled on it while it stood
+    float plowLoad, plowSpill;   // 1.16.5: the snow riding on a plow's blade, and what's spilling off its ends
+    unsigned char plowSide;
     short park;   // the building it's parked outside (+1), 0 none
     short pass;   // who rides beside the driver (-1: nobody)
     int face, driver, route, wp;
@@ -384,6 +386,22 @@ bool veh_horsed(int kind);
 bool veh_closed(int kind);
 bool veh_snowkind(int kind);
 float veh_ground(int kind, Vector2 p);
+// plow.c: the plows, the drifts they push, and the motor works' road jobs
+extern unsigned char *drift;
+bool veh_plow(int kind);
+void plow_reset(void);
+float plow_blade(Vehicle *v, float dt);
+float plow_strain(const Vehicle *v);
+bool plow_active(void);
+int plow_offers(int town, int *toward, int *pay, int *yards, int max);
+bool plow_accept(int town, int slot);
+void plow_abandon(void);
+void plow_update(float dt);
+bool plow_objective(char *buf, int n, Vector2 *pos);
+void plow_draw_drifts(int tx0, int ty0, int tx1, int ty1);
+void plow_debug(void);
+void plow_autodrive(void);
+void plow_test_tp(void);
 float veh_grip(int kind, Vector2 p);
 
 typedef struct {
@@ -815,6 +833,7 @@ extern int roostGateX, roostGateY;
 bool roost_gate_open(void);
 void roost_gate_blast(Vector2 p, float r, float dmg);
 void world_map_refresh(void);
+void map_tile_refresh(int x, int y);
 int road_point_near(Vector2 p, float mind, float maxd);
 enum { DK_ACTOR, DK_HORSE, DK_VEH, DK_PLAYER, DK_ROOF, DK_TRAILER, DK_TRAIN, DK_DYN, DK_FREIGHT };
 void dq_add(int kind, int idx, float y);
@@ -941,7 +960,7 @@ const char *objective_text_all(void);
 const char *objective_line(int pick);
 bool objective_pos(Vector2 *out);
 bool bounty_live(int i);
-enum { TRK_TAXI = 1, TRK_FREIGHT = 2 };
+enum { TRK_TAXI = 1, TRK_FREIGHT = 2, TRK_PLOW = 4 };
 extern unsigned char trackOff;
 void story_talk_sheriff(int town);
 void story_post_now(void);

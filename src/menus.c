@@ -9,7 +9,7 @@ static const Color UI_GOLD = {255, 214, 90, 255};
 
 enum { IK_LEAVE, IK_AMMO_P, IK_AMMO_R, IK_AMMO_S, IK_TONIC, IK_KNIVES, IK_DYN, IK_VIGOR, IK_EYE, IK_WEAPON, IK_HORSE, IK_HORSE_GET, IK_VEH, IK_VEH_GET, IK_REPAIR,
        IK_TRAVEL, IK_ROOM, IK_DRINK, IK_HEAL, IK_DEPOSIT, IK_WITHDRAW, IK_TURNIN, IK_PAYBOUNTY, IK_BOARD, IK_NEXT, IK_SELLGOLD, IK_REST_MORN, IK_REST_NIGHT, IK_DUEL, IK_BRIBE,
-       IK_GUNS, IK_BACK, IK_TOOL, IK_SACK, IK_SELL, IK_SELLALL, IK_COOK, IK_WEAR, IK_ARMOR, IK_MEND, IK_CLOTHES, IK_CART, IK_CART_GET, IK_HITCH, IK_UNHITCH, IK_UNLOAD, IK_CARGO, IK_PARDON, IK_AMMO_X, IK_SELLHORSE, IK_SELLVEH, IK_SIGHT, IK_LAMP, IK_DONATE, IK_FREIGHT, IK_FREIGHTX, IK_CONTRACT };
+       IK_GUNS, IK_BACK, IK_TOOL, IK_SACK, IK_SELL, IK_SELLALL, IK_COOK, IK_WEAR, IK_ARMOR, IK_MEND, IK_CLOTHES, IK_CART, IK_CART_GET, IK_HITCH, IK_UNHITCH, IK_UNLOAD, IK_CARGO, IK_PARDON, IK_AMMO_X, IK_SELLHORSE, IK_SELLVEH, IK_SIGHT, IK_LAMP, IK_DONATE, IK_FREIGHT, IK_FREIGHTX, IK_CONTRACT, IK_PLOWJOB, IK_PLOWX };
 typedef struct { char name[64], desc[260]; int price, kind, arg, spr; bool ok; } Item;
 #define MAX_ITEMS 160
 #define SHOP_VIS 11
@@ -261,9 +261,9 @@ static void build(void) {
         bool have = P.myVeh >= 0 && veh[P.myVeh].on;
         // the West's works sell what the West can afford; the North's sell the fast and the fancy; Overland's, machines for the snow
         bool north = t >= 0 && zone_of(towns[t].x, towns[t].y) == Z_NORTH;
-        static const unsigned char WESTV[] = {VK_BUGGY, VK_MOTOR, VK_SAND, VK_RUNABOUT}, NORTHV[] = {VK_MOTOR, VK_SAND, VK_RUNABOUT, VK_TOURING, VK_LANDAU, VK_SPEEDSTER, VK_ARMORED}, OVV[] = {VK_SNOWMO, VK_SNOWBUG};
+        static const unsigned char WESTV[] = {VK_BUGGY, VK_MOTOR, VK_SAND, VK_RUNABOUT}, NORTHV[] = {VK_MOTOR, VK_SAND, VK_RUNABOUT, VK_TOURING, VK_LANDAU, VK_SPEEDSTER, VK_ARMORED}, OVV[] = {VK_SNOWMO, VK_SNOWBUG, VK_PLOW, VK_PLOWTRUCK};
         const unsigned char *list = worldCountry ? OVV : north ? NORTHV : WESTV;
-        int nlist = worldCountry ? 2 : north ? 7 : 4;
+        int nlist = worldCountry ? 4 : north ? 7 : 4;
         for (int j = 0; j < nlist; j++) {
             int k = list[j];
             if (k == VK_RUNABOUT && tier < 3) continue;
@@ -278,6 +278,18 @@ static void build(void) {
             if (v->kind != VK_WAR) {
                 int val = (int)(VDEF[v->kind].price * 0.45f * (0.4f + 0.6f * v->hp / fmaxf(1, v->hpMax)));
                 add(IK_SELLVEH, 0, -val, TextFormat("Sell my %s", VDEF[v->kind].name), "Cash for the keys. No questions asked.", true);
+            }
+        }
+        // 1.16.5: Overland's works pay to have drifted roads pushed open
+        if (worldCountry && t >= 0 && !towns[t].lawless) {
+            if (plow_active()) add(IK_PLOWX, 0, 0, "Give up the road job", "The drifts stay where they are, and nobody pays you.", true);
+            else {
+                bool plow = have && veh_plow(veh[P.myVeh].kind);
+                int tw[3], pp[3], yd[3], k = plow_offers(t, tw, pp, yd, 3);
+                for (int i = 0; i < k; i++)
+                    add(IK_PLOWJOB, i, 0, TextFormat("Plow the road toward %s ($%d)", towns[tw[i]].name, pp[i]),
+                        plow ? TextFormat("It drifted shut in the night, %d yards out of town. Push the drifts off the road with your plow and you're paid when it's open.", yd[i])
+                             : "It drifted shut in the night. You'll need a plow of your own: we sell them, right here.", plow);
             }
         }
         add_carts();
@@ -461,6 +473,8 @@ static void buy(int idx) {
         return;
     }
     case IK_FREIGHTX: freight_abandon(); ui_close(); return;
+    case IK_PLOWJOB: plow_accept(t, it->arg); ui_close(); return;
+    case IK_PLOWX: plow_abandon(); ui_close(); return;
     case IK_CONTRACT: contract_take(it->arg); ui_close(); return;
     case IK_SIGHT: P.sightUp++; P.viewLvl = P.sightUp; ui_hint(31, "Z switches between the views your glasses give you."); break;
     case IK_LAMP: P.lampUp++; break;

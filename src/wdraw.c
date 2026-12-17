@@ -499,6 +499,7 @@ void world_draw(void) {
             int o = obj[y][x];
             if (o && (PROPDEF[o].flags & PF_FLAT)) spr(PROPDEF[o].spr, x * TILE + 8, y * TILE + 13, false, WHITE);
         }
+    plow_draw_drifts(tx0, ty0, tx1, ty1);
     rail_draw_bends(tx0 * TILE, ty0 * TILE, (tx1 + 1) * TILE, (ty1 + 1) * TILE);
     mapline_world();
     train_draw_interiors();

@@ -98,9 +98,11 @@ const VehDef VDEF[VK_COUNT] = {
     [VK_SNOWBUG] = {"Snow Buggy", "Tracks behind, skis in front, a canvas cab with a stove in it. Not quick, but it goes anywhere the snow goes and most places it doesn't, and it holds on ice.", 3600, 176, 92, 2.2f, 330, 0},
     [VK_SLED] = {"Dog Sled", "Six huskies and a basket on runners. Quicker than any horse over snow, sure-footed on the ice. On bare ground the dogs have to drag it.", 950, 206, 120, 2.8f, 120, 0},
     [VK_SAND] = {"Sand Buggy", "Mesa Motor Company make: balloon tyres, a striped sun top and a petrol engine. The survey crews and the mail swear by it.", 1950, 248, 110, 2.8f, 210, 1.0f},
+    [VK_PLOW] = {"Stand-On Plow", "A plow engine on short tracks: a steel blade out front, a plate at the back you stand on, and a wheel on a post to steer by. Cheap and handy, but a big drift stops it near dead.", 1400, 135, 80, 2.6f, 200, 0.3f},
+    [VK_PLOWTRUCK] = {"Plow Truck", "A closed steel cab with a stove in it, chains on the tyres and a blade as wide as the road. Shoves through the big drifts that stop the little plows.", 4800, 205, 85, 2.0f, 480, 0.3f},
 };
 bool veh_horsed(int kind) { return kind == VK_COACH || kind == VK_CARRIAGE || kind == VK_WAGON || kind == VK_SLED; }
-static bool veh_gas(int kind) { return kind == VK_MOTOR || kind == VK_RUNABOUT || kind == VK_DUNE || kind == VK_TOURING || kind == VK_SPEEDSTER || kind == VK_ARMORED || kind == VK_SAND || kind == VK_SNOWMO || kind == VK_SNOWBUG; }
+static bool veh_gas(int kind) { return kind == VK_MOTOR || kind == VK_RUNABOUT || kind == VK_DUNE || kind == VK_TOURING || kind == VK_SPEEDSTER || kind == VK_ARMORED || kind == VK_SAND || kind == VK_SNOWMO || kind == VK_SNOWBUG || veh_plow(kind); }
 bool veh_snowkind(int kind) { return kind == VK_SNOWMO || kind == VK_SNOWBUG || kind == VK_SLED; }
 // 1.16.0: what the ground under a motor allows. The snow machines and the sled are built for the winter and drag on bare
 // ground; everything else crawls through snow, wallows in drifts, and keeps its speed on ice (whether it wants to or not).
@@ -109,6 +111,12 @@ float veh_ground(int kind, Vector2 p) {
     if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return 1;
     int t = ter[ty][tx];
     bool snowy = t == T_SNOW || t == T_DEEP || t == T_ICE || t == T_PACKED;
+    // 1.16.5: a plow's blade clears what's in front of it, so the snow never gets under it; what holds it back is the
+    // snow riding on the blade (plow_blade). The stand-on plow's short tracks crawl on bare ground.
+    if (veh_plow(kind)) {
+        if (snowy) return t == T_ICE ? 0.92f : 1;
+        if (kind == VK_PLOW) return t == T_WATER ? 0.2f : 0.7f;
+    }
     if (veh_snowkind(kind)) {
         if (snowy) return t == T_DEEP ? (kind == VK_SLED ? 0.86f : 0.95f) : t == T_ICE ? (kind == VK_SLED ? 0.88f : 1.04f) : 1;
         if (t == T_WATER) return 0.2f;
@@ -126,11 +134,11 @@ float veh_grip(int kind, Vector2 p) {
     int tx = (int)floorf(p.x / TILE), ty = (int)floorf(p.y / TILE);
     bool ice = tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H && ter[ty][tx] == T_ICE;
     if (!ice) return 16;
-    return kind == VK_SNOWBUG ? 6.f : kind == VK_SNOWMO ? 2.6f : kind == VK_SLED ? 2.2f : 1.25f;
+    return kind == VK_SNOWBUG || kind == VK_PLOW ? 6.f : kind == VK_PLOWTRUCK ? 4.5f : kind == VK_SNOWMO ? 2.6f : kind == VK_SLED ? 2.2f : 1.25f;
 }
 // a closed body: whoever is aboard rides inside, and only a gun barrel shows at the window
-bool veh_closed(int kind) { return kind == VK_ARMORED || kind == VK_LANDAU || kind == VK_SNOWBUG; }   // whoever's in it is behind the canvas
-static bool veh_wide(int kind) { return kind == VK_WAR || kind == VK_COACH || kind == VK_ARMORED || kind == VK_LANDAU || kind == VK_CARRIAGE || kind == VK_WAGON; }
+bool veh_closed(int kind) { return kind == VK_ARMORED || kind == VK_LANDAU || kind == VK_SNOWBUG || kind == VK_PLOWTRUCK; }   // whoever's in it is behind the canvas
+static bool veh_wide(int kind) { return kind == VK_WAR || kind == VK_COACH || kind == VK_ARMORED || kind == VK_LANDAU || kind == VK_CARRIAGE || kind == VK_WAGON || kind == VK_PLOWTRUCK; }
 
 void actors_clear(void) {
     memset(act, 0, sizeof act);
@@ -507,9 +515,9 @@ void veh_draw(Vehicle *v) {
             spr_rot(WSPR[WDEF[pw].ws], hnd.x, hnd.y, pa->aim, cosf(pa->aim) < 0, WHITE);
         }
     }
-    // the driver sits on the seat in plain view, from the waist up
+    // the driver sits on the seat in plain view, from the waist up; on a stand-on plow he stands on the plate, all of him
     if (ch >= 0 && v->kind != VK_WAR && !veh_closed(v->kind)) {
-        spr_crop(CHSPR[ch], v->pos.x + VEHSEAT[v->kind][0] * v->face, v->pos.y + VEHSEAT[v->kind][1] + 3, flip, v->kind == VK_COACH ? 13 : 12, WHITE);
+        spr_crop(CHSPR[ch], v->pos.x + VEHSEAT[v->kind][0] * v->face, v->pos.y + VEHSEAT[v->kind][1] + 3, flip, v->kind == VK_COACH ? 13 : v->kind == VK_PLOW ? 16 : 12, WHITE);
         spr_snow(CHSPR[ch], v->pos.x + VEHSEAT[v->kind][0] * v->face, v->pos.y + VEHSEAT[v->kind][1] + 3, flip, v->snow, 255);
     }
     if (v->driver == -2 && v->kind != VK_WAR) player_weapon_draw();
@@ -588,7 +596,7 @@ static void veh_sounds(Vehicle *v, int i, float dt) {
     bool running = v->driver != -1 && v->dieT <= 0;
     v->engT = running ? fminf(1, v->engT + dt * 1.1f) : 0;
     if (running && veh_gas(v->kind)) {
-        float base = v->kind == VK_SNOWMO ? 1.5f : v->kind == VK_SNOWBUG ? 0.8f : v->kind == VK_RUNABOUT ? 1.1f : v->kind == VK_DUNE ? 1.28f : v->kind == VK_SAND ? 1.16f : v->kind == VK_SPEEDSTER ? 1.22f : v->kind == VK_ARMORED ? 0.72f : v->kind == VK_TOURING ? 0.86f : 0.92f;
+        float base = v->kind == VK_SNOWMO ? 1.5f : v->kind == VK_SNOWBUG ? 0.8f : v->kind == VK_PLOW ? 1.2f : v->kind == VK_PLOWTRUCK ? 0.66f : v->kind == VK_RUNABOUT ? 1.1f : v->kind == VK_DUNE ? 1.28f : v->kind == VK_SAND ? 1.16f : v->kind == VK_SPEEDSTER ? 1.22f : v->kind == VK_ARMORED ? 0.72f : v->kind == VK_TOURING ? 0.86f : 0.92f;
         loop_at(LP_eng_gas, i, v->pos, (0.34f + 0.5f * t) * (0.25f + 0.75f * v->engT), base * (0.8f + 0.55f * t) * (0.6f + 0.4f * v->engT));
     } else if (running && (v->kind == VK_BUGGY || v->kind == VK_WAR || v->kind == VK_LANDAU)) {
         float base = v->kind == VK_WAR ? 0.78f : 1.f, m = clampf(v->spd / 25.f, 0, 1);
@@ -724,8 +732,8 @@ void vehs_update(float dt) {
                 bool steam = v->kind == VK_BUGGY || v->kind == VK_WAR || v->kind == VK_LANDAU;
                 v->smokeT = steam ? 0.12f : 0.3f;
                 // where the stack or the exhaust is on each machine
-                float ex = v->kind == VK_SNOWMO ? 17 : v->kind == VK_SNOWBUG ? 18 : v->kind == VK_WAR ? 14 : v->kind == VK_DUNE ? 17 : v->kind == VK_SAND ? 19 : v->kind == VK_LANDAU ? -12 : v->kind == VK_TOURING ? 18 : v->kind == VK_SPEEDSTER ? 19 : v->kind == VK_ARMORED ? 20 : 11;
-                float ey = v->kind == VK_SNOWMO ? 7 : v->kind == VK_SNOWBUG ? 28 : v->kind == VK_BUGGY ? 22 : v->kind == VK_WAR ? 28 : v->kind == VK_DUNE ? 19 : v->kind == VK_SAND ? 11 : v->kind == VK_LANDAU ? 26 : 6;
+                float ex = v->kind == VK_PLOW ? -4 : v->kind == VK_PLOWTRUCK ? 16 : v->kind == VK_SNOWMO ? 17 : v->kind == VK_SNOWBUG ? 18 : v->kind == VK_WAR ? 14 : v->kind == VK_DUNE ? 17 : v->kind == VK_SAND ? 19 : v->kind == VK_LANDAU ? -12 : v->kind == VK_TOURING ? 18 : v->kind == VK_SPEEDSTER ? 19 : v->kind == VK_ARMORED ? 20 : 11;
+                float ey = v->kind == VK_PLOW ? 19 : v->kind == VK_PLOWTRUCK ? 34 : v->kind == VK_SNOWMO ? 7 : v->kind == VK_SNOWBUG ? 28 : v->kind == VK_BUGGY ? 22 : v->kind == VK_WAR ? 28 : v->kind == VK_DUNE ? 19 : v->kind == VK_SAND ? 11 : v->kind == VK_LANDAU ? 26 : 6;
                 Vector2 e = {v->pos.x - v->face * ex, v->pos.y - ey};
                 part_add(PA_SMOKE, e, (Vector2){frange(-6, 6), -18}, 0.6f, 2.6f, steam ? rgba(230, 230, 236, 255) : rgba(70, 66, 74, 255));
             }
