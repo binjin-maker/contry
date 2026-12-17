@@ -81,6 +81,22 @@ wpn("MINIGUN", ["..CCCC..............", "CMMMMMmmmmmmmmmmmmmmm", "CMhhMMhhhhhhhh
 PIPE = dict(ST, m="9a6a44", M="6e4a30", h="c08a5e", C="4a4a4e", g="7e7458", G="5a523e", t="3a3040")
 wpn("PIPEREV", ["..hmmmmm", ".gCCMMMM", "ggCC.M..", "gg.t....", "gg......"], PIPE, (1, 3), (8, 1))
 wpn("PIPERIFLE", ["......hmmmmmmmmm", "gggggCCMMMMmmmmm", "ggGgg.tCC.......", "gG.....CC.......", ".......CC......."], PIPE, (6, 2), (16, 0))
+# ---- 1.13.0: the North's guns, the Back Country's odd ones, and the new story guns
+wpn("OFFICER", ["..hmmmmmmmm", ".gMCCMMMMMM", "ggmCCm.....", "gg.t.......", "gg........."], dict(ST, m="4a4e5a", M="2e323e", h="6a6e7a", g="3a2a20", G="2a1a14"), (1, 3), (11, 1))
+wpn("M95", [".......hmmmmmmmmmmm", "ggggggMMMMMMMMMMMMm", "ggGgggCCt.ggggg....", "gGg...CC.t........."], dict(ST, m="3a3e4a", M="22252e", h="6a6e7a"), (6, 2), (19, 0))
+wpn("EXPRESSRIF", ["......hmmmmmmmmmmmmmm", "......hmmmmmmmmmmmmmm", "gggggMMMMMMMMMMMMMMMM", "ggGggMtggggggg.......", "gGg.................."], dict(BR, g="7a4a2a", G="4e2c16"), (6, 3), (21, 1))
+wpn("TRENCH", ["......hcmcmcmcmmmm", "gggggMMMMMMMMMMMMM", "ggGgg.t.gggg......", "gGg..............."], dict(ST, m="4a4e5a", M="2e323e", c="1a1a24"), (6, 2), (18, 0))
+wpn("HUNTER", ["......CCCCCCCCCC......", "......hc......ch......", "......hmmmmmmmmmmmmmmm", "gggggMMMMgggggggggg...", "ggGgg.t...............", "gG...................."], dict(BR, c="3a3e4a"), (6, 4), (22, 2))
+wpn("KENTUCKY", ["......hmmmmmmmmmmmmmmmmm", "gggggyMggggggggggggggggy", "ggGgg.t.................", "gG......................"], dict(BR, g="9a5a2e", G="6a3a1a"), (6, 2), (24, 0))
+wpn("PUNT", [".......................MM", "......hmmmmmmmmmmmmmmmmMM", "gggggMMMMMMMMMMMMMMMMMMMM", "ggGgg.t................MM", "gG......................."], dict(ST, m="6a5e4a", M="4a3e2e", h="8a7e6a"), (6, 2), (25, 1))
+wpn("CROSSBOW", ["............l...", "............l...", "......hmmmmmlmmw", "ggggggMMMMMMlMM.", "ggGgg.t.....l...", "gG..........l..."], dict(BR, l="6a4024", w="c8ccd8"), (6, 3), (15, 2))
+wpn("DUCKFOOT", ["......m.", "..hmmm.m", ".gMMMMm.", "ggMMMM.m", "gg.t....", "gg......"], dict(ST, m="9a9488", M="6a645a"), (1, 4), (8, 2))
+wpn("HOWDAH", ["..hmmmmmmmm", "..hmmmmmmmm", ".gMMMMMMMMM", "ggGt.......", "gg........."], dict(ST, m="6a6e7a", M="4a4e5a"), (1, 3), (11, 1))
+wpn("SIDEWINDER", ["......hmmmmmmmm", "ggggMMMMMMmmmm.", "ggGgMyt.ggg....", "gGg..tt........"], dict(ST, m="d8dce8", M="a8acb8", h="ffffff", g="5a8a4a", G="3a6a2e", y="d8a830"), (6, 2), (15, 0))
+wpn("LAMPLIGHTER", ["...hmmmmmm", ".gMMMMMMMM", ".gMMMMMMMM", "ggGtyy....", "gg..yy...."], dict(ST, m="8a3a2a", M="5a2218", h="d8a830", y="ffb030"), (1, 3), (10, 1))
+wpn("CORLISS", ["......CCCCCCCCCC......", "......hc......ch......", "......hmmmmmmmmmmmmmmm", "gggggMMyMMgggggggggg..", "ggGgg.t...............", "gG...................."], dict(BR, c="3a3e4a", g="7a4a2a", G="4e2c16"), (6, 4), (22, 2))
+wpn("HAMMER", ["..hmmmmmmmmm", ".gMCCMMMMMMM", "ggmCCMMMMMMM", "gg.t........", "gg.........."], dict(ST, m="3a3e4a", M="22252e", h="9a2a1e", g="9a2a1e", G="6a1a12"), (1, 3), (12, 1))
+wpn("BARON", ["......hmmmmmmmmmmmmm", "ggggyyyyMMMMMMMMMMMM", "ggGgyYt.............", "gGg..tt............."], dict(BR, m="e8c040", M="b08a20", h="fff8d0", g="2a2028", G="1a1420"), (6, 2), (20, 0))
 # the miniguns' barrels turning: the shine rolls round the barrel bundle
 def spin_frames(rows, pal, x0=6, r0=1, r1=4):
     out = []
@@ -281,6 +297,7 @@ MI = [
     ("TAILOR", [".ppp.", ".ppp.", "ppppp", ".....", ".ttt."], dict(p="d080c0", t="e8dcc0")),
     ("ARMOR", ["mmmmm", "mmMmm", "mmMmm", ".mmm.", "..m.."], dict(m="a8b4d0", M="f0f4ff")),
     ("CART", ["wwww.", "wwwww", "wwww.", ".k.k."], dict(w="d8a868", k="f0e8d0")),
+    ("CAVE", [".sss.", "ssdss", "sddds", "sddds"], dict(s="b8b0a0", d="2a2030")),
 ]
 group("MINI", [outline(ascii_img(r, P(p))) for _, r, p in MI])
 defines.append("enum { " + ", ".join(f"MI_{k}" for k, _, _ in MI) + ", MI_COUNT };")

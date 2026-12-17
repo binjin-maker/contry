@@ -714,6 +714,85 @@ def crossbuck():
     return outline(im)
 prop("CROSSBUCK", crossbuck(), 1, 2)
 
+# ---------------------------------------------------------------- 1.13: the North's woods, the caves
+def pine(h, w, seed, dark=False):
+    r = rng_for(f"pine{seed}")
+    im = new(w, h); p = im.load()
+    g, gl, gd = (hx("2f5a3a"), hx("4a7a4a"), hx("1e3e2a")) if dark else (hx("3a6a3e"), hx("5a8a4e"), hx("264a2e"))
+    trunk, trunkd = hx("6a4a30"), hx("4a3220")
+    cx = w // 2
+    for y in range(h - 5, h):
+        for x in (cx - 1, cx): p[x, y] = trunk if x == cx - 1 else trunkd
+    tiers = 4 if h > 30 else 3
+    top, bot = 1, h - 5
+    for t in range(tiers):
+        y0 = top + (bot - top) * t // tiers - (2 if t else 0)
+        y1 = top + (bot - top) * (t + 1) // tiers + 1
+        for y in range(y0, min(y1, h - 4)):
+            half = 1 + (y - y0) * (w // 2 - 1 - (tiers - 1 - t)) // max(1, (y1 - y0))
+            for x in range(cx - half, cx + half):
+                if 0 <= x < w:
+                    c = gl if x < cx - half // 2 and r.random() < 0.7 else gd if x > cx + half // 3 else g
+                    if y == y1 - 1 and r.random() < 0.3: continue
+                    p[x, y] = c
+    p[cx - 1, 0] = gl; p[cx, 0] = g
+    return outline(im)
+prop("PINE", pine(34, 18, 1), 1, 3)
+prop("SPRUCE", pine(26, 14, 2, True), 1, 3)
+
+prop("BUSH", shrub(hx("4e7a3e"), hx("6f9a4e"), hx("355a2e"), 7, 13, 9))
+
+def stalagmite(seed):
+    r = rng_for(f"stal{seed}")
+    im = new(12, 18); p = im.load()
+    s1, s2, s3 = hx("8a8494"), hx("a8a2b2"), hx("5a5464")
+    for y in range(18):
+        half = 1 + y * 5 // 18
+        for x in range(6 - half, 6 + half):
+            p[x, y] = s2 if x < 6 - half // 2 else s3 if x > 6 + half // 3 else s1
+            if r.random() < 0.08: p[x, y] = s3
+    return outline(im)
+prop("STALAG", stalagmite(1), 1, 3)
+
+def crystal(f):
+    im = new(14, 14); p = im.load()
+    c1, c2, c3 = hx("6ad8e8"), hx("b8f4ff"), hx("3a90b8")
+    if f: c1, c2 = hx("8ae8f4"), hx("e0fcff")
+    for (x0, h, w) in ((3, 10, 3), (7, 13, 3), (10, 8, 2)):
+        for y in range(14 - h, 14):
+            for x in range(x0, x0 + w):
+                p[x, y] = c2 if x == x0 else c3 if x == x0 + w - 1 else c1
+        p[x0 + w // 2, 14 - h - 1] = c2
+    return outline(im)
+prop("CRYSTAL", [crystal(0), crystal(1)], 1, 4, 1, "LIGHT")
+
+def chest(open_):
+    im = new(16, 12); p = im.load()
+    wd, wdd, iron, gold = hx("8a5a32"), hx("5a3a20"), hx("3a3640"), hx("e8b22a")
+    rect(im, 1, 4, 14, 11, wd)
+    for x in range(1, 15, 4): rect(im, x, 4, x, 11, wdd)
+    rect(im, 1, 7, 14, 7, iron)
+    if open_:
+        rect(im, 1, 0, 14, 3, wdd)
+        rect(im, 2, 3, 13, 4, hx("1a1218"))
+    else:
+        rect(im, 1, 1, 14, 4, wd); rect(im, 1, 1, 14, 1, hx("a87448"))
+        rect(im, 7, 5, 8, 8, gold)
+    return outline(im)
+prop("CHEST", [chest(0), chest(1)], 3, 0, 1, "LOOT")
+
+def cave_mouth():
+    # a black hole in the rock, propped with old timbers
+    im = new(36, 30)
+    rect(im, 5, 7, 30, 29, hx("0c080e"))
+    for y in range(7, 13):
+        for x in range(5, 31):
+            if (x - 18) ** 2 / 169 + (y - 13) ** 2 / 36 > 1: im.putpixel((x, y), (0, 0, 0, 0))
+    rect(im, 4, 9, 6, 29, WD); rect(im, 29, 9, 31, 29, WD); rect(im, 3, 7, 32, 9, WD)
+    rect(im, 3, 7, 32, 7, WDL); rect(im, 6, 9, 6, 29, WDD); rect(im, 31, 9, 31, 29, WDD)
+    return outline(im)
+prop("CAVEMOUTH", cave_mouth(), 4, 0, 2)
+
 defines.append("enum { PR_NONE, " + ", ".join(f"PR_{p[0]}" for p in PROPS) + ", PR_COUNT };")
 for k, v in PF.items(): defines.append(f"#define PF_{k} {v}")
 extra_h.append("typedef struct { short spr; unsigned char frames, wt, col, rad, flags; } PropDef;")

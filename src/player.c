@@ -123,7 +123,9 @@ void player_enter_veh(int vi) {
     sfx(SFX_door, 0.5f, 1);
     P.reloadT = 0;
     v->engT = 0;
-    if (v->kind == VK_MOTOR || v->kind == VK_RUNABOUT || v->kind == VK_DUNE) sfx(SFX_engine_start, 0.7f, v->kind == VK_RUNABOUT ? 1.1f : v->kind == VK_DUNE ? 1.28f : 0.92f);
+    if (v->kind == VK_CARRIAGE) sfx(SFX_swing, 0.45f, 0.7f);   // a flick of the reins
+    else if (v->kind == VK_MOTOR || v->kind == VK_RUNABOUT || v->kind == VK_DUNE || v->kind == VK_TOURING || v->kind == VK_SPEEDSTER || v->kind == VK_ARMORED)
+        sfx(SFX_engine_start, 0.7f, v->kind == VK_RUNABOUT ? 1.1f : v->kind == VK_DUNE ? 1.28f : v->kind == VK_SPEEDSTER ? 1.22f : v->kind == VK_ARMORED ? 0.72f : 0.92f);
     else sfx(SFX_steam_start, 0.55f, v->kind == VK_WAR ? 0.8f : 1.f);
     ui_hint(2, "WASD steers. Motors fly on roads and salt, and crawl through sand.");
 }
@@ -278,7 +280,7 @@ static void fire(float dt) {
     P.recoil = 1;
     float kick = d->cls == WC_SHOTGUN ? 2.4f + d->pellets * d->dmg * 0.012f : 1.0f + d->dmg * 0.03f;
     shake_add(kick > 5.5f ? 5.5f : kick);
-    noise_at(P.pos, 460, true);
+    noise_at(P.pos, (d->flags & WF_QUIET) ? 50 : 460, !(d->flags & WF_QUIET));
     if ((d->flags & WF_JAM) && P.mag[w] > 0 && frand() < (d->rate > 5 ? 0.025f : 0.05f)) {
         P.fireCd = 0.85f;
         sfx(SFX_noammo, 0.7f, 0.8f);
@@ -324,7 +326,7 @@ static void find_interact(void) {
     if (a && P.carry < 0) { IT.kind = IN_TIE; IT.idx = (int)(a - act); snprintf(IT.text, sizeof IT.text, "[Hold E] Hogtie"); return; }
     a = actor_near(P.pos, 16, tied_ok);
     if (a && TRL.on && vdist(TRL.pos, P.pos) < 24 && vdist(TRL.pos, P.pos) < vdist(a->pos, P.pos)) a = NULL;   // the cart is the nearer thing
-    if (a && P.carry < 0) { IT.kind = IN_PICKUP; IT.idx = (int)(a - act); snprintf(IT.text, sizeof IT.text, "[E] Pick up %.24s", a->name[0] ? a->name : ADEF[a->type].name); return; }
+    if (a && P.carry < 0) { IT.kind = IN_PICKUP; IT.idx = (int)(a - act); snprintf(IT.text, sizeof IT.text, "[E] Pick up %.20s   [Hold E] Untie", a->name[0] ? a->name : ADEF[a->type].name); return; }
     a = actor_near(P.pos, 40, keeper_ok);
     if (P.carry >= 0 && P.curBld >= 0 && bld[P.curBld].role == RO_SHERIFF && bld[P.curBld].keeper >= 0 && spawns[bld[P.curBld].keeper].actor >= 0 && keeper_ok(&act[spawns[bld[P.curBld].keeper].actor]))
         a = &act[spawns[bld[P.curBld].keeper].actor];
@@ -335,6 +337,10 @@ static void find_interact(void) {
         IT.kind = IN_TALK; IT.idx = (int)(a - act);
         snprintf(IT.text, sizeof IT.text, "[E] %s", a->role == RO_SHERIFF && bounty_can_turn_in() ? "Turn in bounty" : RN[a->role]);
         return;
+    }
+    {
+        int cw = P.carry < 0 ? caravan_wagon_near(P.pos) : -1;
+        if (cw >= 0) { IT.kind = IN_COACH; IT.idx = cw; snprintf(IT.text, sizeof IT.text, "[Hold E] Go through the wagon"); return; }
     }
     for (int i = 0; i < MAX_VEH && P.carry < 0; i++)
         if (veh[i].on && veh[i].kind == VK_COACH && veh[i].fireCd > 0 && veh[i].smokeT <= 0 && vdist(veh[i].pos, P.pos) < 32) {
@@ -386,7 +392,7 @@ static void find_interact(void) {
                     if (!b || (b->keeper >= 0 && spawns[b->keeper].actor >= 0 && act[spawns[b->keeper].actor].state != AS_DEAD && act[spawns[b->keeper].actor].state != AS_COWER && act[spawns[b->keeper].actor].state != AS_FLEE)) continue;
                 }
                 best = d; IT.kind = IN_LOOT; IT.tx = tx; IT.ty = ty;
-                snprintf(IT.text, sizeof IT.text, o == PR_SAFE ? "[Hold E] Crack safe" : o == PR_DRAWERS ? "[Hold E] Search" : "[Hold E] Loot");
+                snprintf(IT.text, sizeof IT.text, o == PR_SAFE ? "[Hold E] Crack safe" : o == PR_DRAWERS ? "[Hold E] Search" : o == PR_CHEST ? "[Hold E] Open the chest" : "[Hold E] Loot");
             } else if (o == PR_BOARD) { best = d; IT.kind = IN_BOARD; IT.tx = tx; IT.ty = ty; snprintf(IT.text, sizeof IT.text, "[E] Bounty board"); }
             else if (o == PR_CAMPFIRE && d < 26) { best = d; IT.kind = IN_REST; IT.tx = tx; IT.ty = ty; snprintf(IT.text, sizeof IT.text, "[E] Rest by the fire"); }
         }
@@ -461,9 +467,18 @@ static void loot_prop(int tx, int ty) {
     case PR_REGISTER: amt = irange(30, 60) * tier; if (b) { b->robbedDay = G.day; crime(CR_STORE, c); } break;
     case PR_TELLER: amt = irange(60, 110) * tier; if (b) { b->robbedDay = G.day; crime(CR_BANK, c); } break;
     case PR_DRAWERS: amt = irange(3, 14) * tier; if (rand() % 4 == 0) pickup_add(PK_TONIC, c, 0); if (town < NTOWN) crime(CR_BURGLE, c); break;
+    case PR_CHEST:
+        // an old miner's or an old outlaw's: money, and sometimes something better
+        amt = irange(40, 90) * tier;
+        pickup_add(PK_GOLD, c, 0);
+        if (rand() % 2) pickup_add(PK_GOLD, (Vector2){c.x + 6, c.y}, 0);
+        if (rand() % 3 == 0) pickup_add(PK_TONIC, c, 0);
+        if (rand() % 3 == 0) pickup_add(PK_DYN, c, 0);
+        pickup_add(PK_AMMO_P + rand() % 3, c, 0);
+        break;
     }
     amt = (int)(amt * lm);
-    if (o != PR_STRONGBOX && o != PR_DRAWERS && town < NTOWN) {
+    if (o != PR_STRONGBOX && o != PR_DRAWERS && o != PR_CHEST && town < NTOWN) {
         loot_add(amt);
         if (o == PR_SAFE) {
             bool all = true;
@@ -476,10 +491,31 @@ static void loot_prop(int tx, int ty) {
     sfx(SFX_chest, 0.6f, 1);
 }
 
+// cut someone loose: a man with a price on him comes up fighting, anybody else is just glad of it
+static void untie(Actor *a) {
+    if (a->state != AS_TIED) return;
+    a->state = AS_IDLE; a->roped = 0; a->vel = (Vector2){0, 0}; a->stun = 0.5f; a->koed = false;
+    a->hp = fmaxf(a->hp, a->hpMax * 0.3f);
+    if (a->bounty >= 0 && a->bounty < MAX_BOUNTY && bounties[a->bounty].state == BS_ALIVE) { bounties[a->bounty].state = BS_ACTIVE; bounties[a->bounty].actor = (short)(a - act); }
+    dnum_text(a->pos, "UNTIED", rgba(200, 230, 255, 255));
+    sfx(SFX_pickup, 0.5f, 1.1f);
+    if ((a->flags & AF_TARGET) || (a->faction == FA_OUTLAW && !notorious())) {
+        a->state = AS_FIGHT; a->reactT = 0.6f; a->flags |= AF_ANGRY;
+        actor_alert(a, P.pos);
+        actor_say(a, "Big mistake, friend.");
+    } else if (a->faction == FA_ANIMAL) {
+        a->state = AS_FLEE; a->stT = 8; a->lastSeen = P.pos;
+    } else {
+        static const char *THX[] = {"Much obliged.", "Thank you kindly.", "I owe you one.", "About time somebody did."};
+        actor_say(a, THX[rand() % 4]);
+        if (a->faction == FA_OUTLAW) a->state = AS_WANDER;
+    }
+}
+
 static void interact(float dt) {
     bool press = kpress(KEY_E), hold = kdown(KEY_E) && !inputLock;
-    if (IT.kind != IN_TIE && IT.kind != IN_LOOT && IT.kind != IN_COACH && IT.kind != IN_HARVEST && IT.kind != IN_GOLDGRAB && IT.kind != IN_VAULT) P.useT = 0;
-    P.useNeed = IT.kind == IN_TIE ? 0.85f : IT.kind == IN_COACH ? 1.6f : IT.kind == IN_GOLDGRAB ? 0.8f : IT.kind == IN_VAULT ? 4.5f : IT.kind == IN_HARVEST ? harvest_time(IT.sub) : IT.kind == IN_LOOT && obj[IT.ty][IT.tx] == PR_SAFE ? 1.8f : 0.7f;
+    if (IT.kind != IN_TIE && IT.kind != IN_LOOT && IT.kind != IN_COACH && IT.kind != IN_HARVEST && IT.kind != IN_GOLDGRAB && IT.kind != IN_VAULT && IT.kind != IN_PICKUP) P.useT = 0;
+    P.useNeed = IT.kind == IN_TIE ? 0.85f : IT.kind == IN_PICKUP ? 1.1f : IT.kind == IN_COACH ? 1.6f : IT.kind == IN_GOLDGRAB ? 0.8f : IT.kind == IN_VAULT ? 4.5f : IT.kind == IN_HARVEST ? harvest_time(IT.sub) : IT.kind == IN_LOOT && obj[IT.ty][IT.tx] == PR_SAFE ? 1.8f : 0.7f;
     switch (IT.kind) {
     case IN_EXIT: if (press) { if (P.horse >= 0) player_dismount(); else player_exit_veh(); } break;
     case IN_TRAIN: if (press) train_board(IT.idx, IT.sub); break;
@@ -514,7 +550,16 @@ static void interact(float dt) {
             }
         } else P.useT = 0;
         break;
-    case IN_PICKUP: if (press) { act[IT.idx].state = AS_CARRIED; P.carry = IT.idx; sfx(SFX_pickup, 0.5f, 0.8f); } break;
+    case IN_PICKUP:
+        // a tap picks them up; holding E works the knots loose instead
+        if (hold) {
+            P.useT += dt;
+            if (P.useT > P.useNeed) { P.useT = 0; untie(&act[IT.idx]); }
+        } else {
+            if (P.useT > 0 && P.useT < 0.3f) { act[IT.idx].state = AS_CARRIED; P.carry = IT.idx; sfx(SFX_pickup, 0.5f, 0.8f); }
+            P.useT = 0;
+        }
+        break;
     case IN_CARTLOAD:
         if (press && P.carry >= 0 && trailer_load(P.carry)) { P.carry = -1; sfx(SFX_pickup, 0.5f, 0.7f); ui_hint(15, "Tied men on the cart count when you see a sheriff, as long as the cart is standing close by."); }
         break;
@@ -543,7 +588,7 @@ static void interact(float dt) {
     case IN_COACH:
         if (hold) {
             P.useT += dt;
-            if (P.useT > P.useNeed) { P.useT = 0; coach_loot(&veh[IT.idx]); }
+            if (P.useT > P.useNeed) { P.useT = 0; if (veh[IT.idx].kind == VK_WAGON) caravan_loot(IT.idx); else coach_loot(&veh[IT.idx]); }
         } else P.useT = 0;
         break;
     case IN_HARVEST:
@@ -1057,7 +1102,7 @@ void player_draw(void) {
     if (P.hurtFlash > 0) spr_solid(base + frame, P.pos.x, P.pos.y, flip, rgba(255, 60, 60, (int)(200 * P.hurtFlash / 0.35f)));
     if (P.carry >= 0) spr_rot_piv(CHSPR[ADEF[act[P.carry].type].ch], P.pos.x - P.face * 2, P.pos.y - 16, 8, 8, 1.5708f, false, rgba(230, 230, 230, 255));
     if (!behind) player_weapon_draw();
-    if (P.useT > 0 && !ghostOn) {
+    if (P.useT > (IT.kind == IN_PICKUP ? 0.3f : 0) && !ghostOn) {
         int wd = (int)(16 * clampf(P.useT / fmaxf(P.useNeed, 0.1f), 0, 1));
         DrawRectangle((int)(P.pos.x - 9 - icam.x), (int)(P.pos.y - 24 - icam.y), 18, 4, rgba(20, 12, 28, 255));
         DrawRectangle((int)(P.pos.x - 8 - icam.x), (int)(P.pos.y - 23 - icam.y), wd, 2, rgba(255, 214, 90, 255));

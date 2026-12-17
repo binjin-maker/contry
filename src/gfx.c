@@ -245,76 +245,29 @@ static void face_build(void) {
     float cx = w * 0.5f, cy = h * 0.5f;
     Image im = GenImageColor(w, h, BLANK);
     Color *px = (Color *)im.data;
-    // the hood: sackcloth at the edges of a wide, ragged pair of eye holes
-    float rx = w * 0.44f, ry = h * 0.62f, ex = w * 0.13f;
+    // the hood: a soft frame of sackcloth shadow round a wide, ragged pair of eye holes; the middle stays clear
+    float rx = w * 0.45f, ry = h * 0.64f, ex = w * 0.13f;
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++) {
             float d1 = hypotf((x - (cx - ex)) / rx, (y - cy + h * 0.02f) / ry), d2 = hypotf((x - (cx + ex)) / rx, (y - cy + h * 0.02f) / ry);
             float d = fminf(d1, d2) + (fhf(x / 3, y / 3, 7) - 0.5f) * 0.08f;
-            float t = smooth01(0.80f, 1.08f, d);
-            float a = 0.12f + 0.80f * t;
+            float a = 0.70f * smooth01(0.84f, 1.22f, d);
             int weave = ((x + y) % 4 < 2) ^ ((x - y) % 4 < 2);
-            Color c = weave ? rgba(46, 34, 20, 255) : rgba(30, 22, 14, 255);
+            Color c = weave ? rgba(40, 30, 18, 255) : rgba(26, 19, 12, 255);
             px[y * w + x] = (Color){c.r, c.g, c.b, (unsigned char)(255 * a)};
         }
     faceTex[0] = LoadTextureFromImage(im);
-    // the gas mask: one wide goggle lens, a rubber skirt round the edge, scuffed glass
-    float A = w * 0.485f, B = h * 0.47f, gy = cy - h * 0.01f;
+    // the gas mask: just the shadow of the goggle's rubber round the edge of your view, nothing on the glass
+    float A = w * 0.52f, B = h * 0.52f, gy = cy - h * 0.01f;
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++) {
             float u = (x - cx) / A, v = (y - gy) / B;
             float e = powf(fabsf(u), 4) + powf(fabsf(v), 4);
-            // the nose pocket pushes the bottom edge up in the middle
             float nose = v > 0 ? 0.55f * expf(-u * u * 40) * v * v : 0;
             float q = powf(e + nose, 0.25f);
-            Color c;
-            float a;
-            if (q > 1) { c = rgba(8, 8, 10, 255); a = 0.96f; }
-            else if (q > 0.975f) {
-                float shine = clampf(-v * 0.8f - u * 0.3f, 0, 1);
-                c = rgba((unsigned char)(48 + 46 * shine), (unsigned char)(50 + 46 * shine), (unsigned char)(48 + 42 * shine), 255);
-                a = 1;
-            } else { c = rgba(16, 26, 24, 255); a = 0.14f + 0.22f * powf(q, 6); }
-            px[y * w + x] = (Color){c.r, c.g, c.b, (unsigned char)(255 * a)};
+            float al = 0.78f * smooth01(0.80f, 1.16f, q);
+            px[y * w + x] = (Color){6, 9, 11, (unsigned char)(255 * al)};
         }
-    // the hose, dropping away out of the bottom corner
-    for (float t = 0; t <= 1; t += 0.002f) {
-        float hx_ = w * (0.57f + 0.07f * t), hy_ = h * (0.89f + 0.14f * t * t), r = h * (0.032f + 0.01f * t);
-        for (int yy = (int)(hy_ - r); yy <= (int)(hy_ + r); yy++)
-            for (int xx = (int)(hx_ - r); xx <= (int)(hx_ + r); xx++) {
-                float d = hypotf(xx - hx_, yy - hy_) / r;
-                if (d > 1 || xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
-                int ring = ((int)(t * 60)) & 1;
-                Color c = ring ? rgba(14, 14, 16, 255) : rgba(30, 30, 34, 255);
-                if (d < 0.35f && yy < hy_) c = rgba(58, 58, 64, 255);
-                px[yy * w + xx] = c;
-            }
-    }
-    for (int s = 0; s < 10; s++) {
-        unsigned sd = (unsigned)(s * 7 + 3);
-        float x0 = cx + (fhf(sd, 1, 11) - 0.5f) * A * 1.6f, y0 = gy + (fhf(sd, 2, 11) - 0.5f) * B * 1.4f;
-        float dir = fhf(sd, 3, 11) * 6.283f, len = 20 + fhf(sd, 4, 11) * 55, bend = (fhf(sd, 5, 11) - 0.5f) * 0.6f;
-        for (float t = 0; t <= len; t += 0.5f) {
-            float dd = dir + bend * t / len;
-            int xx = (int)(x0 + cosf(dd) * t), yy = (int)(y0 + sinf(dd) * t);
-            if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
-            float u = (xx - cx) / A, v = (yy - gy) / B;
-            if (powf(fabsf(u), 4) + powf(fabsf(v), 4) > 0.85f) continue;
-            blend_px(px, w, h, xx, yy, rgba(222, 228, 220, 255), 0.12f + 0.05f * sinf(t * 0.4f));
-        }
-    }
-    for (int s = 0; s < 6; s++) {
-        unsigned sd = (unsigned)(s * 13 + 5);
-        float x0 = cx + (fhf(sd, 1, 23) - 0.5f) * A * 1.6f, y0 = gy + (fhf(sd, 2, 23) - 0.5f) * B * 1.4f, rr = 10 + fhf(sd, 3, 23) * 20;
-        for (int yy = (int)(y0 - rr); yy <= (int)(y0 + rr); yy++)
-            for (int xx = (int)(x0 - rr); xx <= (int)(x0 + rr); xx++) {
-                float d = hypotf(xx - x0, yy - y0) / rr;
-                if (d >= 1) continue;
-                float u = (xx - cx) / A, v = (yy - gy) / B;
-                if (powf(fabsf(u), 4) + powf(fabsf(v), 4) > 0.85f) continue;
-                blend_px(px, w, h, xx, yy, rgba(196, 200, 188, 255), 0.06f * (1 - d * d) * (0.6f + 0.4f * fhf(xx, yy, 29)));
-            }
-    }
     faceTex[1] = LoadTextureFromImage(im);
     UnloadImage(im);
     faceW = w; faceH = h;

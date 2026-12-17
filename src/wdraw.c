@@ -1,9 +1,11 @@
 #include "game.h"
 
 Texture2D mapTex;
-static const short GNDS[T_COUNT] = {SP_GND0, SP_GND1, SP_GND2, SP_GND3, SP_GND4, SP_GND5, SP_GND6, SP_GND7, SP_GND8, SP_GND9, SP_GND10, SP_GND11, SP_GND12};
-static const unsigned char GNDN[T_COUNT] = {SP_GND0_N, SP_GND1_N, SP_GND2_N, SP_GND3_N, SP_GND4_N, SP_GND5_N, SP_GND6_N, SP_GND7_N, SP_GND8_N, SP_GND9_N, SP_GND10_N, SP_GND11_N, SP_GND12_N};
-static const short EDGE[9] = {0, SP_EDGE1, SP_EDGE2, SP_EDGE3, SP_EDGE4, SP_EDGE5, SP_EDGE6, SP_EDGE7, SP_EDGE8};
+static const short GNDS[T_COUNT] = {SP_GND0, SP_GND1, SP_GND2, SP_GND3, SP_GND4, SP_GND5, SP_GND6, SP_GND7, SP_GND8, SP_GND9, SP_GND10, SP_GND11, SP_GND12, SP_GND13, SP_GND14, SP_GND15};
+static const unsigned char GNDN[T_COUNT] = {SP_GND0_N, SP_GND1_N, SP_GND2_N, SP_GND3_N, SP_GND4_N, SP_GND5_N, SP_GND6_N, SP_GND7_N, SP_GND8_N, SP_GND9_N, SP_GND10_N, SP_GND11_N, SP_GND12_N, SP_GND13_N, SP_GND14_N, SP_GND15_N};
+static const short EDGE[T_COUNT] = {0, SP_EDGE1, SP_EDGE2, SP_EDGE3, SP_EDGE4, SP_EDGE5, SP_EDGE6, SP_EDGE7, SP_EDGE8, 0, 0, 0, 0, SP_EDGE13, SP_EDGE14, SP_EDGE15};
+// which natural ground laps over which at a border (higher over lower); -1 for floors, which never blend
+static const signed char ERANK[T_COUNT] = {0, 10, 20, 30, 40, 50, 60, 70, 80, -1, -1, -1, -1, 5, 45, 42};
 static const short CAPS[5] = {SP_CAP0, SP_CAP1, SP_CAP2, SP_CAP3, SP_CAP4}, FACES[5] = {SP_FACE0, SP_FACE1, SP_FACE2, SP_FACE3, SP_FACE4};
 
 static inline bool inb(int x, int y) { return x >= 0 && y >= 0 && x < MAP_W && y < MAP_H; }
@@ -65,7 +67,7 @@ bool slide_ride(Vector2 *p, Vector2 d, float r) { passMode = 1; bool h = move_sl
 
 // 0 clear, 1 stopped by something, 2 ran a tree down and kept going
 int move_wheels(Vector2 *p, Vector2 d, float r, float spd, int kind) {
-    bool motor = kind != VK_COACH;
+    bool motor = !veh_horsed(kind);
     float need = kind == VK_WAR ? 110.f : 165.f;   // flat out: a heavy war wagon needs less of it
     passMode = motor && fabsf(spd) >= need ? 2 : 1;
     treeX = -1;
@@ -173,9 +175,9 @@ Vector2 find_free(Vector2 p, float maxr) {
 float terrain_speed(Vector2 p, int mode) {
     int tx = (int)floorf(p.x / TILE), ty = (int)floorf(p.y / TILE);
     if (!inb(tx, ty)) return 1;
-    static const float FOOT[T_COUNT] = {0.95f, 0.85f, 1, 1, 0.95f, 0.92f, 1, 1.05f, 0.5f, 1, 1, 1, 1};
-    static const float HORSE[T_COUNT] = {0.95f, 0.8f, 1, 1.05f, 0.85f, 0.92f, 1, 1.12f, 0.5f, 0.8f, 0.9f, 0.9f, 0.8f};
-    static const float CAR[T_COUNT] = {0.55f, 0.38f, 0.82f, 1.08f, 0.6f, 0.6f, 0.92f, 1.1f, 0.3f, 0.7f, 0.85f, 0.85f, 0.7f};
+    static const float FOOT[T_COUNT] = {0.95f, 0.85f, 1, 1, 0.95f, 0.92f, 1, 1.05f, 0.5f, 1, 1, 1, 1, 1, 0.95f, 0.95f};
+    static const float HORSE[T_COUNT] = {0.95f, 0.8f, 1, 1.05f, 0.85f, 0.92f, 1, 1.12f, 0.5f, 0.8f, 0.9f, 0.9f, 0.8f, 1, 0.88f, 0.85f};
+    static const float CAR[T_COUNT] = {0.55f, 0.38f, 0.82f, 1.08f, 0.6f, 0.6f, 0.92f, 1.1f, 0.3f, 0.7f, 0.85f, 0.85f, 0.7f, 0.78f, 0.6f, 0.72f};
     int t = ter[ty][tx];
     return mode == 0 ? FOOT[t] : mode == 1 ? HORSE[t] : CAR[t];
 }
@@ -339,9 +341,28 @@ float day_light(Color *amb) {
     else if (h < 20) { float t = (h - 17.5f) / 2.5f; a = 1 - (1 - nightA) * t; c = t < 0.5f ? ColorLerp(day, dusk, t * 2) : ColorLerp(dusk, night, (t - 0.5f) * 2); }
     else { a = nightA; c = night; }
     if (P.inside) { a = fmaxf(a, 0.78f); c = ColorLerp(c, rgba(255, 236, 200, 255), 0.6f); }
+    // under the mountain it's dark whatever the hour; your lantern and the crystals are all the light there is
+    float ck = cave_dark();
+    if (ck > 0) { a = a + (0.13f - a) * ck; c = ColorLerp(c, rgba(150, 160, 210, 255), ck); }
     *amb = c;
     return a;
 }
+
+static float caveK;
+bool in_cave(Vector2 p) {
+    int tx = (int)floorf(p.x / TILE), ty = (int)floorf(p.y / TILE), n = 0;
+    for (int dy = -2; dy <= 2; dy++)
+        for (int dx = -2; dx <= 2; dx++) {
+            int x = tx + dx, y = ty + dy;
+            if (inb(x, y) && (ter[y][x] == T_CAVE || (wal[y][x] && y < WEST_Y && zone_of(x, y) == Z_BAND))) n++;
+        }
+    return inb(tx, ty) && (ter[ty][tx] == T_CAVE || (ter[ty][tx] == T_WATER && n >= 12)) && n >= 10;
+}
+void cave_dark_update(float dt) {
+    float want = G.state == ST_PLAY && in_cave(P.pos) ? 1.f : 0.f;
+    caveK += clampf(want - caveK, -dt * 1.4f, dt * 1.4f);
+}
+float cave_dark(void) { return caveK; }
 
 static bool is_dark(void) { return G.clock < 6.2f || G.clock > 18.6f; }
 
@@ -354,8 +375,14 @@ void world_lights(void) {
             int o = obj[y][x];
             if (!o || !(PROPDEF[o].flags & PF_LIGHT)) continue;
             float fx = x * TILE + 8.f, fy = y * TILE + 8.f;
+            if (o == PR_CRYSTAL) {
+                float fl = 0.88f + 0.12f * sinf(gtime * 2.3f + x * 1.7f + y);
+                glow_add(fx, fy - 4, 10 * fl, rgba(120, 220, 255, 110));
+                light_add(fx, fy - 2, 92 * fl, rgba(150, 230, 255, 255));
+                continue;
+            }
             if (o == PR_LAMP) {
-                if (!dark) continue;
+                if (!dark && caveK < 0.3f) continue;
                 glow_add(fx, fy - 12, 9, rgba(255, 220, 130, 120));
                 light_add(fx, fy - 6, 78, rgba(255, 214, 150, 255));
             } else {
@@ -430,20 +457,23 @@ void world_draw(void) {
         for (int x = tx0; x <= tx1; x++) {
             if (wal[y][x]) continue;
             int t = ter[y][x];
-            int v = t == T_WATER ? (wf + x + y * 3) % GNDN[t] : t >= T_WOOD ? ((x + y) & 1) * (GNDN[t] / 2) + tvar[y][x] % (GNDN[t] / 2) : tvar[y][x] % GNDN[t];
+            int v = t == T_WATER ? (wf + x + y * 3) % GNDN[t] : (t >= T_WOOD && t <= T_TILE) ? ((x + y) & 1) * (GNDN[t] / 2) + tvar[y][x] % (GNDN[t] / 2) : tvar[y][x] % GNDN[t];
             spr(GNDS[t] + v, x * TILE, y * TILE, false, WHITE);
-            if (t <= T_WATER) {
+            int rk = ERANK[t];
+            if (rk >= 0) {
                 int n = tt(x, y - 1), e = tt(x + 1, y), s = tt(x, y + 1), w = tt(x - 1, y);
+                int rn = ERANK[n], re = ERANK[e], rs = ERANK[s], rw = ERANK[w];
                 int vv = tvar[y][x] & 1;
-                if (n > t && n <= T_WATER) spr(EDGE[n] + vv, x * TILE, y * TILE, false, WHITE);
-                if (e > t && e <= T_WATER) spr(EDGE[e] + 2 + vv, x * TILE, y * TILE, false, WHITE);
-                if (s > t && s <= T_WATER) spr(EDGE[s] + 4 + vv, x * TILE, y * TILE, false, WHITE);
-                if (w > t && w <= T_WATER) spr(EDGE[w] + 6 + vv, x * TILE, y * TILE, false, WHITE);
+                if (rn > rk) spr(EDGE[n] + vv, x * TILE, y * TILE, false, WHITE);
+                if (re > rk) spr(EDGE[e] + 2 + vv, x * TILE, y * TILE, false, WHITE);
+                if (rs > rk) spr(EDGE[s] + 4 + vv, x * TILE, y * TILE, false, WHITE);
+                if (rw > rk) spr(EDGE[w] + 6 + vv, x * TILE, y * TILE, false, WHITE);
                 int ne = tt(x + 1, y - 1), se = tt(x + 1, y + 1), sw = tt(x - 1, y + 1), nw = tt(x - 1, y - 1);
-                if (ne > t && ne <= T_WATER && n < ne && e < ne) spr(EDGE[ne] + 8, x * TILE, y * TILE, false, WHITE);
-                if (se > t && se <= T_WATER && s < se && e < se) spr(EDGE[se] + 9, x * TILE, y * TILE, false, WHITE);
-                if (sw > t && sw <= T_WATER && s < sw && w < sw) spr(EDGE[sw] + 10, x * TILE, y * TILE, false, WHITE);
-                if (nw > t && nw <= T_WATER && n < nw && w < nw) spr(EDGE[nw] + 11, x * TILE, y * TILE, false, WHITE);
+                int rne = ERANK[ne], rse = ERANK[se], rsw = ERANK[sw], rnw = ERANK[nw];
+                if (rne > rk && rn < rne && re < rne) spr(EDGE[ne] + 8, x * TILE, y * TILE, false, WHITE);
+                if (rse > rk && rs < rse && re < rse) spr(EDGE[se] + 9, x * TILE, y * TILE, false, WHITE);
+                if (rsw > rk && rs < rsw && rw < rsw) spr(EDGE[sw] + 10, x * TILE, y * TILE, false, WHITE);
+                if (rnw > rk && rn < rnw && rw < rnw) spr(EDGE[nw] + 11, x * TILE, y * TILE, false, WHITE);
             }
             if (tfl[y][x] & TF_RAIL) {
                 int rk = rkind[y][x];
@@ -480,11 +510,12 @@ void world_draw(void) {
             if (k) {
                 bool open = y + 1 < MAP_H && wal[y + 1][x] != k;
                 if (k == W_CLIFF) {
-                    spr(CAPS[0] + cap_mask(x, y), x * TILE, y * TILE - 24, false, WHITE);
+                    bool gr = y < WEST_Y;
+                    spr((gr ? SP_CAP5 : CAPS[0]) + cap_mask(x, y), x * TILE, y * TILE - 24, false, WHITE);
                     int pt = open ? rail_portal_at(x, y) : -1;
                     if (pt >= 0 && abs(x - rportal[pt].x) <= 1) continue;
                     if (open) {
-                        spr(FACES[0] + (tvar[y][x] & 3), x * TILE, y * TILE - 8, false, WHITE);
+                        spr((gr ? SP_FACE5 : FACES[0]) + (tvar[y][x] & 3), x * TILE, y * TILE - 8, false, WHITE);
                         if (x > 0 && wal[y][x - 1] != k) DrawRectangle((int)(x * TILE - icam.x), (int)(y * TILE - 8 - icam.y), 1, 24, rgba(27, 20, 36, 255));
                         if (x < MAP_W - 1 && wal[y][x + 1] != k) DrawRectangle((int)(x * TILE + 15 - icam.x), (int)(y * TILE - 8 - icam.y), 1, 24, rgba(27, 20, 36, 255));
                         if (pt >= 0 && x == rportal[pt].x + 2) rail_draw_portal(pt);

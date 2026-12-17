@@ -1,7 +1,10 @@
 from art import *
 
 TERR = ["sand", "dune", "hard", "salt", "rock", "scrub", "dirt", "road", "water"]
-PALG = dict(sand="d9b47a", dune="ecd09a", hard="cba27a", salt="ebe6d8", rock="bd6b48", scrub="c2b06a", dirt="c39a68", road="ad8457", water="3f95b5")
+PALG = dict(sand="d9b47a", dune="ecd09a", hard="cba27a", salt="ebe6d8", rock="bd6b48", scrub="c2b06a", dirt="c39a68", road="ad8457", water="3f95b5",
+            grass="8fa257", pine="7d6e4a", cave="4a4450")
+# 1.13: the North's grass and pine woods, and the floor of the caves under the mountains
+TERR2 = ["grass", "pine", "cave"]
 
 def ground_tile(key, var):
     r = rng_for(f"g{key}{var}")
@@ -69,6 +72,41 @@ def ground_tile(key, var):
         if var == 4:
             x, y = r.randint(2, 10), r.randint(3, 12)
             for dx, dy in ((0, 0), (1, 0), (0, 1), (3, 1), (4, 1), (3, 2)): px(x + dx, y + dy, lift(base, -13))
+    elif key == "grass":
+        g1, g2, g3 = hx("6f8a40"), hx("a8bc68"), hx("7c9446")
+        for _ in range(r.randint(5, 9)):
+            x, y = r.randint(1, 14), r.randint(2, 14)
+            px(x, y, g1); px(x, y - 1, g3); px(x + r.choice([-1, 1]), y - 1, g2)
+        if var in (2, 5):
+            x, y = r.randint(2, 12), r.randint(3, 12)
+            px(x, y, hx("e8d860")); px(x + 1, y + 1, hx("f0f0e0"))
+        if var == 7:
+            x, y = r.randint(2, 12), r.randint(3, 12)
+            px(x, y, hx("c870c8")); px(x + 3, y + 2, hx("e8d860"))
+    elif key == "pine":
+        nd, nl = hx("5e5034"), hx("9c8a5c")
+        for _ in range(r.randint(8, 14)):
+            x, y = r.randint(0, 14), r.randint(0, 15)
+            px(x, y, nd if r.random() < 0.6 else nl); px(x + 1, y, nd)
+        if var in (1, 4):
+            x, y = r.randint(2, 11), r.randint(3, 12)
+            for dx, dy in ((0, 0), (1, 0), (2, 1), (1, 1)): px(x + dx, y + dy, hx("5a4a30"))
+            px(x + 1, y - 1, hx("a89060"))
+        if var == 6:
+            x, y = r.randint(2, 12), r.randint(3, 12)
+            px(x, y, hx("6f8a40")); px(x + 1, y - 1, hx("8fa257"))
+    elif key == "cave":
+        for _ in range(3):
+            x, y, n = r.randint(0, 11), r.randint(1, 14), r.randint(3, 6)
+            c = lift(base, r.choice([-10, -7, 9]))
+            for k in range(n): px(x + k, y, c)
+        if var in (2, 5):
+            x, y = r.randint(3, 12), r.randint(2, 6)
+            for k in range(r.randint(4, 7)):
+                px(x, y, lift(base, -16)); x += r.choice([-1, 0, 1]); y += 1
+        if var == 7:
+            x, y = r.randint(3, 12), r.randint(3, 12)
+            px(x, y, hx("8a8494")); px(x + 1, y, hx("6a6474"))
     elif key == "water":
         hi, dk = hx("7fc8dc"), hx("2f80a2")
         for y in range(16):
@@ -139,6 +177,9 @@ group("GND9", [plank_tile("9a6a44", "5e3c24", a, v) for a in (0, 1) for v in ran
 group("GND10", [plank_tile("b09a7c", "6e5a44", a, v, True) for a in (0, 1) for v in range(4)], 0, 0)
 group("GND11", [flag_tile("9a968e", "6a665e", v) for v in range(8)], 0, 0)
 group("GND12", [terracotta(v) for v in range(8)], 0, 0)
+for ti, key in enumerate(TERR2):
+    GT[key] = [ground_tile(key, v) for v in range(8)]
+    group(f"GND{13 + ti}", GT[key], 0, 0)
 
 def edge_tile(key, side, var):
     src = GT[key][(var * 3 + side) % len(GT[key])].load()
@@ -156,6 +197,9 @@ def edge_tile(key, side, var):
             elif key == "rock": p[x, y] = shade(base, 0.78)
             elif key in ("road", "dirt") and r.random() < 0.5: p[x, y] = src[x, y]
             elif key == "scrub" and r.random() < 0.4: p[x, y] = hx("8f9048")
+            elif key == "grass" and r.random() < 0.5: p[x, y] = hx("6f8a40")
+            elif key == "pine" and r.random() < 0.4: p[x, y] = hx("5e5034")
+            elif key == "cave": p[x, y] = shade(base, 0.7)
     return im
 
 def corner_tile(key, corner):
@@ -169,11 +213,14 @@ def corner_tile(key, corner):
             if d < 3.4: p[x, y] = src[x, y]
             elif d < 4.3 and key == "water": p[x, y] = shade(sand, 0.8)
             elif d < 4.3 and key == "rock": p[x, y] = shade(base, 0.78)
+            elif d < 4.3 and key == "cave": p[x, y] = shade(base, 0.7)
     return im
 
 for ti, key in enumerate(TERR):
     if ti == 0: continue
     group(f"EDGE{ti}", [edge_tile(key, s, v) for s in range(4) for v in range(2)] + [corner_tile(key, c) for c in range(4)], 0, 0)
+for ti, key in enumerate(TERR2):
+    group(f"EDGE{13 + ti}", [edge_tile(key, s, v) for s in range(4) for v in range(2)] + [corner_tile(key, c) for c in range(4)], 0, 0)
 
 # ---------------------------------------------------------------- walls: 0 cliff, 1 wood, 2 adobe, 3 stone, 4 log palisade
 WALLS = [
@@ -182,6 +229,7 @@ WALLS = [
     dict(key="adobe", cap="e2ccaa", face="d6b98e", mortar="a8845a"),
     dict(key="stone", cap="8e8a92", face="a09ca6", mortar="5e5a66"),
     dict(key="log", cap="6a4a30", face="805a38", mortar="4a321e"),
+    dict(key="granite", cap="9a96a2", face="7e7a88", mortar="4a4654"),
 ]
 
 def wall_cap(b, mask):
@@ -191,11 +239,14 @@ def wall_cap(b, mask):
     noise_fill(im, cap, f"capn{b['key']}{mask}", 0.1, 0.18, 6)
     hi = lift(cap, 26); lo = shade(cap, 0.72)
     key = b["key"]
-    if key == "cliff":
+    if key in ("cliff", "granite"):
         for _ in range(3):
             x, y, n = r.randint(1, 10), r.randint(2, 13), r.randint(2, 5)
             c = lift(cap, r.choice([-14, 12]))
             for k in range(n): p[x + k, y] = c
+    if key == "granite" and mask == 15 and r.random() < 0.5:
+        x, y = r.randint(3, 11), r.randint(3, 11)
+        p[x, y] = hx("e8ecf0"); p[x + 1, y] = hx("c8ccd4")
     if key in ("wood", "log"):
         for x in range(16):
             for y in (5, 10): p[x, y] = lo
@@ -207,7 +258,7 @@ def wall_cap(b, mask):
         for y in range(16): p[0, y] = OUTLINE; p[1, y] = hi if y > 0 else p[1, y]
     if not mask & 2:
         for y in range(16): p[15, y] = OUTLINE; p[14, y] = lo if y > 1 else p[14, y]
-    if key == "cliff":
+    if key in ("cliff", "granite"):
         if not mask & 1 and not mask & 8: p[0, 0] = CLEAR; p[1, 0] = CLEAR; p[0, 1] = CLEAR; p[1, 1] = OUTLINE
         if not mask & 1 and not mask & 2: p[15, 0] = CLEAR; p[14, 0] = CLEAR; p[15, 1] = CLEAR; p[14, 1] = OUTLINE
     if key == "log" and not mask & 1:
@@ -219,9 +270,11 @@ def wall_face(b, var):
     r = rng_for(f"face{b['key']}{var}")
     face = hx(b["face"]); mortar = hx(b["mortar"])
     key = b["key"]
-    if key == "cliff":
+    if key in ("cliff", "granite"):
         im = new(16, 24); p = im.load()
         bands = [("e39a68", 1), ("c9774f", 2), ("b5603f", 4), ("a2523a", 3), ("bd6b48", 4), ("94483a", 3), ("a85a3c", 3), ("7f3d30", 3), ("5e2c26", 1)]
+        if key == "granite":
+            bands = [("c4c2cc", 1), ("a8a4b2", 2), ("8e8a9a", 4), ("7a7686", 3), ("888494", 4), ("6c6878", 3), ("76727f", 3), ("585464", 3), ("3a3644", 1)]
         y = 0
         for col, h in bands:
             c = hx(col)
@@ -233,7 +286,7 @@ def wall_face(b, var):
         for _ in range(1 + var % 2):
             x = r.randint(2, 13)
             for yy in range(r.randint(2, 6), r.randint(14, 22)):
-                p[x, yy] = hx("5e2c26"); x = max(1, min(14, x + r.choice([-1, 0, 0, 0, 1])))
+                p[x, yy] = hx("5e2c26" if key == "cliff" else "3a3644"); x = max(1, min(14, x + r.choice([-1, 0, 0, 0, 1])))
         return im
     im = new(16, 8); p = im.load()
     for y in range(8):

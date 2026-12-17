@@ -241,12 +241,14 @@ int main(void) {
                     actors_update(wdt);
                     horses_update(wdt);
                     vehs_update(wdt);
+                    caravans_update(wdt);
                     trains_update(wdt);
                     bullets_update(wdt);
                     pickups_update(wdt);
                     law_update(wdt);
                     quests_update(wdt);
                     resources_update(wdt);
+                    cave_dark_update(wdt);
                     trailer_update(wdt);
                     wild_update(wdt);
                     if (G.combatT > 0) G.combatT -= dt;
@@ -306,6 +308,10 @@ int main(void) {
             Color amb;
             float al = day_light(&amb);
             world_lights();
+            if (cave_dark() > 0.02f && !P.dead) {
+                float ck = cave_dark(), fl = 0.94f + 0.06f * sinf(gtime * 9.1f);
+                light_add(P.pos.x, P.pos.y - 8, 150 * fl, rgba((int)(255 * ck), (int)(222 * ck), (int)(168 * ck), 255));
+            }
             gfx_lighting(al, amb);
             gfx_draw_glows();
             for (int i = 0; i < MAX_ACT; i++) if (act[i].on && on_screen(act[i].pos, 30) && !train_actor_hidden(i) && sight_actor(i)) actor_overlay(&act[i]);

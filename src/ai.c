@@ -23,6 +23,7 @@ void actor_alert(Actor *a, Vector2 at) {
 }
 
 void noise_at(Vector2 p, float r, bool gun) {
+    if (gun) caravan_noise(p, r);
     for (int i = 0; i < MAX_ACT; i++) {
         Actor *a = &act[i];
         if (!a->on || a->state == AS_DEAD || a->state == AS_TIED || a->state == AS_CARRIED || a->state == AS_DOWN || a->state == AS_JAILED) continue;
@@ -207,7 +208,7 @@ static void ai_civ(Actor *a, float dt) {
             if (notorious() && rand() % 2) actor_say(a, HOLEK[rand() % 3]); else actor_say(a, HOLE[rand() % 6]);
             a->barkT = 12;
         }
-        if (dp < 40 && a->barkT <= 0 && a->faction == FA_OUTLAW && a->town != TN_PERDITION && a->town != TN_HOLE && a->town != TN_CALAVERA && notorious() && frand() < dt * 0.3f) {
+        if (dp < 40 && a->barkT <= 0 && a->faction == FA_OUTLAW && !outlaw_town(a->town) && notorious() && frand() < dt * 0.3f) {
             static const char *KNOWN[] = {"Didn't think we'd see you out here.", "That's the one did the bank job.", "You're welcome at our fire.", "Heard you're worth more than all of us put together.", "Keep that iron holstered, friend.", "Easy, boys. That's the %s."};
             int k = rand() % 6;
             actor_say(a, k == 5 ? TextFormat(KNOWN[5], outlaw_rank()) : KNOWN[k]);
@@ -690,7 +691,7 @@ void actors_update(float dt) {
     navBudget = 3;
     for (int i = 0; i < MAX_ACT; i++) {
         Actor *a = &act[i];
-        if (!a->on || train_actor_hidden(i)) continue;
+        if (!a->on || train_actor_hidden(i) || caravan_holds(i)) continue;
         if (a->flash > 0) a->flash -= dt;
         if (a->stun > 0) a->stun -= dt;
         if (a->barkT > 0) a->barkT -= dt;
@@ -777,6 +778,11 @@ static void spawn_town_horses(int ti) {
         Building *b = &bld[i];
         if (b->town != ti) continue;
         int kind = b->role == RO_GARAGE ? (t->tier >= 3 ? VK_MOTOR : VK_BUGGY) : b->role == RO_HOTEL ? VK_MOTOR : b->kind == BK_BIGBANK ? VK_RUNABOUT : (b->role == RO_SALOON && t->lawless) ? VK_DUNE : -1;
+        // up north the money parks something better
+        if (kind >= 0 && zone_of(t->x, t->y) == Z_NORTH && !t->lawless) {
+            static const unsigned char NV[] = {VK_TOURING, VK_LANDAU, VK_SPEEDSTER, VK_MOTOR};
+            kind = b->kind == BK_BIGBANK ? VK_ARMORED : b->role == RO_STABLE ? VK_CARRIAGE : NV[(i * 7 + ti) % 4];
+        }
         if (kind < 0 || G.day < b->parkUntil) continue;
         bool have = false;
         Vector2 p = {(b->role == RO_GARAGE ? b->x + 1 : b->doorX + 4) * TILE + 8.f, (b->y + b->h + 2) * TILE + 6.f};
@@ -787,7 +793,7 @@ static void spawn_town_horses(int ti) {
     if (!t->stableX) return;
     int n = 0;
     for (int br = 1; br < NBREED && n < 4; br++) {
-        if (!BREED[br].price || BREED[br].tier > t->tier + (ti == TN_PERDITION || ti == TN_CALAVERA)) continue;
+        if (!BREED[br].price || BREED[br].tier > t->tier + (ti == TN_PERDITION || ti == TN_CALAVERA || ti == TN_HELLGATE)) continue;
         if (BREED[br].tier < t->tier - 1) continue;
         int h = horse_spawn(br, (Vector2){(t->stableX - 2 + n * 2 - 1) * TILE + 8.f, (t->stableY - 3 - (n & 1)) * TILE + 8.f}, HO_SALE);
         if (h >= 0) horses[h].town = (short)ti;
@@ -827,7 +833,7 @@ void spawns_update(void) {
         s->actor = (short)ai;
         if (s->flags & SF_SIT) a->state = AS_SIT;
         if (s->type == AT_SHERIFF) snprintf(a->name, sizeof a->name, "%s", s->town == TN_GULCH ? "Sheriff Holt" : "Sheriff");
-        if ((s->town == TN_PERDITION || s->town == TN_CALAVERA) && a->faction == FA_CIV) a->flags |= AF_ARMED;
+        if ((s->town == TN_PERDITION || s->town == TN_CALAVERA || s->town == TN_HELLGATE) && a->faction == FA_CIV) a->flags |= AF_ARMED;
         if (s->bounty >= 0) {
             Bounty *b = &bounties[s->bounty];
             if (b->spawn0 == i) {

@@ -1,7 +1,8 @@
 #include "game.h"
 
 Bounty bounties[MAX_BOUNTY];
-const char *CHAPTER_NAME[NCHAPTER] = {"Small Fry", "Short Fuse", "Mad Dog", "Last Rites", "Iron and Salt", "Snake Eyes", "The Vulture"};
+const char *CHAPTER_NAME[NCHAPTER] = {"Small Fry", "Short Fuse", "Mad Dog", "Last Rites", "Iron and Salt", "Snake Eyes", "The Vulture",
+                                     "Sidewinder", "Lantern Jack", "The Gunsmith", "Hellgate", "The Baron"};
 const char *HEIST_NAME[NHEIST] = {"Easy Money", "Stand and Deliver", "Small Town Savings", "Copper Kings", "The Big One", "Gold Fever"};
 const char *HEIST_DESC[NHEIST] = {
     "Stick up the Dry Gulch general store. Aim at the keeper and press F.",
@@ -21,6 +22,16 @@ static const struct { unsigned char type; short reward; const char *crime, *wher
     {AT_IKE, 700, "Holding the salt road by Gatling gun", "The Salt Sea (southeast)"},
     {AT_ROSA, 1000, "Seventeen duels, seventeen graves", "Perdition saloon (east)"},
     {AT_CRANE, 2500, "The murder of Sheriff Tom Holt", "Vulture's Roost (northeast)"},
+    {AT_SAL, 1300, "Robbing the canyon caravans, eleven counts", "Caravan Graves (Runner's Canyon)"},
+    {AT_LANTERN, 1600, "Running stolen gold through Goldmine Pass", "Robbers' Grotto (Goldmine Pass caves)"},
+    {AT_CORLISS, 1900, "Arming the Vulture Gang", "Eagle Crag (the Back Country)"},
+    {AT_HOLLISTER, 2400, "Murder of two federal marshals", "Hellgate saloon (the North)"},
+    {AT_ASHBY, 5000, "Paying for the murder of Sheriff Tom Holt", "Old Fort Ashby (north of Bonanza Valley)"},
+};
+static const char *BRIEF7[] = {
+    "Telegram from Abby Holt: Crane's ledgers came out of the Roost. The money that bought the Vultures came down from the North.",
+    "Whoever it is signs only as 'the Baron', and pays a woman called Sidewinder Sal to raid the caravans in Runner's Canyon.",
+    "She works the Sandsea, out of the old Caravan Graves. Start with her. The North pays better posters than we ever did.",
 };
 static const char *BRIEF0[] = {
     "You're the one my father wrote about. He said if things ever went bad, you'd come.",
@@ -45,8 +56,20 @@ static const char *DONE[NCHAPTER][4] = {
     {"It's over. Seven names, and you crossed out every one.",
      "Father would have bought you a drink and said nothing at all. That was high praise from him.",
      "The star is yours if you want it. Or keep riding. Either way, Dry Gulch owes you."},
+    {"Sal talked. The goods she stole go north underground, through Goldmine Pass, under a man they call Lantern Jack.",
+     "The mine mouth is north of Fort Caldwell. It's black as pitch down there. Jack holds the Robbers' Grotto, deep in the caves."},
+    {"Jack's crates were full of new rifles, every one stamped with a maker's mark from the Back Country: E. Corliss, Rimrock.",
+     "Ezra Corliss built half of Crane's guns. He's camped up at Eagle Crag, west of Rimrock, and he shoots from further off than you can see."},
+    {"Corliss kept an order book. Every gun went to Hellgate, to Big Jim Hollister.",
+     "Hollister runs Hellgate for the Baron. He drinks in the saloon and he has never lost a fight. Bring the heaviest iron you can carry."},
+    {"Big Jim gave up the Baron's name before the doc was done with him: Cornelius Ashby. The timber king of Timberline.",
+     "Ashby has dug in at Old Fort Ashby, north of Bonanza Valley, with every gun his money could buy.",
+     "He paid for the bullet that killed my father. Finish it."},
+    {"Ashby's ledgers are on their way to Washington. The syndicate is finished, North and West.",
+     "You did what the law couldn't. Father always said the territory would need somebody like you.",
+     "There's a star waiting in Dry Gulch, and one in Bonanza City, if you want either. Ride easy."},
 };
-static const int NDONE[NCHAPTER] = {2, 2, 2, 2, 2, 3, 3};
+static const int NDONE[NCHAPTER] = {2, 2, 2, 2, 2, 3, 3, 2, 2, 2, 3, 3};
 
 static const char *FIRST[] = {"Jeb", "Clay", "Hank", "Buck", "Rufus", "Amos", "Zeke", "Cole", "Wade", "Earl", "Lyle", "Otis", "Virgil", "Gus", "Levi", "Abel"};
 static const char *NICK[] = {"One-Eye", "Black", "Red", "Crazy", "Lucky", "Dusty", "Two-Gun", "Scarface", "Laughing", "Whiskey", "Bloody", "Slim", "Big", "Deacon", "Coyote", "Dirty"};
@@ -117,10 +140,12 @@ static int temp_spawn(int type, int tx, int ty, int poi, int bidx) {
 static void bounty_place(int bi) {
     Bounty *b = &bounties[bi];
     int tx, ty, poi = b->poi;
-    if (b->story == 5) {
+    if (b->story == 5 || b->story == 10) {
+        // Rosa holds court in Perdition's saloon, Big Jim in Hellgate's
+        int tw = b->story == 5 ? TN_PERDITION : TN_HELLGATE;
         Building *s = NULL;
-        for (int i = 0; i < nbld; i++) if (bld[i].town == TN_PERDITION && bld[i].role == RO_SALOON) s = &bld[i];
-        tx = s ? s->x + 7 : towns[TN_PERDITION].x; ty = s ? s->y + 5 : towns[TN_PERDITION].y;
+        for (int i = 0; i < nbld; i++) if (bld[i].town == tw && bld[i].role == RO_SALOON) s = &bld[i];
+        tx = s ? s->x + 7 : towns[tw].x; ty = s ? s->y + 5 : towns[tw].y;
         poi = 255;
     } else {
         Poi *p = &pois[b->poi];
@@ -138,7 +163,7 @@ static void story_post(void) {
     memset(b, 0, sizeof *b);
     b->state = BS_ACTIVE;
     b->story = (unsigned char)G.chapter;
-    b->tier = (unsigned char)(1 + G.chapter / 2);
+    b->tier = (unsigned char)(G.chapter >= CRANE_DONE ? 5 : 1 + G.chapter / 2);
     b->reward = CH[G.chapter].reward;
     b->sprType = CH[G.chapter].type;
     b->crime = CH[G.chapter].crime;
@@ -148,6 +173,8 @@ static void story_post(void) {
     bounty_place(0);
     if ((G.chapter >= 6 || G.gateBlown) && !gateOpen) roost_gate(true);
 }
+
+void story_post_now(void) { story_post(); }
 
 void story_spawn_check(void) {
     if ((G.chapter >= 6 || G.gateBlown) && !gateOpen) roost_gate(true);
@@ -166,19 +193,23 @@ static void gen_bounty(int bi, int town) {
     memset(b, 0, sizeof *b);
     int tier = towns[town].tier + (rand() % 3 == 0);
     if (town == TN_FORT) tier = 3 + (rand() & 1);
-    if (tier > 4) tier = 4;
+    if (tier > 5) tier = 5;
+    // a town posts the faces from its own side of the mountains
+    int zt = zone_of(towns[town].x, towns[town].y);
     int cand[MAX_POI], n = 0;
     for (int i = 0; i < npoi; i++) {
         Poi *p = &pois[i];
-        if (p->story != 255 || (p->kind != PO_CAMP && p->kind != PO_BIGCAMP && p->kind != PO_GHOST)) continue;
+        if (p->story != 255 || (p->kind != PO_CAMP && p->kind != PO_BIGCAMP && p->kind != PO_GHOST && p->kind != PO_HIDEOUT && p->kind != PO_MINE)) continue;
+        int zp = zone_of(p->x, p->y);
+        if (zp != zt && !((zt == Z_NORTH || zt == Z_BAND) && (zp == Z_NORTH || zp == Z_BAND))) continue;
         if (p->tier > tier || p->tier < tier - 1) continue;
         bool used = false;
         for (int k = 1; k < MAX_BOUNTY; k++) if (k != bi && bounties[k].state != BS_NONE && bounties[k].state != BS_DONE && bounties[k].poi == i) used = true;
         if (!used) cand[n++] = i;
     }
     if (!n) return;
-    static const unsigned char TT[4][3] = {{AT_BANDIT, AT_BANDIT, AT_SHOTGUNNER}, {AT_RIFLEMAN, AT_SHOTGUNNER, AT_BANDIT}, {AT_BRUTE, AT_SHARP, AT_DYNAMITER}, {AT_BRUTE, AT_SHARP, AT_BHUNTER}};
-    static const short RW[4][2] = {{40, 90}, {120, 260}, {300, 600}, {700, 1100}};
+    static const unsigned char TT[5][3] = {{AT_BANDIT, AT_BANDIT, AT_SHOTGUNNER}, {AT_RIFLEMAN, AT_SHOTGUNNER, AT_BANDIT}, {AT_BRUTE, AT_SHARP, AT_DYNAMITER}, {AT_BRUTE, AT_SHARP, AT_BHUNTER}, {AT_SHARP, AT_BHUNTER, AT_BRUTE}};
+    static const short RW[5][2] = {{40, 90}, {120, 260}, {300, 600}, {700, 1100}, {1100, 1800}};
     b->state = BS_POSTED;
     b->tier = (unsigned char)tier;
     b->town = (unsigned char)town;
@@ -198,12 +229,12 @@ void board_refresh(int town, bool force) {
         if (towns[t].lawless || (town >= 0 && t != town)) continue;
         if (!force && G.day - boardDay[t] < 1.0f && boardDay[t] > 0) {
             bool empty = false;
-            for (int k = 0; k < 3; k++) if (bounties[1 + t * 3 + k].state == BS_NONE || bounties[1 + t * 3 + k].state == BS_DONE) empty = true;
+            for (int k = 0; k < BOARD_N; k++) if (bounties[bslot(t, k)].state == BS_NONE || bounties[bslot(t, k)].state == BS_DONE) empty = true;
             if (!empty) continue;
         }
         boardDay[t] = G.day;
-        for (int k = 0; k < 3; k++) {
-            int bi = 1 + t * 3 + k;
+        for (int k = 0; k < BOARD_N; k++) {
+            int bi = bslot(t, k);
             Bounty *b = &bounties[bi];
             if (b->state == BS_NONE || b->state == BS_DONE || (b->state == BS_POSTED && (force || G.day - b->postedDay > 2))) gen_bounty(bi, t);
         }
@@ -249,7 +280,7 @@ bool bounty_can_turn_in(void) {
 }
 
 // what each story bounty was carrying: yours once they are turned in
-const short STORY_GUN[NCHAPTER] = {WP_WEASEL, WP_TORMENTA, WP_HOWLER, WP_GOODWORD, WP_SWEEPER, WP_GEMELAS, WP_COLONEL};
+const short STORY_GUN[NCHAPTER] = {WP_WEASEL, WP_TORMENTA, WP_HOWLER, WP_GOODWORD, WP_SWEEPER, WP_GEMELAS, WP_COLONEL, WP_SIDEWINDER, WP_LAMPLIGHTER, WP_CORLISS, WP_HAMMER, WP_BARON};
 
 static int storyDone = -1;
 static void story_after(void) {
@@ -261,7 +292,7 @@ static void story_after(void) {
     }
     if (ch == 4) { G.warWagon = true; ui_msg("The War Wagon is waiting at any Motor Works."); }
     if (ch == 5) { give_weapon(WP_GOLDEN); ui_banner("GOLDEN PEACEMAKER", "Tom Holt's revolver"); sfx(SFX_fanfare, 0.6f, 1); }
-    if (ch == 6) { game_win(); return; }
+    if (ch == 6 || ch == NCHAPTER - 1) { game_win(); return; }
     story_post();
     ui_banner(TextFormat("CHAPTER %d", G.chapter + 1), CHAPTER_NAME[G.chapter]);
     save_write();
@@ -315,7 +346,7 @@ void bounty_turn_in(int town) {
     if (story >= 0) {
         storyDone = story;
         G.chapter = story + 1;
-        if (story < NCHAPTER - 1 && G.heat == 0 && G.combatT <= 0) music_sting(MU_ST_WIN); // the last chapter goes straight to the ending theme
+        if (story != 6 && story < NCHAPTER - 1 && G.heat == 0 && G.combatT <= 0) music_sting(MU_ST_WIN); // the last chapter of each part goes straight to the ending theme
         dialog(town == TN_GULCH ? "Sheriff Holt" : "Telegram from Sheriff Holt", CH_SHERIFF, DONE[story], NDONE[story], story_after);
     } else save_write();
 }
@@ -327,10 +358,19 @@ static void brief_done(void) {
     save_write();
 }
 
+static void brief7_done(void) {
+    story_post();
+    ui_banner(TextFormat("CHAPTER %d", G.chapter + 1), CHAPTER_NAME[G.chapter]);
+    ui_hint(24, "The North's story runs through Runner's Canyon, the caves under Goldmine Pass, the Back Country and Hellgate.");
+    save_write();
+}
+
 void story_talk_sheriff(int town) {
     if (G.chapter == 0 && bounties[0].state == BS_NONE) {
         if (town == TN_GULCH) dialog("Sheriff Holt", CH_SHERIFF, BRIEF0, 4, brief_done);
         else say1("Sheriff", CH_SHERIFF, "Looking for work? Abby Holt in Dry Gulch is hiring guns to run down the Vulture Gang.");
+    } else if (G.chapter == CRANE_DONE && bounties[0].state == BS_NONE) {
+        dialog(town == TN_GULCH ? "Sheriff Holt" : "Telegram from Sheriff Holt", CH_SHERIFF, BRIEF7, 3, brief7_done);
     }
 }
 
@@ -384,7 +424,8 @@ bool objective_pos(Vector2 *out) {
         if (proof_at(pick, out)) return true;
         if (b->actor >= 0 && act[b->actor].on) { *out = act[b->actor].pos; return true; }
         if (b->poi < npoi) { *out = (Vector2){pois[b->poi].x * TILE + 8.f, pois[b->poi].y * TILE + 8.f}; return true; }
-        *out = (Vector2){towns[TN_PERDITION].x * TILE + 8.f, towns[TN_PERDITION].y * TILE + 8.f};
+        int tw = b->story == 10 ? TN_HELLGATE : TN_PERDITION;
+        *out = (Vector2){towns[tw].x * TILE + 8.f, towns[tw].y * TILE + 8.f};
         return true;
     }
     int t = nearest_town(P.pos, true);

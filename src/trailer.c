@@ -172,7 +172,7 @@ void trailer_read(const char *key, const char *v) {
         int k = 0, h = 0; float x = 0, y = 0;
         if (sscanf(v, "%d,%f,%f,%d", &k, &x, &y, &h) == 4 && k >= 0 && k < TR_KINDS) {
             trailer_reset();
-            TRL.on = true; TRL.kind = (unsigned char)k; TRL.pos = (Vector2){x * saveScale, y * saveScale}; TRL.hitch = (signed char)(h == 1 || h == 2 ? h : 0);
+            TRL.on = true; TRL.kind = (unsigned char)k; TRL.pos = save_pt((Vector2){x, y}); TRL.hitch = (signed char)(h == 1 || h == 2 ? h : 0);
         }
     } else if (!strcmp(key, "tinv")) {
         int i = 0, it = 0, n = 0;

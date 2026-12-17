@@ -290,6 +290,18 @@ person("CRANE", "cowboy", dict(h="6a6e7a", B="d8a830", i="e8e4d8", m="e8e4d8", a
 person("TAILOR", "visor", dict(i="6a6a70", v="7a3a6a", a="e8e4d8", A="5a3a5a", b="d8a830", l="3a3a46", k="1a1a24", y="d8a830"), "vest", 0, None, ed((8, "...ossmmmmmmo...")))
 person("ARMORER", "bald", dict(i="2a2028", m="2a2028", a="8a8e9a", A="5a5e6a", w="7a5232", b="3a2a20", l="4a4038", k="1a1a24"), "apron", 1)
 
+# 1.13.0: the North's story targets
+person("SAL", "cowboy", dict(h="c8b088", B="3a6a3a", i="e8c870", a="6a8a4a", A="3a5a2e", b="d8a830", l="5a4a3a", k="2a2028"), "vest", 1, "3a6a3a",
+       ed((6, "..oiiissesessoi."), (7, "..oiiissesessoi."), (8, ".oiiisssssssoi..")))
+person("LANTERN", "bowler", dict(h="3a3a3a", B="ffb030", i="3a2a20", a="4a4038", A="2e2a24", b="ffb030", l="3a3a46", k="1a1a24"), "big", 2, None,
+       ed((8, "...ommmmmmmmo..."),))
+person("CORLISS", "coonskin", dict(h="8a6a46", H="5a4228", B="e8e4d8", i="d8d4cc", m="d8d4cc", a="b08a5a", A="7a5a36", b="5a3a22", l="6a5a42", k="2a2028"), "coat", 0, None,
+       ed((8, "...ommmmmmmmo..."), (9, "....ommmmmmo....")))
+person("HOLLISTER", "bald", dict(i="1a1a24", m="1a1a24", a="8a2a26", A="5a1a18", b="1a1a24", l="2a2a34", k="1a1a24"), "big", 3, None,
+       ed((7, "..oiIsssssssso.."), (8, "...oIsmmmmmso...")))
+person("ASHBY", "tophat", dict(h="1a1a24", B="d8a830", i="8a8a96", a="3a2a20", A="2a1a14", b="d8a830", l="2a2a34", k="1a1a24", y="ffd84a"), "coat", 0, None,
+       ed((8, "...ossmmmmmmo..."), (9, "..ooaaaaaaaaoo..")))
+
 # ---------------------------------------------------------------- the player's wardrobe
 # The same head, body and leg art as everyone else, handed to the game as text so that it can put the
 # player together at run time from whatever hat, clothes, bandana and armour he has on.

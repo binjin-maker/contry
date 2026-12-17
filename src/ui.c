@@ -103,6 +103,7 @@ void minimap_draw(float x, float y, int size) {
         if (hx > 2 && hy > 2 && hx < size - 2 && hy < size - 2) map_icon(MI_CART, x + hx, y + hy);
     }
     trains_map(x - sx, y - sy, 1, false);
+    caravans_map(x - sx, y - sy, 1);
     gold_map(x - sx, y - sy, 1, false, x, y, (float)size, (float)size);
     EndScissorMode();
     Vector2 o;
@@ -202,7 +203,7 @@ void bigmap_draw(void) {
     for (int i = 0; i < npoi; i++) {
         Poi *p = &pois[i];
         if (!p->found) continue;
-        map_icon(p->kind == PO_REST || p->kind == PO_OASIS || p->kind == PO_RANCH || p->kind == PO_HORSES ? MI_CAMP : MI_LOOT, TXX(p->x), TYY(p->y));
+        map_icon(p->kind == PO_CAVE ? MI_CAVE : p->kind == PO_REST || p->kind == PO_OASIS || p->kind == PO_RANCH || p->kind == PO_HORSES ? MI_CAMP : MI_LOOT, TXX(p->x), TYY(p->y));
         if (lab && bs >= 1.6f) { int w = text_w(p->name, 10); text_sh(p->name, TXX(p->x) - w / 2, TYY(p->y) + 5, 10, rgba(200, 190, 170, 255)); }
     }
     for (int i = 0; i < NTOWN; i++) {
@@ -224,6 +225,7 @@ void bigmap_draw(void) {
     if (P.myVeh >= 0 && veh[P.myVeh].on && P.veh < 0) map_icon(MI_CAR, MX(veh[P.myVeh].pos.x), MY(veh[P.myVeh].pos.y));
     if (TRL.on && !TRL.hitch) map_icon(MI_CART, MX(TRL.pos.x), MY(TRL.pos.y));
     trains_map(mx - sx * bs, my - sy * bs, bs, true);
+    caravans_map(mx - sx * bs, my - sy * bs, bs);
     gold_map(mx - sx * bs, my - sy * bs, bs, true, mx, my, mw, mh);
     float px = MX(P.pos.x), py = MY(P.pos.y);
     if ((int)(gtime * 4) & 1) DrawCircleLines((int)px, (int)py, 5, WHITE);
@@ -399,10 +401,11 @@ void ui_hud(void) {
         bool have = i == 0 || i == 4 || (i == 1 && P.slot[1] >= 0) || (i == 2 && P.dynamite > 0) || (i == 3 && P.knives > 0);
         Color c = i == P.wcur ? UI_GOLD : have ? rgba(150, 130, 110, 255) : rgba(70, 58, 54, 255);
         char nb[2] = {(char)('1' + i), 0};
-        tiny_num(nb, (int)wx + 4 + i * 8, (int)wy - 14 + (P.reloadT > 0 ? -6 : 0), c, 1);
+        tiny_num(nb, (int)wx + 4 + i * 8, (int)wy - 15, c, 1);
     }
-    if (mounted) { Horse *h = &horses[P.horse]; bar(wx, wy - 22, 40, 5, h->hp / h->hpMax, rgba(200, 120, 90, 255), rgba(54, 40, 44, 255)); }
-    if (P.veh >= 0) { Vehicle *v = &veh[P.veh]; bar(wx, wy - 22, 60, 6, v->hp / v->hpMax, rgba(150, 170, 200, 255), rgba(54, 40, 44, 255)); }
+    // your mount's health sits on its own row above the slot numbers
+    if (mounted) { Horse *h = &horses[P.horse]; bar(wx, wy - 25, 40, 5, h->hp / h->hpMax, rgba(200, 120, 90, 255), rgba(54, 40, 44, 255)); }
+    if (P.veh >= 0) { Vehicle *v = &veh[P.veh]; bar(wx, wy - 26, 60, 6, v->hp / v->hpMax, rgba(150, 170, 200, 255), rgba(54, 40, 44, 255)); }
     // objective
     const char *ob = objective_text();
     Vector2 o;
@@ -586,6 +589,7 @@ static void ui_credits(float dt) {
     if (back && G.fade < 0.5f) { G.menuPage = 0; G.menuSel = 0; sfx(SFX_menu_move, 0.4f, 1); }
 }
 
+static int slotMode, pendSlot;   // the slot screen: 0 picks a slot for a new game, 1 one to load
 void ui_title(float dt) {
     G.titleT += dt;
     static const Color SKY[7] = {{44, 30, 66, 255}, {88, 44, 84, 255}, {150, 62, 84, 255}, {212, 92, 70, 255}, {240, 136, 70, 255}, {250, 184, 96, 255}, {255, 222, 150, 255}};
@@ -631,12 +635,43 @@ void ui_title(float dt) {
         if (r < 0 || kpress(KEY_ESCAPE)) { G.menuPage = 0; G.menuSel = 0; } else G.menuSel = r;
         return;
     }
+    if (G.menuPage == 4) {
+        // the save slots: pick one to start a new game in, or one to load
+        panel(VW / 2.f - 150, my - 40, 300, 112, UI_BG, UI_BD);
+        text_csh(slotMode ? "LOAD WHICH GAME?" : "START A NEW GAME IN...", VW / 2.f, my - 32, 10, UI_GOLD);
+        if (kpress(KEY_W) || kpress(KEY_UP)) { G.menuSel = (G.menuSel + NSLOT) % (NSLOT + 1); sfx(SFX_menu_move, 0.4f, 1); }
+        if (kpress(KEY_S) || kpress(KEY_DOWN)) { G.menuSel = (G.menuSel + 1) % (NSLOT + 1); sfx(SFX_menu_move, 0.4f, 1); }
+        int pick = -1;
+        for (int i = 0; i <= NSLOT; i++) {
+            float y = my - 14 + i * 20;
+            char sum[96] = "";
+            bool have = i < NSLOT && slot_summary(i, sum, sizeof sum);
+            bool ok = i == NSLOT || !slotMode || have;
+            if (hover(VW / 2.f - 140, y - 2, 280, 18)) { if (GetMouseDelta().x || GetMouseDelta().y) G.menuSel = i; if (mpress(MOUSE_BUTTON_LEFT) && ok) pick = i; }
+            bool sel = i == G.menuSel;
+            if (sel) DrawRectangle((int)(VW / 2.f - 142), (int)y - 3, 284, 19, rgba(134, 98, 62, 110));
+            if (i == NSLOT) { text_csh("BACK", VW / 2.f, y + 2, 10, sel ? UI_GOLD : UI_TXT); continue; }
+            text(TextFormat("Slot %d", i + 1), VW / 2.f - 136, y, 10, sel ? UI_GOLD : ok ? UI_TXT : UI_DIM);
+            text(have ? sum : "Empty", VW / 2.f - 90, y, 10, have ? (sel ? WHITE : UI_TXT) : UI_DIM);
+        }
+        if ((kpress(KEY_ENTER) || kpress(KEY_SPACE)) && (G.menuSel == NSLOT || !slotMode || slot_exists(G.menuSel))) pick = G.menuSel;
+        if (kpress(KEY_ESCAPE)) pick = NSLOT;
+        if (G.fade > 0.5f) pick = -1;
+        if (pick == NSLOT) { G.menuPage = 0; G.menuSel = 0; }
+        else if (pick >= 0) {
+            sfx(SFX_menu_sel, 0.6f, 1);
+            if (slotMode) { saveSlot = pick; G.menuPage = 0; G.menuSel = 0; game_continue(); }
+            else if (slot_exists(pick)) { pendSlot = pick; G.menuPage = 2; G.menuSel = 0; }
+            else { saveSlot = pick; G.menuPage = 0; G.menuSel = 0; game_new(); }
+        }
+        return;
+    }
     if (G.menuPage == 2) {
-        // one save slot, so starting over asks first
+        // that slot has a game in it, so starting over asks first
         static const char *YN[2] = {"NO, GO BACK", "YES, START OVER"};
         panel(VW / 2.f - 120, my - 30, 240, 84, UI_BG, UI_BD);
         text_csh("Start a new game?", VW / 2.f, my - 22, 10, UI_GOLD);
-        text_c("Your saved game will be overwritten.", VW / 2.f, my - 8, 10, UI_DIM);
+        text_c(TextFormat("The game in slot %d will be overwritten.", pendSlot + 1), VW / 2.f, my - 8, 10, UI_DIM);
         if (kpress(KEY_W) || kpress(KEY_UP) || kpress(KEY_S) || kpress(KEY_DOWN)) { G.menuSel ^= 1; sfx(SFX_menu_move, 0.4f, 1); }
         int pick = -1;
         for (int i = 0; i < 2; i++) {
@@ -647,35 +682,37 @@ void ui_title(float dt) {
         if (kpress(KEY_ENTER) || kpress(KEY_SPACE)) pick = G.menuSel;
         if (kpress(KEY_ESCAPE)) pick = 0;
         if (G.fade > 0.5f) pick = -1;
-        if (pick == 0) { G.menuPage = 0; G.menuSel = 0; }
-        else if (pick == 1) { G.menuPage = 0; G.menuSel = 0; sfx(SFX_menu_sel, 0.6f, 1); game_new(); }
+        if (pick == 0) { G.menuPage = 4; G.menuSel = pendSlot; }
+        else if (pick == 1) { G.menuPage = 0; G.menuSel = 0; sfx(SFX_menu_sel, 0.6f, 1); saveSlot = pendSlot; game_new(); }
         return;
     }
     if (G.menuPage == 3) { ui_credits(dt); return; }
-    const char *opts[5];
-    int n = 0, ids[5];
+    const char *opts[6];
+    int n = 0, ids[6];
     if (has) { opts[n] = "CONTINUE"; ids[n++] = 0; }
     opts[n] = "NEW GAME"; ids[n++] = 1;
+    if (has) { opts[n] = "LOAD GAME"; ids[n++] = 5; }
     opts[n] = "SETTINGS"; ids[n++] = 2;
     opts[n] = "MUSIC CREDITS"; ids[n++] = 4;
     opts[n] = "QUIT"; ids[n++] = 3;
-    if (n == 5) my -= 10;
+    if (n >= 5) my -= 10 * (n - 4);
     if (G.menuSel >= n) G.menuSel = 0;
     if (kpress(KEY_W) || kpress(KEY_UP)) { G.menuSel = (G.menuSel + n - 1) % n; sfx(SFX_menu_move, 0.4f, 1); }
     if (kpress(KEY_S) || kpress(KEY_DOWN)) { G.menuSel = (G.menuSel + 1) % n; sfx(SFX_menu_move, 0.4f, 1); }
     int act_ = -1;
     for (int i = 0; i < n; i++) {
-        float y = my + i * (n == 5 ? 16 : 18);
+        float y = my + i * (n >= 5 ? 15 : 18);
         int w = text_w(opts[i], 10) * 2;
-        if (hover(VW / 2.f - 70, y - 2, 140, n == 5 ? 15 : 17)) { if (G.menuSel != i && (GetMouseDelta().x || GetMouseDelta().y)) G.menuSel = i; if (mpress(MOUSE_BUTTON_LEFT)) act_ = ids[i]; }
+        if (hover(VW / 2.f - 70, y - 2, 140, n >= 5 ? 14 : 17)) { if (G.menuSel != i && (GetMouseDelta().x || GetMouseDelta().y)) G.menuSel = i; if (mpress(MOUSE_BUTTON_LEFT)) act_ = ids[i]; }
         bool sel = i == G.menuSel;
         (void)w;
         text_csh(sel ? TextFormat("> %s <", opts[i]) : opts[i], VW / 2.f, y, 10, sel ? UI_GOLD : UI_TXT);
     }
     if (kpress(KEY_ENTER) || kpress(KEY_SPACE)) act_ = ids[G.menuSel];
     if (G.fade > 0.5f) act_ = -1;
-    if (act_ == 0) { sfx(SFX_menu_sel, 0.6f, 1); game_continue(); }
-    else if (act_ == 1) { sfx(SFX_menu_sel, 0.6f, 1); if (has) { G.menuPage = 2; G.menuSel = 0; } else game_new(); }
+    if (act_ == 0) { sfx(SFX_menu_sel, 0.6f, 1); saveSlot = slot_last(); game_continue(); }
+    else if (act_ == 1) { sfx(SFX_menu_sel, 0.6f, 1); if (has) { slotMode = 0; G.menuPage = 4; G.menuSel = 0; for (int s = 0; s < NSLOT; s++) if (!slot_exists(s)) { G.menuSel = s; break; } } else { saveSlot = 0; game_new(); } }
+    else if (act_ == 5) { sfx(SFX_menu_sel, 0.6f, 1); slotMode = 1; G.menuPage = 4; G.menuSel = slot_last(); }
     else if (act_ == 2) { G.menuPage = 1; G.menuSel = 0; }
     else if (act_ == 4) { sfx(SFX_menu_sel, 0.6f, 1); G.menuPage = 3; credScroll = 0; credHold = 2.5f; }
     else if (act_ == 3) quitReq = true;
@@ -736,9 +773,11 @@ void ui_end(void) {
     DrawRectangle(0, 0, VW, VH, rgba(14, 8, 12, 230));
     const SprRect *lg = &SPR[SP_LOGO];
     spr_ui(SP_LOGO, VW / 2.f - lg->w / 2.f, 20, WHITE);
-    text_csh("The Vulture Gang is finished.", VW / 2.f, 62, 10, UI_GOLD);
-    static const char *L[] = {"Seven names, seven lines through them.", "Dry Gulch buried its sheriff and kept its town.", "", "The territory is still out there. Posters still go up.", "Banks still have vaults."};
-    for (int i = 0; i < 5; i++) text_c(L[i], VW / 2.f, 84 + i * 12, 10, UI_TXT);
+    bool two = G.chapter >= NCHAPTER;
+    text_csh(two ? "The Baron is finished." : "The Vulture Gang is finished.", VW / 2.f, 62, 10, UI_GOLD);
+    static const char *L[] = {"Seven names, seven lines through them.", "Dry Gulch buried its sheriff and kept its town.", "", "Word is the money behind Crane came down from the North.", "A sheriff's office will have a telegram waiting."};
+    static const char *L2[] = {"Sal, Jack, Corliss, Big Jim, and the Baron himself.", "The syndicate's ledgers are on a train to Washington.", "", "The territory is still out there. Posters still go up.", "Banks still have vaults."};
+    for (int i = 0; i < 5; i++) text_c(two ? L2[i] : L[i], VW / 2.f, 84 + i * 12, 10, UI_TXT);
     int mins = (int)(G.playTime / 60);
     text_c(TextFormat("Time %dh %02dm    Captures %d    Kills %d    Deaths %d", mins / 60, mins % 60, G.captures, G.kills, G.deaths), VW / 2.f, 160, 10, UI_DIM);
     text_c(TextFormat("%s  -  %s", law_rank(), outlaw_rank()), VW / 2.f, 174, 10, UI_DIM);

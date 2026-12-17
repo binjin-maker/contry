@@ -62,6 +62,11 @@ const ActorDef ADEF[AT_COUNT] = {
     [AT_BEAR] = {"Bear", -12, 220, 104, FA_ANIMAL, 0, 3, 0.3f, 0, 0, AF_NOFLEE, 0},
     [AT_TAILOR] = {"Tailor", CH_TAILOR, 45, 42, FA_CIV, WP_RUSTY, 1, 1, 0.3f, 90, AF_KEEPER, 0},
     [AT_ARMORER] = {"Armorer", CH_ARMORER, 90, 46, FA_CIV, WP_DOUBLE, 2, 0.7f, 0.2f, 70, AF_KEEPER | AF_ARMED, 0},
+    [AT_SAL] = {"Sidewinder Sal", CH_SAL, 900, 72, FA_OUTLAW, WP_SIDEWINDER, 4, 0.4f, 0.08f, 160, AF_ARMED | AF_BOSS | AF_TARGET | AF_NOFLEE, 120},
+    [AT_LANTERN] = {"Lantern Jack", CH_LANTERN, 1100, 56, FA_OUTLAW, WP_LAMPLIGHTER, 4, 0.5f, 0.2f, 70, AF_ARMED | AF_BOSS | AF_TARGET | AF_NOFLEE | AF_HEAVY, 140},
+    [AT_CORLISS] = {"Ezra Corliss", CH_CORLISS, 950, 54, FA_OUTLAW, WP_CORLISS, 5, 0.6f, 0.01f, 260, AF_ARMED | AF_BOSS | AF_TARGET | AF_NOFLEE, 160},
+    [AT_HOLLISTER] = {"Big Jim Hollister", CH_HOLLISTER, 1400, 56, FA_OUTLAW, WP_HAMMER, 5, 0.4f, 0.06f, 120, AF_ARMED | AF_BOSS | AF_TARGET | AF_NOFLEE | AF_HEAVY, 220},
+    [AT_ASHBY] = {"Cornelius Ashby", CH_ASHBY, 1600, 52, FA_OUTLAW, WP_BARON, 5, 0.4f, 0.05f, 180, AF_ARMED | AF_BOSS | AF_TARGET | AF_NOFLEE | AF_HEAVY, 400},
 };
 static const short ANSPR[12] = {SP_A_SNAKE, SP_A_COYOTE, SP_A_COUGAR, SP_A_WOLF, SP_A_COW, SP_A_CHICKEN, SP_A_VULTURE, SP_A_RABBIT, SP_A_PRONGHORN, SP_A_BOAR, SP_A_BISON, SP_A_BEAR};
 static const unsigned char ANN[12] = {SP_A_SNAKE_N, SP_A_COYOTE_N, SP_A_COUGAR_N, SP_A_WOLF_N, SP_A_COW_N, SP_A_CHICKEN_N, SP_A_VULTURE_N, SP_A_RABBIT_N, SP_A_PRONGHORN_N, SP_A_BOAR_N, SP_A_BISON_N, SP_A_BEAR_N};
@@ -83,7 +88,16 @@ const VehDef VDEF[VK_COUNT] = {
     [VK_WAR] = {"War Wagon", "Iron Ike's boiler-plate monster. Gatling on top.", 0, 172, 62, 1.7f, 750, 0.6f},
     [VK_COACH] = {"Stagecoach", "", 0, 104, 50, 1.6f, 300, 0.5f},
     [VK_DUNE] = {"Dune Buggy", "Tube frame, fat tyres. Sand, rock or riverbed, she don't care.", 1600, 236, 112, 2.8f, 160, 1.0f},
+    [VK_TOURING] = {"Touring Car", "Seven seats of lacquer and brass. The timber money drives one.", 3600, 300, 118, 2.6f, 270, 0.25f},
+    [VK_LANDAU] = {"Steam Landau", "A gentleman's closed carriage with a boiler where the horses were.", 4200, 262, 96, 2.4f, 340, 0.25f},
+    [VK_SPEEDSTER] = {"Speedster", "All hood and wheels. Nothing in the territory catches it on a road.", 5200, 345, 150, 3.0f, 190, 0.15f},
+    [VK_ARMORED] = {"Armored Express", "The express company's rolling strongroom. Bullets just ring off it.", 6800, 228, 80, 2.0f, 720, 0.4f},
+    [VK_CARRIAGE] = {"Carriage", "A black phaeton and a matched pair. Quiet, and it goes where a horse goes.", 1800, 214, 92, 2.5f, 230, 0.5f},
+    [VK_WAGON] = {"Freight wagon", "", 0, 60, 30, 1.4f, 260, 0.5f},
 };
+bool veh_horsed(int kind) { return kind == VK_COACH || kind == VK_CARRIAGE || kind == VK_WAGON; }
+static bool veh_gas(int kind) { return kind == VK_MOTOR || kind == VK_RUNABOUT || kind == VK_DUNE || kind == VK_TOURING || kind == VK_SPEEDSTER || kind == VK_ARMORED; }
+static bool veh_wide(int kind) { return kind == VK_WAR || kind == VK_COACH || kind == VK_ARMORED || kind == VK_LANDAU || kind == VK_CARRIAGE || kind == VK_WAGON; }
 
 void actors_clear(void) {
     memset(act, 0, sizeof act);
@@ -135,7 +149,7 @@ bool actor_hostile(Actor *a) {
     if (a->flags & AF_ANGRY) return true;
     if (a->faction == FA_OUTLAW) {
         if ((a->flags & (AF_TARGET | AF_PURSUER)) || a->type == AT_BHUNTER) return true;   // the one you hunt, and the ones hunting you
-        return a->town != TN_PERDITION && a->town != TN_HOLE && a->town != TN_CALAVERA && !notorious();
+        return !outlaw_town(a->town) && !notorious();
     }
     if (a->faction == FA_LAW) return G.heat > 0;
     return false;
@@ -406,12 +420,24 @@ void veh_damage(Vehicle *v, float d) {
 void veh_draw(Vehicle *v) {
     bool flip = v->face < 0;
     int fr = ((int)v->animT) & 1;
-    spr(SP_SHADOW + (v->kind == VK_WAR || v->kind == VK_COACH ? 4 : 3), v->pos.x, v->pos.y + 1, false, rgba(255, 255, 255, 80));
+    spr(SP_SHADOW + (veh_wide(v->kind) ? 4 : 3), v->pos.x, v->pos.y + 1, false, rgba(255, 255, 255, 80));
     if (v->kind == VK_COACH) {
         float hx = v->pos.x + v->face * 30;
         int hf = v->spd > 10 ? 1 + ((int)(v->animT * 0.8f)) % 4 : 0;
         spr(HORSESPR[HC_BAY] + hf, hx, v->pos.y - 2, flip, WHITE);
         spr(HORSESPR[HC_CHEST] + hf, hx + v->face * 3, v->pos.y + 2, flip, WHITE);
+    } else if (v->kind == VK_WAGON) {
+        // a mule team in the traces
+        float hx = v->pos.x + v->face * 31;
+        int hf = v->spd > 6 ? 1 + ((int)(v->animT * 0.8f)) % 4 : 0;
+        spr(HORSESPR[HC_NAG] + hf, hx, v->pos.y - 2, flip, WHITE);
+        spr(HORSESPR[HC_CHEST] + hf, hx + v->face * 3, v->pos.y + 2, flip, WHITE);
+    } else if (v->kind == VK_CARRIAGE) {
+        // a matched pair of blacks in the traces
+        float hx = v->pos.x + v->face * 27;
+        int hf = v->spd > 10 ? 1 + ((int)(v->animT * 0.8f)) % 4 : 0;
+        spr(HORSESPR[HC_BLACK] + hf, hx, v->pos.y - 2, flip, WHITE);
+        spr(HORSESPR[HC_BLACK] + hf, hx + v->face * 3, v->pos.y + 2, flip, WHITE);
     }
     int ch = v->driver == -2 ? (P.masked ? CH_PLAYERM : CH_PLAYER) : v->driver >= 0 ? ADEF[act[v->driver].type].ch : -1;
     Color tint = v->dieT > 0 && ((int)(gtime * 14) & 1) ? rgba(255, 140, 120, 255) : WHITE;
@@ -502,14 +528,14 @@ static void veh_sounds(Vehicle *v, int i, float dt) {
     float t = clampf(v->spd / d->top, 0, 1.2f);
     bool running = v->driver != -1 && v->dieT <= 0;
     v->engT = running ? fminf(1, v->engT + dt * 1.1f) : 0;
-    if (running && (v->kind == VK_MOTOR || v->kind == VK_RUNABOUT || v->kind == VK_DUNE)) {
-        float base = v->kind == VK_RUNABOUT ? 1.1f : v->kind == VK_DUNE ? 1.28f : 0.92f;
+    if (running && veh_gas(v->kind)) {
+        float base = v->kind == VK_RUNABOUT ? 1.1f : v->kind == VK_DUNE ? 1.28f : v->kind == VK_SPEEDSTER ? 1.22f : v->kind == VK_ARMORED ? 0.72f : v->kind == VK_TOURING ? 0.86f : 0.92f;
         loop_at(LP_eng_gas, i, v->pos, (0.34f + 0.5f * t) * (0.25f + 0.75f * v->engT), base * (0.8f + 0.55f * t) * (0.6f + 0.4f * v->engT));
-    } else if (running && (v->kind == VK_BUGGY || v->kind == VK_WAR)) {
+    } else if (running && (v->kind == VK_BUGGY || v->kind == VK_WAR || v->kind == VK_LANDAU)) {
         float base = v->kind == VK_WAR ? 0.78f : 1.f, m = clampf(v->spd / 25.f, 0, 1);
         loop_at(LP_simmer, i, v->pos, 0.5f * v->engT, base);
         if (m > 0) loop_at(LP_eng_steam, i, v->pos, (0.32f + 0.45f * t) * m * (v->kind == VK_WAR ? 1.25f : 1), base * (0.55f + 0.75f * t));
-    } else if (v->kind == VK_COACH && v->spd > 10) {
+    } else if (veh_horsed(v->kind) && v->spd > 10) {
         float r = fmaxf(0.55f, v->spd / 110.f), k = clampf(v->spd / 60.f, 0.3f, 1);
         loop_at(LP_hoof_trot, 3000 + i, v->pos, 0.6f * k, r);
         loop_at(LP_hoof_trot, 3100 + i, v->pos, 0.5f * k, r * 1.045f);
@@ -589,7 +615,7 @@ void vehs_update(float dt) {
             }
         }
         if (P.veh < 0 && P.horse < 0 && !P.dead) {
-            float ax = v->kind == VK_WAR || v->kind == VK_COACH ? 18 : 13, ay = 6.5f;
+            float ax = veh_wide(v->kind) ? 18 : 13, ay = 6.5f;
             float dx = P.pos.x - v->pos.x, dy = P.pos.y - (v->pos.y - 1);
             float q = dx * dx / (ax * ax) + dy * dy / (ay * ay);
             if (q < 1) {
@@ -599,11 +625,15 @@ void vehs_update(float dt) {
         }
         if (v->spd > 8) {
             v->animT += dt * v->spd * 0.12f;
-            v->smokeT -= dt * (v->kind == VK_COACH ? 0 : 1);
-            if (v->kind != VK_COACH && v->smokeT <= 0) {
-                v->smokeT = v->kind == VK_BUGGY || v->kind == VK_WAR ? 0.12f : 0.3f;
-                Vector2 e = {v->pos.x - v->face * (v->kind == VK_WAR ? 14 : v->kind == VK_DUNE ? 17 : 11), v->pos.y - (v->kind == VK_BUGGY ? 22 : v->kind == VK_WAR ? 28 : v->kind == VK_DUNE ? 19 : 6)};
-                part_add(PA_SMOKE, e, (Vector2){frange(-6, 6), -18}, 0.6f, 2.6f, v->kind == VK_BUGGY ? rgba(230, 230, 236, 255) : rgba(70, 66, 74, 255));
+            v->smokeT -= dt * (veh_horsed(v->kind) ? 0 : 1);
+            if (!veh_horsed(v->kind) && v->smokeT <= 0) {
+                bool steam = v->kind == VK_BUGGY || v->kind == VK_WAR || v->kind == VK_LANDAU;
+                v->smokeT = steam ? 0.12f : 0.3f;
+                // where the stack or the exhaust is on each machine
+                float ex = v->kind == VK_WAR ? 14 : v->kind == VK_DUNE ? 17 : v->kind == VK_LANDAU ? -12 : v->kind == VK_TOURING ? 18 : v->kind == VK_SPEEDSTER ? 19 : v->kind == VK_ARMORED ? 20 : 11;
+                float ey = v->kind == VK_BUGGY ? 22 : v->kind == VK_WAR ? 28 : v->kind == VK_DUNE ? 19 : v->kind == VK_LANDAU ? 26 : 6;
+                Vector2 e = {v->pos.x - v->face * ex, v->pos.y - ey};
+                part_add(PA_SMOKE, e, (Vector2){frange(-6, 6), -18}, 0.6f, 2.6f, steam ? rgba(230, 230, 236, 255) : rgba(70, 66, 74, 255));
             }
             if (frand() < dt * v->spd * 0.08f) dust_puff((Vector2){v->pos.x - v->dir.x * 10, v->pos.y}, 1, 16);
             // run folks over

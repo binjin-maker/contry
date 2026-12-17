@@ -117,6 +117,34 @@ void test_cmd(const char *c) {
     else if (!strcmp(c, "dlg")) { if (G.ui == UI_DIALOG) { G.dlgI++; if (G.dlgI >= G.dlgN) { void (*f)(void) = G.dlgDone; G.dlgDone = NULL; G.ui = UI_NONE; if (f) f(); } } }
     else if (!strcmp(c, "close")) ui_close();
     else if (sscanf(c, "pick:%d", &n) == 1) ui_test_pick(n);
+    else if (!strcmp(c, "gates")) {
+        // the North should only be reachable up the canyon or through Goldmine Pass, the Back Country only through its passes
+        static unsigned char seen[MAP_H][MAP_W];
+        static int qx[MAP_W * MAP_H], qy[MAP_W * MAP_H];
+        for (int mode = 0; mode < 5; mode++) {
+            memset(seen, 0, sizeof seen);
+            int qh = 0, qt = 0, sx = towns[0].x, sy = towns[0].y + 1;
+            seen[sy][sx] = 1; qx[qt] = sx; qy[qt++] = sy;
+            while (qh < qt) {
+                int x = qx[qh], y = qy[qh++];
+                static const int DX[4] = {1, -1, 0, 0}, DY[4] = {0, 0, 1, -1};
+                for (int k = 0; k < 4; k++) {
+                    int nx = x + DX[k], ny = y + DY[k];
+                    if (nx < 1 || ny < 1 || nx >= MAP_W - 1 || ny >= MAP_H - 1 || seen[ny][nx] || !nav_pass(nx, ny)) continue;
+                    int z = zone_of(nx, ny);
+                    bool cave = ter[ny][nx] == T_CAVE;
+                    if ((mode == 1 || mode == 3) && cave) continue;
+                    if ((mode == 2 || mode == 3) && z == Z_BAND && !cave && fabsf(nx - canyon_cx(ny)) < 200) continue;
+                    if (mode == 4 && nx >= WEST_X - 12 && nx <= WEST_X + 12) continue;
+                    seen[ny][nx] = 1; qx[qt] = nx; qy[qt++] = ny;
+                }
+            }
+            static const char *MN[5] = {"all open", "no caves", "no canyon", "neither", "BC seam"};
+            fprintf(stderr, "GATES %-9s:", MN[mode]);
+            for (int i = 0; i < NTOWN; i++) fprintf(stderr, " %s=%d", towns[i].name, seen[towns[i].y + 1][towns[i].x]);
+            fprintf(stderr, "\n");
+        }
+    }
     else if (!strcmp(c, "reach")) {
         // which places can a man on foot get to from the main street of Dry Gulch?
         static unsigned char seen[MAP_H][MAP_W];
@@ -135,6 +163,33 @@ void test_cmd(const char *c) {
         }
         int open = 0; for (int y = 0; y < MAP_H; y++) for (int x = 0; x < MAP_W; x++) open += nav_pass(x, y) && !seen[y][x];
         fprintf(stderr, "REACH %d tiles reached, %d open tiles cut off\n", qt, open);
+        {
+            // the biggest pockets nobody can walk into
+            static unsigned char lab[MAP_H][MAP_W];
+            memset(lab, 0, sizeof lab);
+            int top[8][6] = {{0}};
+            for (int y0 = 1; y0 < MAP_H - 1; y0++) for (int x0 = 1; x0 < MAP_W - 1; x0++) {
+                if (seen[y0][x0] || lab[y0][x0] || !nav_pass(x0, y0)) continue;
+                int h = 0, tl = 0, n = 0, bx0 = x0, by0 = y0, bx1 = x0, by1 = y0;
+                lab[y0][x0] = 1; qx[tl] = x0; qy[tl++] = y0;
+                while (h < tl) {
+                    int x = qx[h], y = qy[h++]; n++;
+                    bx0 = x < bx0 ? x : bx0; bx1 = x > bx1 ? x : bx1; by0 = y < by0 ? y : by0; by1 = y > by1 ? y : by1;
+                    static const int DX[4] = {1, -1, 0, 0}, DY[4] = {0, 0, 1, -1};
+                    for (int k = 0; k < 4; k++) {
+                        int nx = x + DX[k], ny = y + DY[k];
+                        if (nx < 1 || ny < 1 || nx >= MAP_W - 1 || ny >= MAP_H - 1 || seen[ny][nx] || lab[ny][nx] || !nav_pass(nx, ny)) continue;
+                        lab[ny][nx] = 1; qx[tl] = nx; qy[tl++] = ny;
+                    }
+                }
+                for (int k = 0; k < 8; k++) if (n > top[k][0]) {
+                    for (int j = 7; j > k; j--) memcpy(top[j], top[j - 1], sizeof top[0]);
+                    top[k][0] = n; top[k][1] = bx0; top[k][2] = by0; top[k][3] = bx1; top[k][4] = by1; top[k][5] = zone_of(x0, y0);
+                    break;
+                }
+            }
+            for (int k = 0; k < 8 && top[k][0]; k++) fprintf(stderr, "REACH pocket %d tiles x %d-%d y %d-%d zone %d\n", top[k][0], top[k][1], top[k][3], top[k][2], top[k][4], top[k][5]);
+        }
         for (int i = 0; i < npoi; i++) {
             int got = 0, tot = 0;
             for (int dy = -4; dy <= 4; dy++) for (int dx = -4; dx <= 4; dx++) { int x = pois[i].x + dx, y = pois[i].y + dy; if (x < 1 || y < 1 || x >= MAP_W - 1 || y >= MAP_H - 1 || !nav_pass(x, y)) continue; tot++; got += seen[y][x]; }
@@ -147,7 +202,7 @@ void test_cmd(const char *c) {
         int badL = 0;
         for (int y = 1; y < MAP_H - 1; y++) for (int x = 1; x < MAP_W - 1; x++) {
             int o = obj[y][x];
-            if (o != PR_STRONGBOX && o != PR_SAFE && o != PR_CAMPFIRE && !(o >= PR_ORE_COAL && o <= PR_ORE_GOLD)) continue;
+            if (o != PR_STRONGBOX && o != PR_SAFE && o != PR_CAMPFIRE && o != PR_CHEST && !(o >= PR_ORE_COAL && o <= PR_ORE_GOLD)) continue;
             if (seen[y][x + 1] || seen[y][x - 1] || seen[y + 1][x] || seen[y - 1][x]) continue;
             badL++; if (badL <= 40) fprintf(stderr, "REACH prop %d at %d,%d cut off\n", o, x, y);
         }
@@ -237,7 +292,7 @@ void test_cmd(const char *c) {
     else if (!strncmp(c, "objat:", 6)) { int x = 0, y = 0; sscanf(c + 6, "%d,%d", &x, &y); fprintf(stderr, "OBJAT %d,%d = %d (rubble %d stump %d cactstump %d)\n", x, y, obj[y][x], PR_RUBBLE, PR_STUMP, PR_CACTSTUMP); }
     else if (!strncmp(c, "days:", 5)) { G.day += (float)atof(c + 5); }
     else if (!strncmp(c, "buy:", 4)) ui_test_pick_name(c + 4);
-    else if (sscanf(c, "accept:%d", &n) == 1) bounty_accept(1 + (t < 0 ? 0 : t) * 3 + n);
+    else if (sscanf(c, "accept:%d", &n) == 1) bounty_accept(bslot(t < 0 ? 0 : t, n));
     else if (!strcmp(c, "dyn")) throw_dynamite(player_hand(), mouseW, true);
     else if (!strcmp(c, "end")) game_win();
     else if (!strcmp(c, "mask")) P.masked = true;
@@ -383,7 +438,8 @@ void test_cmd(const char *c) {
     else if (sscanf(c, "tptrain:%d,%f", &n, &a) == 2) trains_tp(n, a);
     else if (sscanf(c, "tpst:%d", &n) == 1 && n >= 0 && n < NRSTA) {
         const RailStation *st = &RSTA[n];
-        P.pos = find_free((Vector2){(st->x0 + st->x1) * 0.5f * TILE + 8.f, (st->y + st->side * 1.5f) * TILE + 8.f}, 40);
+        P.pos = st->vert ? find_free((Vector2){(st->y + st->side * 1.5f) * TILE + 8.f, (st->x0 + st->x1) * 0.5f * TILE + 8.f}, 40)
+                         : find_free((Vector2){(st->x0 + st->x1) * 0.5f * TILE + 8.f, (st->y + st->side * 1.5f) * TILE + 8.f}, 40);
         update_camera(0, true); spawnNow = true;
         fprintf(stderr, "TPST %s\n", st->name);
     }
@@ -405,6 +461,10 @@ void test_cmd(const char *c) {
     else if (sscanf(c, "hp:%d", &n) == 1) P.hp = (float)n;
     else if (!strcmp(c, "hurt")) { G.devGod = 0; P.invT = 0; damage_player(40, P.pos); }
     else if (!strcmp(c, "nogod")) G.devGod = 0;
+    else if (sscanf(c, "chapter:%d", &n) == 1) { G.chapter = n; memset(&bounties[0], 0, sizeof bounties[0]); bounties[0].actor = bounties[0].spawn0 = -1; bounties[0].story = 255; }
+    else if (!strcmp(c, "sheriff")) { story_talk_sheriff(TN_GULCH); fprintf(stderr, "SHERIFF ui %d chapter %d b0 state %d story %d name '%s' poi %d obj '%s'\n", G.ui, G.chapter, bounties[0].state, bounties[0].story, bounties[0].name, bounties[0].poi, objective_text()); }
+    else if (!strcmp(c, "storypost")) story_post_now();
+    else if (!strcmp(c, "b0")) fprintf(stderr, "B0 ui %d chapter %d state %d story %d name '%s' poi %d '%s' actor %d obj '%s'\n", G.ui, G.chapter, bounties[0].state, bounties[0].story, bounties[0].name, bounties[0].poi, bounties[0].poi < npoi ? pois[bounties[0].poi].name : "-", bounties[0].actor, objective_text());
     else if (!strcmp(c, "tpobj")) { Vector2 o; if (objective_pos(&o)) { P.pos = find_free((Vector2){o.x, o.y + 70}, 120); update_camera(0, true); spawnNow = true; } }
     else if (!strcmp(c, "downtgt")) {
         for (int i = 0; i < MAX_ACT; i++) if (act[i].on && (act[i].flags & AF_TARGET) && act[i].alive) { damage_actor(&act[i], act[i].hp + 1, (Vector2){1, 0}, false, true); act[i].knock = (Vector2){0, 0}; P.pos = (Vector2){act[i].pos.x - 10, act[i].pos.y + 2}; fprintf(stderr, "DOWNED %s state %d\n", act[i].name, act[i].state); }
@@ -417,6 +477,14 @@ void test_cmd(const char *c) {
             fprintf(stderr, "TIED %s\n", q->name[0] ? q->name : ADEF[q->type].name);
         }
     }
+    else if (!strcmp(c, "carinfo")) caravans_debug(-1);
+    else if (sscanf(c, "tpcaravan:%d", &n) == 1) caravans_debug(n);
+    else if (!strcmp(c, "tienear")) {
+        int bi = -1; float bd = 300;
+        for (int i = 0; i < MAX_ACT; i++) if (act[i].on && act[i].alive && act[i].faction != FA_ANIMAL && act[i].state != AS_DEAD && vdist(act[i].pos, P.pos) < bd) { bd = vdist(act[i].pos, P.pos); bi = i; }
+        if (bi >= 0) { act[bi].state = AS_TIED; P.pos = find_free((Vector2){act[bi].pos.x - 10, act[bi].pos.y + 2}, 20); fprintf(stderr, "TIENEAR %d %s\n", bi, act[bi].name[0] ? act[bi].name : ADEF[act[bi].type].name); }
+    }
+    else if (sscanf(c, "actst:%d", &n) == 1 && n >= 0 && n < MAX_ACT) fprintf(stderr, "ACTST %d st %d prompt '%s' carry %d\n", n, act[n].state, interact_prompt(), P.carry);
     else if (!strcmp(c, "carry")) {
         for (int i = 0; i < MAX_ACT; i++) if (act[i].on && act[i].state == AS_TIED && (act[i].flags & AF_TARGET)) { act[i].state = AS_CARRIED; P.carry = i; fprintf(stderr, "CARRY %s\n", act[i].name); break; }
     }

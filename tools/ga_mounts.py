@@ -201,7 +201,114 @@ def veh_dune(f):
     paste(o, outline(sandwheel(12, f)), 23, 14)
     return o
 
-VEH = [("BUGGY", veh_buggy, (-1, -14)), ("MOTOR", veh_motor, (1, -14)), ("RUNABOUT", veh_runabout, (-2, -13)), ("WAR", veh_war, (2, -22)), ("COACH", veh_coach, (17, -18)), ("DUNE", veh_dune, (-4, -13))]
+# ---- 1.13.0: the North's motors, and a carriage for the livery
+def veh_touring(f):
+    # a long open tourer: dark blue lacquer, brass trim and radiator, two leather benches, the top folded back
+    im = new(42, 24)
+    b, bd, bl = hx("23345e"), hx("16223e"), hx("3a5288")
+    rect(im, 5, 11, 34, 16, b); rect(im, 5, 11, 34, 11, bl); rect(im, 5, 16, 34, 16, bd)
+    rect(im, 5, 13, 34, 13, BRASS)
+    rect(im, 8, 7, 14, 11, hx("6a2e24")); rect(im, 8, 7, 14, 7, hx("8a4a36"))
+    rect(im, 18, 8, 23, 11, hx("6a2e24")); rect(im, 18, 8, 23, 8, hx("8a4a36"))
+    rect(im, 3, 6, 8, 9, hx("2a2430")); rect(im, 3, 6, 8, 6, hx("4a4450"))
+    line(im, [(27, 11), (28, 4)], BRASS); line(im, [(26, 10), (24, 6)], hx("3a3440")); ell(im, 22, 4, 26, 7, None, hx("3a3440"))
+    rect(im, 28, 10, 36, 16, b); rect(im, 28, 10, 36, 10, bl); rect(im, 30, 12, 35, 12, bd)
+    rect(im, 37, 9, 39, 16, BRASS); rect(im, 38, 10, 38, 15, BRD)
+    lampf(im, 37, 6)
+    rect(im, 13, 17, 27, 17, hx("2a2430"))
+    o = outline(im)
+    paste(o, outline(wheel(12, True, hx("e8dcb0"), f)), 4, 12)
+    paste(o, outline(wheel(12, True, hx("e8dcb0"), f)), 27, 12)
+    return o
+
+def veh_landau(f):
+    # a steam landau: a gentleman's closed carriage with a little boiler where the horses should be
+    im = new(42, 28)
+    k, kd, kl, gold = hx("2a2028"), hx("1a1420"), hx("4a3e4a"), hx("d8a830")
+    poly(im, [(8, 6), (27, 6), (29, 19), (26, 22), (10, 22), (7, 19)], k)
+    rect(im, 8, 6, 27, 7, kl); line(im, [(7, 19), (10, 22), (26, 22), (29, 19)], kd)
+    rect(im, 6, 4, 29, 6, hx("3a3440")); rect(im, 7, 3, 28, 3, gold)
+    rect(im, 10, 9, 15, 14, hx("9fd0e0")); rect(im, 10, 9, 15, 9, hx("d0f0ff")); rect(im, 20, 9, 25, 14, hx("9fd0e0")); rect(im, 20, 9, 25, 9, hx("d0f0ff"))
+    rect(im, 17, 9, 18, 21, kd); im.putpixel((18, 16), gold)
+    rect(im, 7, 17, 29, 17, gold)
+    rect(im, 29, 12, 34, 20, hx("6a6e7a")); rect(im, 29, 12, 34, 12, hx("9a9eaa")); rect(im, 30, 15, 33, 15, BRASS)
+    rect(im, 32, 4, 33, 12, hx("2a2430")); rect(im, 31, 3, 34, 4, hx("3a3440"))
+    rect(im, 30, 9, 32, 11, hx("6a2e24"))
+    line(im, [(31, 11), (35, 8)], hx("3a3440"))
+    rect(im, 35, 17, 39, 19, hx("3a3440")); lampf(im, 38, 14)
+    o = outline(im)
+    paste(o, outline(wheel(14, True, gold, f)), 5, 14)
+    paste(o, outline(wheel(11, True, gold, f)), 28, 17)
+    return o
+
+def veh_speedster(f):
+    # all hood and wheels: a long red bonnet, two bucket seats at the back, a monocle windscreen
+    im = new(42, 20)
+    r_, rd, rl = hx("c0302a"), hx("7a1e18"), hx("e8604a")
+    poly(im, [(5, 10), (34, 9), (39, 11), (39, 14), (5, 14)], r_)
+    line(im, [(5, 10), (34, 9)], rl); rect(im, 5, 14, 39, 14, rd)
+    for x in (18, 22, 26, 30): rect(im, x, 11, x, 13, rd)
+    rect(im, 3, 9, 11, 13, hx("2a2430")); rect(im, 4, 5, 6, 10, hx("2a2430")); rect(im, 9, 6, 11, 10, hx("2a2430"))
+    line(im, [(13, 9), (14, 5)], BRASS); ell(im, 13, 4, 16, 7, None, hx("6a6e7a"))
+    rect(im, 39, 10, 40, 14, BRASS); lampf(im, 37, 6)
+    rect(im, 1, 11, 3, 12, hx("5a5a66"))
+    o = outline(im)
+    paste(o, outline(wheel(12, True, hx("e8e0c8"), f)), 2, 8)
+    paste(o, outline(wheel(12, True, hx("e8e0c8"), f)), 28, 8)
+    return o
+
+def veh_armored(f):
+    # the express company's armoured wagon: a riveted steel strongroom on wheels, a gold stripe, gun slits
+    im = new(44, 28)
+    st, sd, sl = hx("4a5a4e"), hx("2e3a32"), hx("6a7a6e")
+    rect(im, 4, 6, 33, 21, st); rect(im, 4, 6, 33, 7, sl); rect(im, 4, 20, 33, 21, sd)
+    for x in range(6, 33, 3):
+        im.putpixel((x, 9), sl); im.putpixel((x, 18), sd)
+    rect(im, 4, 13, 33, 14, hx("d8a830"))
+    for x in (9, 16, 23): rect(im, x, 10, x + 3, 11, hx("1a1420"))
+    rect(im, 33, 10, 40, 21, st); rect(im, 33, 10, 40, 10, sl); rect(im, 35, 12, 38, 14, hx("9fd0e0"))
+    rect(im, 39, 17, 42, 21, sd); lampf(im, 40, 14)
+    rect(im, 2, 17, 4, 20, sd)
+    o = outline(im)
+    for x in (4, 26): paste(o, outline(wheel(12, True, hx("3a3e4a"), f)), x, 16)
+    return o
+
+def veh_carriage(f):
+    # a black phaeton with a folding hood and yellow wheels; the horses are put to in the game
+    im = new(34, 26)
+    k, kd, kl, yl = hx("2a2028"), hx("1a1420"), hx("4a3e4a"), hx("e8c040")
+    poly(im, [(6, 12), (24, 12), (26, 17), (8, 18), (5, 15)], k)
+    line(im, [(6, 12), (24, 12)], kl); line(im, [(8, 18), (26, 17)], kd)
+    rect(im, 8, 9, 15, 12, hx("6a2e24")); rect(im, 8, 9, 15, 9, hx("8a4a36"))
+    poly(im, [(4, 4), (11, 3), (14, 6), (13, 11), (6, 11), (3, 8)], hx("3a3440")); line(im, [(4, 4), (11, 3)], hx("5a5466"))
+    rect(im, 18, 9, 22, 12, hx("6a2e24")); rect(im, 18, 9, 22, 9, hx("8a4a36"))
+    rect(im, 24, 13, 30, 14, hx("5a3a26")); rect(im, 29, 10, 33, 11, hx("5a3a26"))
+    rect(im, 7, 16, 25, 16, yl)
+    o = outline(im)
+    paste(o, outline(wheel(13, True, yl, f)), 3, 13)
+    paste(o, outline(wheel(10, True, yl, f)), 20, 16)
+    return o
+
+def veh_wagon(f):
+    # a freighter's covered wagon: canvas hoops over a plank box, barrels lashed on the side
+    im = new(40, 30)
+    wd, wdd, wdl = hx("7a5236"), hx("4e3220"), hx("a0744a")
+    rect(im, 6, 15, 32, 21, wd); rect(im, 6, 15, 32, 15, wdl); rect(im, 6, 21, 32, 21, wdd)
+    for x in (12, 19, 26): rect(im, x, 15, x, 21, wdd)
+    poly(im, [(6, 15), (5, 8), (8, 4), (30, 4), (33, 8), (32, 15)], hx("e8dcbc"))
+    line(im, [(8, 4), (30, 4)], hx("fff4dc")); line(im, [(5, 8), (6, 15)], hx("c8bc9c")); line(im, [(33, 8), (32, 15)], hx("c8bc9c"))
+    for x in (12, 19, 26): line(im, [(x, 4), (x, 15)], hx("c8bc9c"))
+    ell(im, 3, 6, 8, 14, hx("4a3a2a"))
+    rect(im, 9, 17, 11, 20, hx("8a5a32")); rect(im, 22, 17, 24, 20, hx("8a5a32"))
+    rect(im, 32, 15, 38, 16, wdd); rect(im, 33, 11, 34, 15, wdd)
+    o = outline(im)
+    paste(o, outline(wheel(13, True, hx("8a6440"), f)), 5, 17)
+    paste(o, outline(wheel(11, True, hx("8a6440"), f)), 24, 19)
+    return o
+
+VEH = [("BUGGY", veh_buggy, (-1, -14)), ("MOTOR", veh_motor, (1, -14)), ("RUNABOUT", veh_runabout, (-2, -13)), ("WAR", veh_war, (2, -22)), ("COACH", veh_coach, (17, -18)), ("DUNE", veh_dune, (-4, -13)),
+       ("TOURING", veh_touring, (1, -14)), ("LANDAU", veh_landau, (10, -20)), ("SPEEDSTER", veh_speedster, (-11, -9)), ("ARMORED", veh_armored, (15, -16)), ("CARRIAGE", veh_carriage, (-1, -13)),
+       ("WAGON", veh_wagon, (14, -15))]
 for key, fn, seat in VEH:
     group(f"V_{key}", [fn(0), fn(1)], "bc")
 defines.append("enum { " + ", ".join(f"VK_{k}" for k, _, _ in VEH) + ", VK_COUNT };")

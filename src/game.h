@@ -9,34 +9,46 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.12.0"
+#define GAME_VERSION "1.13.0"
 #define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
 #define NAV_MAX 20
-#define MAP_W 896
-#define MAP_H 640
+// The territory: the West (where it all started, 896 x 640) sits in the south-east corner. The Back Country lies
+// beyond the mountains to its west, Runner's Canyon runs north through the mountain wall above it, and the North
+// is on the far side of the wall. WX/WY put a spot given in the West's own terms on the big map.
+#define WEST_X 448
+#define WEST_Y 1920
+#define WEST_W 896
+#define WEST_H 640
+#define MAP_W (WEST_X + WEST_W)
+#define MAP_H (WEST_Y + WEST_H)
+#define WX(v) (WEST_X + (v))
+#define WY(v) (WEST_Y + (v))
+#define BAND_Y 640          // the mountain wall and Runner's Canyon: rows BAND_Y .. WEST_Y - 1
+#define NORTH_H 640         // the North: rows 0 .. NORTH_H - 1, columns WEST_X .. MAP_W - 1
+#define BACK_W WEST_X       // the Back Country: columns 0 .. BACK_W - 1, beside the West
 #define WORLD_W (MAP_W * TILE)
 #define WORLD_H (MAP_H * TILE)
-// The territory was first laid out at 560 x 400; everything placed by hand was spread out by 1.6 from there.
+// The West was first laid out at 560 x 400; everything placed by hand was spread out by 1.6 from there.
 #define WSC(v) ((int)((v) * 1.6f + 0.5f))
-#define RAIL_Y 173
+#define RAIL_Y WY(173)
 // where the towns stand (the railroad and the roads are laid to them)
-#define TX_GULCH WSC(118)
-#define TY_GULCH WSC(214)
-#define TX_COPPER WSC(300)
+#define TX_GULCH WX(WSC(118))
+#define TY_GULCH WY(WSC(214))
+#define TX_COPPER WX(WSC(300))
 #define TY_COPPER (RAIL_Y - 20)
-#define TX_LAZARO WSC(318)
-#define TY_LAZARO WSC(312)
-#define TX_PERDITION WSC(478)
-#define TY_PERDITION WSC(226)
-#define TX_FORT WSC(150)
-#define TY_FORT WSC(64)
-#define TX_HOLE WSC(358)
-#define TY_HOLE WSC(141)
-#define TX_CALAVERA WSC(150)
-#define TY_CALAVERA WSC(352)
-#define TX_WHISTLE WSC(404)
+#define TX_LAZARO WX(WSC(318))
+#define TY_LAZARO WY(WSC(312))
+#define TX_PERDITION WX(WSC(478))
+#define TY_PERDITION WY(WSC(226))
+#define TX_FORT WX(WSC(150))
+#define TY_FORT WY(WSC(64))
+#define TX_HOLE WX(WSC(358))
+#define TY_HOLE WY(WSC(141))
+#define TX_CALAVERA WX(WSC(150))
+#define TY_CALAVERA WY(WSC(352))
+#define TX_WHISTLE WX(WSC(404))
 #define MAX_ACT 240
 #define MAX_HORSE 72
 #define MAX_VEH 24
@@ -44,14 +56,18 @@
 #define MAX_PART 2000
 #define MAX_PICK 260
 #define MAX_DMG 80
-#define MAX_BLD 200
-#define MAX_SPAWN 900
-#define MAX_POI 48
-#define MAX_BOUNTY 20
-#define MAX_RP 1500
+#define MAX_BLD 400
+#define MAX_SPAWN 2400
+#define MAX_POI 96
+#define BOARD_N 4   // posters on a town's board
+#define MAX_BOUNTY (1 + BOARD_N * NTOWN)
+#define MAX_RP 4000
 #define MAX_CP 420
-#define NTOWN 7
-#define NCHAPTER 7
+#define NTOWN 14
+static inline int bslot(int t, int k) { return k < 3 ? 1 + t * 3 + k : 1 + 3 * NTOWN + t * (BOARD_N - 3) + (k - 3); }   // the first three keep their old numbers in saves
+#define NREG 23
+#define NCHAPTER 12
+#define CRANE_DONE 7   // the chapter you're on once Crane is finished: the North's story starts here
 #define NHEIST 6
 
 static inline float clampf(float v, float a, float b) { return v < a ? a : v > b ? b : v; }
@@ -67,13 +83,33 @@ static inline Vector2 v2(float x, float y) { return (Vector2){x, y}; }
 static inline Vector2 tcenter(int tx, int ty) { return (Vector2){tx * TILE + 8.f, ty * TILE + 8.f}; }
 static inline float wrap_pi(float a) { while (a > PI) a -= 2 * PI; while (a < -PI) a += 2 * PI; return a; }
 
-enum { T_SAND, T_DUNE, T_HARD, T_SALT, T_ROCK, T_SCRUB, T_DIRT, T_ROAD, T_WATER, T_WOOD, T_BOARD, T_STONE, T_TILE, T_COUNT };
+enum { T_SAND, T_DUNE, T_HARD, T_SALT, T_ROCK, T_SCRUB, T_DIRT, T_ROAD, T_WATER, T_WOOD, T_BOARD, T_STONE, T_TILE, T_GRASS, T_PINE, T_CAVE, T_COUNT };
 enum { W_NONE, W_CLIFF, W_WOOD, W_ADOBE, W_STONE, W_LOG };
 enum { TF_RAIL = 1, TF_TOWN = 2, TF_INSIDE = 4, TF_ROAD = 8, TF_KEEP = 16, TF_DOOR = 32 };
 enum { ST_TITLE, ST_PLAY, ST_DEAD, ST_END };
 enum { PA_DOT, PA_SPARK, PA_SMOKE, PA_RING, PA_FLASH, PA_SQUARE, PA_EMBER, PA_SHARD, PA_DUST };
 enum { FA_CIV, FA_LAW, FA_OUTLAW, FA_ANIMAL };
-enum { TN_GULCH, TN_COPPER, TN_LAZARO, TN_PERDITION, TN_FORT, TN_HOLE, TN_CALAVERA };
+enum { TN_GULCH, TN_COPPER, TN_LAZARO, TN_PERDITION, TN_FORT, TN_HOLE, TN_CALAVERA, TN_RUNNERS, TN_BONANZA, TN_ELK, TN_TIMBER, TN_HELLGATE, TN_RIMROCK, TN_COLDWATER };
+#define NWEST_TOWN 7
+enum { Z_WEST, Z_BACK, Z_BAND, Z_NORTH, Z_WILD };
+int zone_of(int x, int y);
+#define outlaw_town(t) ((t) >= 0 && (t) < NTOWN && towns[t].lawless)
+float canyon_cx(float y);
+extern int caravanRP0, caravanRP1;
+#define MAX_CROUTE 900
+extern Vector2 carRoute[2][MAX_CROUTE];
+extern int carRouteN[2];
+void caravans_init(void);
+void caravans_update(float dt);
+bool caravan_holds(int ai);
+void caravan_noise(Vector2 p, float r);
+bool caravan_master(int ai);
+int caravan_wagon_near(Vector2 p);
+void caravan_loot(int vi);
+void caravans_map(float mx, float my, float sc);
+void caravans_debug(int tp);
+int talk_actor(void);
+bool ui_caravan_open(void);
 
 // actor types
 enum {
@@ -84,7 +120,8 @@ enum {
     AT_PETE, AT_DOLORES, AT_MADDOG, AT_PREACHER, AT_IKE, AT_ROSA, AT_CRANE,
     AT_SNAKE, AT_COYOTE, AT_COUGAR, AT_WOLF, AT_COW, AT_CHICKEN, AT_VULTURE,
     AT_RABBIT, AT_PRONGHORN, AT_BOAR, AT_BISON, AT_BEAR,
-    AT_TAILOR, AT_ARMORER, AT_COUNT
+    AT_TAILOR, AT_ARMORER,
+    AT_SAL, AT_LANTERN, AT_CORLISS, AT_HOLLISTER, AT_ASHBY, AT_COUNT
 };
 enum { AF_KEEPER = 1, AF_ARMED = 2, AF_BOSS = 4, AF_TARGET = 8, AF_PURSUER = 16, AF_ANGRY = 32, AF_ROBBED = 64, AF_STATIC = 128,
        AF_HEAVY = 256, AF_NOFLEE = 512, AF_AMBUSH = 1024, AF_TRAVELER = 2048, AF_NOLOOT = 4096, AF_ESCORT = 8192, AF_STORY = 16384, AF_CONVOY = 32768 };
@@ -109,19 +146,22 @@ enum {
     WP_BRIMSTONE,
     // 1.11.0
     WP_MINIGUN, WP_PIPEREV, WP_PIPERIFLE,
+    WP_OFFICER, WP_M95, WP_EXPRESSRIF, WP_TRENCH, WP_HUNTER, WP_KENTUCKY, WP_PUNT, WP_CROSSBOW, WP_DUCKFOOT, WP_HOWDAH,
+    WP_SIDEWINDER, WP_LAMPLIGHTER, WP_CORLISS, WP_HAMMER, WP_BARON,
     WP_COUNT
 };
 // WF_PIERCE: carries on through a body it drops. WF_PUNCH: goes through bodies regardless. WF_DUAL: one in each hand.
 // WF_HEAVY: slows you while it is out. WF_UNIQUE: taken off a bounty, never sold. WF_CRANK: barrels spin up while the trigger is held.
-// WF_BOOM: every round bursts where it lands. WF_JAM: cheap work, now and then it jams.
-enum { WF_PIERCE = 1, WF_PUNCH = 2, WF_DUAL = 4, WF_HEAVY = 8, WF_UNIQUE = 16, WF_CRANK = 32, WF_BOOM = 64, WF_JAM = 128 };
-enum { ST_G = 1, ST_C = 2, ST_L = 4, ST_P = 8, ST_F = 16, ST_ALL = 15 };   // which towns stock it
+// WF_BOOM: every round bursts where it lands. WF_JAM: cheap work, now and then it jams. WF_QUIET: hardly a sound.
+enum { WF_PIERCE = 1, WF_PUNCH = 2, WF_DUAL = 4, WF_HEAVY = 8, WF_UNIQUE = 16, WF_CRANK = 32, WF_BOOM = 64, WF_JAM = 128, WF_QUIET = 256 };
+enum { ST_G = 1, ST_C = 2, ST_L = 4, ST_P = 8, ST_F = 16, ST_N = 32, ST_X = 64, ST_B = 128, ST_ALL = 15 };   // which towns stock it (N: the North, X: Hellgate, B: the Back Country)
 typedef struct {
     const char *name, *desc;
     unsigned char cls, ammo, mag, pellets, tier, ws, sfx, slot;
     short dmg, price;
     float rate, reload, spread, range, speed;
-    unsigned char flags, stock;
+    unsigned short flags;
+    unsigned char stock;
 } WeaponDef;
 static inline bool wpn_is_gun(int w);
 extern const WeaponDef WDEF[WP_COUNT];
@@ -204,6 +244,7 @@ typedef struct {
 } Vehicle;
 typedef struct { const char *name, *desc; short price; float top, accel, turn, hp, off; } VehDef;
 extern const VehDef VDEF[VK_COUNT];
+bool veh_horsed(int kind);
 
 typedef struct {
     bool on, enemy, hitscan;
@@ -257,7 +298,7 @@ typedef struct {
     float alarmT;
 } Town;
 
-enum { PO_CAMP, PO_BIGCAMP, PO_RANCH, PO_GHOST, PO_MISSION, PO_DEPOT, PO_MINE, PO_SALT, PO_OASIS, PO_ROOST, PO_REST, PO_HORSES };
+enum { PO_CAMP, PO_BIGCAMP, PO_RANCH, PO_GHOST, PO_MISSION, PO_DEPOT, PO_MINE, PO_SALT, PO_OASIS, PO_ROOST, PO_REST, PO_HORSES, PO_CAVE, PO_HIDEOUT };
 typedef struct {
     const char *name;
     short x, y;
@@ -393,7 +434,8 @@ typedef struct {
 extern Game G;
 extern Player P;
 extern Settings SV;
-extern unsigned char ter[MAP_H][MAP_W], tvar[MAP_H][MAP_W], wal[MAP_H][MAP_W], obj[MAP_H][MAP_W], ost[MAP_H][MAP_W], dec[MAP_H][MAP_W], tfl[MAP_H][MAP_W], bldAt[MAP_H][MAP_W];
+extern unsigned char ter[MAP_H][MAP_W], tvar[MAP_H][MAP_W], wal[MAP_H][MAP_W], obj[MAP_H][MAP_W], ost[MAP_H][MAP_W], dec[MAP_H][MAP_W], tfl[MAP_H][MAP_W];
+extern unsigned short bldAt[MAP_H][MAP_W];
 extern Building bld[MAX_BLD];
 extern int nbld;
 extern Town towns[NTOWN];
@@ -484,6 +526,8 @@ bool on_screen(Vector2 p, float m);
 // world.c
 void world_gen(void);
 extern float saveScale;
+extern Vector2 saveOff;
+Vector2 save_pt(Vector2 p);
 void world_draw(void);
 void world_update(float dt);
 void world_lights(void);
@@ -595,6 +639,9 @@ void bigmap_open(void);
 void bigmap_input(void);
 void bigmap_test(float z, float cx, float cy);
 float day_light(Color *amb);
+bool in_cave(Vector2 p);
+void cave_dark_update(float dt);
+float cave_dark(void);
 int add_spawn(int type, int tx, int ty, int bldi, int town, int poi, int role, int flags);
 extern Vector2 rpts[MAX_RP];
 extern int nrpts;
@@ -722,6 +769,7 @@ bool bounty_can_turn_in(void);
 const char *objective_text(void);
 bool objective_pos(Vector2 *out);
 void story_talk_sheriff(int town);
+void story_post_now(void);
 void heist_done(int i);
 extern const char *HEIST_NAME[NHEIST], *HEIST_DESC[NHEIST];
 extern const char *CHAPTER_NAME[NCHAPTER];
@@ -815,22 +863,32 @@ const char *upd_status_text(Color *c);
 void save_write(void);
 bool save_read(void);
 bool save_exists(void);
+#define NSLOT 3
+extern int saveSlot;
+bool slot_exists(int s);
+int slot_last(void);
+bool slot_summary(int s, char *out, int n);
+void slot_remember(void);
 void settings_write(void);
 void settings_read(void);
 void settings_apply(void);
 
 // train.c
-#define NRL 2
-#define RLN_MAX 12000
+#define NRL 4
+#define RLN_MAX 40000
 #define RL_STEP 2.f
-#define MAX_RARC 32
-#define NTRAIN 4
-#define NRSTA 5
+#define MAX_RARC 128
+#define NTRAIN 9
+#define NRSTA 14
 enum { RK_NONE, RK_H, RK_V, RK_BEND };
 enum { CK_LOCO, CK_BOX, CK_PASS, CK_EXPRESS, CK_GOLD, CK_VAULT, CK_CABOOSE };
 typedef struct { Vector2 c; float r, a0, sw; } RailArc;
 typedef struct { short x, y; } RailPortal;
-typedef struct { const char *name; short line, x0, x1, y; signed char side; } RailStation;
+typedef struct { const char *name; short line, x0, x1, y; signed char side, vert; } RailStation;   // vert: x0..x1 are rows and y is the column
+int canyon_line_corners(short (*c)[2], int max);
+void canyon_stations(RailStation *st);
+int north_line_corners(short (*c)[2], int max);
+void north_stations(RailStation *st);
 typedef struct { bool on, inZone, wrecked, driven; unsigned char kind; signed char dir; float u, spd, wait, offT, whistleCd, hitCd, puffT, hp, hpMax, wreckT, throttle, stopU, stuckT; int atStop, leftStop, deployed; } Train;
 extern Vector2 rlPt[NRL][RLN_MAX];
 extern unsigned char rlBend[NRL][RLN_MAX];
@@ -841,7 +899,7 @@ extern int nrarc;
 extern RailPortal rportal[2];
 extern unsigned char rkind[MAP_H][MAP_W];
 extern Train trains[NTRAIN];
-extern const RailStation RSTA[NRSTA];
+extern RailStation RSTA[NRSTA];
 extern bool worldReady;
 void rail_geometry(void);
 void trains_reset(void);
