@@ -102,7 +102,7 @@ int actor_spawn(int type, Vector2 p) {
         memset(a, 0, sizeof *a);
         a->on = a->alive = true;
         a->type = (short)type;
-        a->spawn = a->mount = a->bounty = a->bld = a->drive = -1;
+        a->spawn = a->mount = a->bounty = a->bld = a->drive = a->ride = -1;
         a->town = 255;
         a->faction = d->faction;
         a->flags = d->flags;
@@ -135,7 +135,7 @@ bool actor_hostile(Actor *a) {
     if (a->flags & AF_ANGRY) return true;
     if (a->faction == FA_OUTLAW) {
         if ((a->flags & (AF_TARGET | AF_PURSUER)) || a->type == AT_BHUNTER) return true;   // the one you hunt, and the ones hunting you
-        return a->town != TN_PERDITION && a->town != TN_HOLE && !notorious();
+        return a->town != TN_PERDITION && a->town != TN_HOLE && a->town != TN_CALAVERA && !notorious();
     }
     if (a->faction == FA_LAW) return G.heat > 0;
     return false;
@@ -154,7 +154,7 @@ Actor *actor_near(Vector2 p, float maxd, bool (*f)(Actor *)) {
 }
 
 Vector2 actor_hand(Actor *a) {
-    float oy = a->mount >= 0 ? -15 : a->drive >= 0 ? -13 : -5;
+    float oy = a->mount >= 0 ? -18 : a->drive >= 0 || a->ride >= 0 ? -13 : -5;
     return (Vector2){a->pos.x + cosf(a->aim) * 4, a->pos.y + oy + sinf(a->aim) * 3};
 }
 
@@ -174,6 +174,21 @@ void driver_exit(Actor *a) {
     if (v->driver == (int)(a - act)) v->driver = -1;
     a->drive = -1;
     a->pos = find_free((Vector2){v->pos.x - v->dir.y * 14, v->pos.y + 9}, 30);
+}
+
+// a second man rides along on the bench behind the driver and shoots from there
+void passenger_seat(int ai, int v) {
+    veh[v].pass = (short)ai;
+    act[ai].ride = (short)v;
+    act[ai].pos = veh[v].pos;
+}
+
+void passenger_exit(Actor *a) {
+    if (a->ride < 0) return;
+    Vehicle *v = &veh[a->ride];
+    if (v->pass == (int)(a - act)) v->pass = -1;
+    a->ride = -1;
+    a->pos = find_free((Vector2){v->pos.x + v->dir.y * 14, v->pos.y + 9}, 30);
 }
 
 float drive_speed(const Actor *a) {
@@ -200,7 +215,9 @@ void drive_move(Actor *a, Vector2 dir, float spd, float dt) {
     if (backing) { v->stuckT += dt; target = -45; }   // backing out of a jam
     v->spd += clampf(target - v->spd, -d->accel * 2.2f * dt, d->accel * dt);
     Vector2 before = v->pos;
-    bool hit = move_circle(&v->pos, Vector2Scale(v->dir, v->spd * dt), 8);
+    int mw = move_wheels(&v->pos, Vector2Scale(v->dir, v->spd * dt), 8, v->spd, v->kind);
+    bool hit = mw == 1;
+    if (mw == 2) v->spd *= 0.85f;
     int tx = (int)floorf(v->pos.x / TILE), ty = (int)floorf(v->pos.y / TILE);
     if (tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H && bldAt[ty][tx]) { v->pos = before; hit = true; }
     float moved = vdist(before, v->pos) / fmaxf(dt, 0.0001f);
@@ -320,7 +337,7 @@ void horses_update(float dt) {
         float sp = Vector2Length(h->vel);
         if (sp > 4) {
             Vector2 before = h->pos;
-            move_circle(&h->pos, Vector2Scale(h->vel, dt), 6);
+            move_ride(&h->pos, Vector2Scale(h->vel, dt), 6);
             int tx = (int)floorf(h->pos.x / TILE), ty = (int)floorf(h->pos.y / TILE);
             if (bldAt[ty][tx]) h->pos = before;
             h->animT += dt * sp * 0.075f;
@@ -343,13 +360,14 @@ void horse_draw(Horse *h, int ch, bool unused) {
     bool flip = h->face < 0;
     float bob = fr == 2 || fr == 3 ? -1 : 0;
     spr(SP_SHADOW + 2, h->pos.x, h->pos.y + 1, false, rgba(255, 255, 255, 80));
-    if (ch >= 0) spr_crop(CHSPR[ch], h->pos.x - h->face * 1, h->pos.y - 9 + bob, flip, 13, WHITE);
+    // the rider sits up on the saddle: head and body above the horse's back, one leg down its side
+    if (ch >= 0) spr_crop(CHSPR[ch], h->pos.x - h->face * 1, h->pos.y - 13 + bob, flip, 14, WHITE);
     spr(base, h->pos.x, h->pos.y, flip, WHITE);
     if (ch >= 0) {
         unsigned lc = ch == CH_PLAYER || ch == CH_PLAYERM ? WEAR[P.wear[WR_OUTFIT]].c[3] : CHLEG[ch];
         Color c = {(unsigned char)(lc >> 16), (unsigned char)(lc >> 8), (unsigned char)lc, 255};
-        DrawRectangle((int)(h->pos.x - h->face * 1 - 1 - icam.x), (int)(h->pos.y - 11 + bob - icam.y), 3, 5, rgba(27, 20, 36, 255));
-        DrawRectangle((int)(h->pos.x - h->face * 1 - icam.x), (int)(h->pos.y - 11 + bob - icam.y), 2, 4, c);
+        DrawRectangle((int)(h->pos.x - h->face * 1 - 1 - icam.x), (int)(h->pos.y - 13 + bob - icam.y), 3, 7, rgba(27, 20, 36, 255));
+        DrawRectangle((int)(h->pos.x - h->face * 1 - icam.x), (int)(h->pos.y - 13 + bob - icam.y), 2, 6, c);
     }
 }
 
@@ -367,6 +385,7 @@ int veh_spawn(int kind, Vector2 p, int owner) {
         v->face = 1;
         v->hp = v->hpMax = VDEF[kind].hp;
         v->driver = -1;
+        v->pass = -1;
         v->cargo[0] = v->cargo[1] = -1;
         v->route = -1;
         return i;
@@ -397,6 +416,16 @@ void veh_draw(Vehicle *v) {
     int ch = v->driver == -2 ? (P.masked ? CH_PLAYERM : CH_PLAYER) : v->driver >= 0 ? ADEF[act[v->driver].type].ch : -1;
     Color tint = v->dieT > 0 && ((int)(gtime * 14) & 1) ? rgba(255, 140, 120, 255) : WHITE;
     spr(VEHSPR[v->kind] + fr, v->pos.x, v->pos.y, flip, tint);
+    if (v->pass >= 0 && v->kind != VK_WAR && v->kind != VK_COACH) {
+        Actor *pa = &act[v->pass];
+        float sx = v->pos.x + (VEHSEAT[v->kind][0] - 9) * v->face, sy = v->pos.y + VEHSEAT[v->kind][1] + 3;
+        spr_crop(CHSPR[ADEF[pa->type].ch], sx, sy, flip, 12, WHITE);
+        int pw = ADEF[pa->type].wpn;
+        if (wpn_is_gun(pw) && (pa->state == AS_FIGHT || pa->state == AS_HUNT)) {
+            Vector2 hnd = {sx + cosf(pa->aim) * 4, sy - 13 + sinf(pa->aim) * 3};
+            spr_rot(WSPR[WDEF[pw].ws], hnd.x, hnd.y, pa->aim, cosf(pa->aim) < 0, WHITE);
+        }
+    }
     // the driver sits on the seat in plain view, from the waist up
     if (ch >= 0 && v->kind != VK_WAR) spr_crop(CHSPR[ch], v->pos.x + VEHSEAT[v->kind][0] * v->face, v->pos.y + VEHSEAT[v->kind][1] + 3, flip, v->kind == VK_COACH ? 13 : 12, WHITE);
     if (v->driver == -2 && v->kind != VK_WAR) player_weapon_draw();
@@ -430,7 +459,7 @@ static void coach_update(Vehicle *v, float dt) {
     if (train_near(Vector2Add(v->pos, Vector2Scale(dir, 34)), 30) && !train_near(v->pos, 14)) { v->spd = fmaxf(0, v->spd - 160 * dt); return; }   // let the train by
     v->dir = Vector2Normalize(Vector2Lerp(v->dir, dir, clampf(dt * 6, 0, 1)));
     v->spd = fminf(VDEF[VK_COACH].top, v->spd + 60 * dt);
-    move_slide(&v->pos, Vector2Scale(v->dir, v->spd * dt), 6);
+    slide_ride(&v->pos, Vector2Scale(v->dir, v->spd * dt), 6);
     // not getting any nearer (a wagon parked on the road, say): steer straight at the point, and in the end go round
     if (vdist(v->pos, tgt) > d - v->spd * dt * 0.3f) {
         v->stuckT += dt;
@@ -492,6 +521,12 @@ void vehs_update(float dt) {
     for (int i = 0; i < MAX_VEH; i++) {
         Vehicle *v = &veh[i];
         if (!v->on) continue;
+        if (v->pass >= 0) {
+            Actor *pa = &act[v->pass];
+            if (!pa->on || pa->ride != i || pa->state == AS_DEAD || pa->state == AS_DOWN || pa->state == AS_TIED || pa->state == AS_CARRIED) { if (pa->ride == i) pa->ride = -1; v->pass = -1; }
+            else if (v->dieT > 0) passenger_exit(pa);
+            else { pa->pos = v->pos; pa->vel = (Vector2){0, 0}; }
+        }
         if (v->dieT > 0) {
             v->dieT -= dt;
             v->spd *= 0.96f;
@@ -505,7 +540,11 @@ void vehs_update(float dt) {
             }
             continue;
         }
-        if (v->owner != 1 && v->kind != VK_COACH && v->driver == -1 && i != P.myVeh && i != P.veh && vdist(v->pos, P.pos) > 1300) { v->on = false; continue; }
+        if (v->owner != 1 && v->kind != VK_COACH && v->driver == -1 && i != P.myVeh && i != P.veh && vdist(v->pos, P.pos) > 1300) {
+            if (v->pass >= 0) { act[v->pass].on = false; act[v->pass].ride = -1; v->pass = -1; }
+            v->on = false;
+            continue;
+        }
         if (v->kind == VK_COACH) {
             coach_update(v, dt);
             if (v->smokeT > 0 && G.day - v->smokeT > 1.5f) v->smokeT = 0;
@@ -527,7 +566,7 @@ void vehs_update(float dt) {
                 float top = d < 520 ? VDEF[VK_WAR].top * 0.62f : 0;
                 v->spd += clampf(top - v->spd, -80 * dt, 50 * dt);
                 Vector2 before = v->pos;
-                if (move_circle(&v->pos, Vector2Scale(v->dir, v->spd * dt), 9)) { v->spd *= 0.5f; v->dir = vpolar(cur + 1.2f, 1); }
+                { int mw = move_wheels(&v->pos, Vector2Scale(v->dir, v->spd * dt), 9, v->spd, VK_WAR); if (mw == 1) { v->spd *= 0.5f; v->dir = vpolar(cur + 1.2f, 1); } else if (mw == 2) v->spd *= 0.9f; }
                 if (bldAt[(int)floorf(v->pos.y / TILE)][(int)floorf(v->pos.x / TILE)]) v->pos = before;
                 if (fabsf(v->dir.x) > 0.25f) v->face = v->dir.x > 0 ? 1 : -1;
                 a->pos = v->pos;
@@ -571,7 +610,8 @@ void vehs_update(float dt) {
             if (v->spd > 70)
                 for (int k = 0; k < MAX_ACT; k++) {
                     Actor *a = &act[k];
-                    if (!a->on || k == v->driver || a->state == AS_DEAD || a->state == AS_CARRIED || a->mount >= 0 || a->type == AT_VULTURE) continue;
+                    if (!a->on || k == v->driver || a->drive >= 0 || a->ride >= 0 || a->state == AS_DEAD || a->state == AS_CARRIED || a->mount >= 0 || a->type == AT_VULTURE) continue;
+                    if (v->driver >= 0 && act[v->driver].faction == a->faction) continue;   // nobody runs down his own side
                     Vector2 rel = Vector2Subtract(a->pos, v->pos);
                     float rd = Vector2Length(rel);
                     bool foe = actor_hostile(a) || a->faction == FA_ANIMAL;

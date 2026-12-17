@@ -9,30 +9,48 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.11.2"
+#define GAME_VERSION "1.12.0"
 #define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
 #define NAV_MAX 20
-#define MAP_W 560
-#define MAP_H 400
+#define MAP_W 896
+#define MAP_H 640
 #define WORLD_W (MAP_W * TILE)
 #define WORLD_H (MAP_H * TILE)
-#define RAIL_Y 108
+// The territory was first laid out at 560 x 400; everything placed by hand was spread out by 1.6 from there.
+#define WSC(v) ((int)((v) * 1.6f + 0.5f))
+#define RAIL_Y 173
+// where the towns stand (the railroad and the roads are laid to them)
+#define TX_GULCH WSC(118)
+#define TY_GULCH WSC(214)
+#define TX_COPPER WSC(300)
+#define TY_COPPER (RAIL_Y - 20)
+#define TX_LAZARO WSC(318)
+#define TY_LAZARO WSC(312)
+#define TX_PERDITION WSC(478)
+#define TY_PERDITION WSC(226)
+#define TX_FORT WSC(150)
+#define TY_FORT WSC(64)
+#define TX_HOLE WSC(358)
+#define TY_HOLE WSC(141)
+#define TX_CALAVERA WSC(150)
+#define TY_CALAVERA WSC(352)
+#define TX_WHISTLE WSC(404)
 #define MAX_ACT 240
 #define MAX_HORSE 72
-#define MAX_VEH 14
+#define MAX_VEH 24
 #define MAX_BUL 500
 #define MAX_PART 2000
 #define MAX_PICK 260
 #define MAX_DMG 80
-#define MAX_BLD 150
+#define MAX_BLD 200
 #define MAX_SPAWN 900
 #define MAX_POI 48
 #define MAX_BOUNTY 20
 #define MAX_RP 1500
 #define MAX_CP 420
-#define NTOWN 6
+#define NTOWN 7
 #define NCHAPTER 7
 #define NHEIST 6
 
@@ -55,7 +73,7 @@ enum { TF_RAIL = 1, TF_TOWN = 2, TF_INSIDE = 4, TF_ROAD = 8, TF_KEEP = 16, TF_DO
 enum { ST_TITLE, ST_PLAY, ST_DEAD, ST_END };
 enum { PA_DOT, PA_SPARK, PA_SMOKE, PA_RING, PA_FLASH, PA_SQUARE, PA_EMBER, PA_SHARD, PA_DUST };
 enum { FA_CIV, FA_LAW, FA_OUTLAW, FA_ANIMAL };
-enum { TN_GULCH, TN_COPPER, TN_LAZARO, TN_PERDITION, TN_FORT, TN_HOLE };
+enum { TN_GULCH, TN_COPPER, TN_LAZARO, TN_PERDITION, TN_FORT, TN_HOLE, TN_CALAVERA };
 
 // actor types
 enum {
@@ -69,7 +87,7 @@ enum {
     AT_TAILOR, AT_ARMORER, AT_COUNT
 };
 enum { AF_KEEPER = 1, AF_ARMED = 2, AF_BOSS = 4, AF_TARGET = 8, AF_PURSUER = 16, AF_ANGRY = 32, AF_ROBBED = 64, AF_STATIC = 128,
-       AF_HEAVY = 256, AF_NOFLEE = 512, AF_AMBUSH = 1024, AF_TRAVELER = 2048, AF_NOLOOT = 4096, AF_ESCORT = 8192, AF_STORY = 16384 };
+       AF_HEAVY = 256, AF_NOFLEE = 512, AF_AMBUSH = 1024, AF_TRAVELER = 2048, AF_NOLOOT = 4096, AF_ESCORT = 8192, AF_STORY = 16384, AF_CONVOY = 32768 };
 // ai states
 enum { AS_IDLE, AS_WANDER, AS_FLEE, AS_COWER, AS_FIGHT, AS_HUNT, AS_SURRENDER, AS_DOWN, AS_TIED, AS_CARRIED, AS_DEAD, AS_SIT, AS_RETURN, AS_JAILED, AS_RIDE };
 // roles of keepers (what E does)
@@ -142,6 +160,8 @@ typedef struct {
     bool introd, rallied;
     short foe1;     // a lawman's outlaw or an outlaw's lawman to shoot at, +1 (0: none)
     short drive;    // the motor this one is driving (-1: on foot or horseback)
+    short ride;     // the motor this one rides in beside the driver (-1: none)
+    float convT;    // a convoy man: how long he's been circling
     float foeT;
     float lookT, lookA;   // searching: standing and looking about
     Vector2 searched;     // the last-seen spot already reached
@@ -151,7 +171,7 @@ typedef struct {
     unsigned char pathN, pathI, pathState, told;
     short pathX[NAV_MAX], pathY[NAV_MAX];
     Vector2 pathDst;
-    float pathT, lingerT, giftDay;
+    float pathT, lingerT, giftDay, favorDay;
     short house, spot;
     unsigned seed;
     unsigned char hitBy, skinned, wild;   // what last hit it (1 ball, 2 buckshot, 3 blast), carcass already skinned, came with the wild herds
@@ -178,6 +198,7 @@ typedef struct {
     Vector2 pos, dir;
     float spd, hp, hpMax, animT, t, smokeT, fireCd, dieT, engT, stuckT, drvT;
     short park;   // the building it's parked outside (+1), 0 none
+    short pass;   // who rides beside the driver (-1: nobody)
     int face, driver, route, wp;
     short cargo[2];
 } Vehicle;
@@ -462,6 +483,7 @@ bool on_screen(Vector2 p, float m);
 
 // world.c
 void world_gen(void);
+extern float saveScale;
 void world_draw(void);
 void world_update(float dt);
 void world_lights(void);
@@ -474,6 +496,10 @@ bool line_clear(Vector2 a, Vector2 b);
 bool walk_clear(Vector2 a, Vector2 b);
 bool walk_clear_r(Vector2 a, Vector2 b, float r);
 bool blocked_at(Vector2 p, float r);
+bool move_ride(Vector2 *p, Vector2 d, float r);
+bool slide_ride(Vector2 *p, Vector2 d, float r);
+int move_wheels(Vector2 *p, Vector2 d, float r, float spd, int kind);
+void prop_knockdown(int tx, int ty, Vector2 dir);
 Vector2 find_free(Vector2 p, float maxr);
 float ray_wall(Vector2 a, float ang, float maxd);
 void flow_update(float dt);
@@ -551,6 +577,7 @@ bool talk_ok(const Actor *a);
 void talk_start(int actorIdx);
 void talk_update(void);
 void talk_draw(void);
+void talk_test(int i);
 const char *actor_job(const Actor *a);
 bool ai_walk_to(Actor *a, Vector2 dst, float spd, float dt);
 bool flow_dir_r(Vector2 from, float r, Vector2 *out);
@@ -564,6 +591,9 @@ void explode_tiles(Vector2 p, float r);
 bool prop_hit(int tx, int ty, float dmg, bool explosive);
 void minimap_draw(float x, float y, int size);
 void bigmap_draw(void);
+void bigmap_open(void);
+void bigmap_input(void);
+void bigmap_test(float z, float cx, float cy);
 float day_light(Color *amb);
 int add_spawn(int type, int tx, int ty, int bldi, int town, int poi, int role, int flags);
 extern Vector2 rpts[MAX_RP];
@@ -610,6 +640,8 @@ Vector2 actor_hand(Actor *a);
 void rider_dismount(Actor *a);
 int veh_seat(int ai, int kind, Vector2 p);
 void driver_exit(Actor *a);
+void passenger_seat(int ai, int v);
+void passenger_exit(Actor *a);
 float drive_speed(const Actor *a);
 void drive_move(Actor *a, Vector2 dir, float spd, float dt);
 void coach_holdup(Vehicle *v);
@@ -665,6 +697,8 @@ int outlaw_rank_i(void);
 void honor_add(int d);
 bool notorious(void);
 bool pardon_needed(void);
+void law_goodwill(int amt);
+bool hauling_bounty(void);
 bool hooded(void);
 bool masked_safe(void);
 void loot_add(int amt);
@@ -787,17 +821,17 @@ void settings_apply(void);
 
 // train.c
 #define NRL 2
-#define RLN_MAX 7200
+#define RLN_MAX 12000
 #define RL_STEP 2.f
 #define MAX_RARC 32
-#define NTRAIN 3
+#define NTRAIN 4
 #define NRSTA 5
 enum { RK_NONE, RK_H, RK_V, RK_BEND };
 enum { CK_LOCO, CK_BOX, CK_PASS, CK_EXPRESS, CK_GOLD, CK_VAULT, CK_CABOOSE };
 typedef struct { Vector2 c; float r, a0, sw; } RailArc;
 typedef struct { short x, y; } RailPortal;
 typedef struct { const char *name; short line, x0, x1, y; signed char side; } RailStation;
-typedef struct { bool on, inZone; unsigned char kind; signed char dir; float u, spd, wait, offT, whistleCd, hitCd, puffT; int atStop, leftStop; } Train;
+typedef struct { bool on, inZone, wrecked, driven; unsigned char kind; signed char dir; float u, spd, wait, offT, whistleCd, hitCd, puffT, hp, hpMax, wreckT, throttle, stopU, stuckT; int atStop, leftStop, deployed; } Train;
 extern Vector2 rlPt[NRL][RLN_MAX];
 extern unsigned char rlBend[NRL][RLN_MAX];
 extern int rlN[NRL];
@@ -826,9 +860,18 @@ void train_drop_rider(void);
 bool train_riding_moving(void);
 float train_rider_key(void);
 int train_fare(void);
-void trains_map(float mx, float my, float sc);
+void trains_map(float mx, float my, float sc, bool big);
 void trains_debug(void);
 float trains_gap(void);
+void trains_blast(Vector2 p, float r, float dmg, bool byPlayer);
+bool train_bullet(Vector2 p, Vector2 from, float dmg, bool byPlayer);
+int train_controls(void);
+void train_take_controls(void);
+void train_release_controls(void);
+const char *train_drive_hud(void);
+void posse_force(void);
+void train_test_damage(int ti, float d);
+void convoy_force(void);
 void gold_map(float mx, float my, float sc, bool big, float cx0, float cy0, float cw, float ch);
 bool train_actor_hidden(int ai);
 void train_draw_interiors(void);

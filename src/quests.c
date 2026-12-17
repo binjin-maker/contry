@@ -288,13 +288,14 @@ void bounty_turn_in(int town) {
         if (bi >= 0 && bi < MAX_BOUNTY && (bounties[bi].state == BS_ALIVE || bounties[bi].state == BS_ACTIVE)) {
             Bounty *b = &bounties[bi];
             pay((int)(b->reward * mul), TextFormat("%s, alive.", b->name));
-            honor_add(8);
+            honor_add(12);
+            law_goodwill(b->reward);
             G.captures++;
             if (b->story != 255) story = b->story;
             if (b->spawn0 >= 0) spawns[b->spawn0].deadUntil = 2e9f;
             b->state = b->story != 255 ? BS_NONE : BS_DONE;
             b->actor = -1;
-        } else { pay((int)(14 * a->tier * mul), "Outlaw delivered."); honor_add(3); G.captures++; }
+        } else { pay((int)(14 * a->tier * mul), "Outlaw delivered."); honor_add(4); law_goodwill(60 * a->tier); G.captures++; }
         a->state = AS_JAILED;
         a->spawn = -1; a->bounty = -1;
         a->flags &= ~AF_TARGET;
@@ -306,7 +307,8 @@ void bounty_turn_in(int town) {
         Bounty *b = &bounties[i];
         if (b->state != BS_DEAD) continue;
         pay((int)(b->reward * 0.5f * mul), TextFormat("%s, dead.", b->name));
-        honor_add(2);
+        honor_add(5);
+        law_goodwill(b->reward / 2);
         if (b->story != 255) story = b->story;
         b->state = b->story != 255 ? BS_NONE : BS_DONE;
     }

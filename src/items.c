@@ -148,6 +148,7 @@ int item_price(int item, int town) {
         {0.85f, 1.10f, 0.85f, 0.9f, 1.0f},   // Perdition
         {1.25f, 0.90f, 1.30f, 1.1f, 1.0f},   // the fort buys hides, meat and firewood
         {0.80f, 1.05f, 0.80f, 0.85f, 0.9f},  // the Hole pays what it likes
+        {0.90f, 1.10f, 0.85f, 1.10f, 0.95f}, // Calavera, down on the border
     };
     float m = town >= 0 && town < NTOWN ? MUL[town][ITEM[item].kind] : 1;
     int p = (int)roundf(ITEM[item].value * m);
@@ -429,6 +430,25 @@ static void mine(int tx, int ty) {
     }
 }
 
+// a motor at speed puts a tree or a saguaro on the ground; it grows back in a few days
+void prop_knockdown(int tx, int ty, Vector2 dir) {
+    int o = obj[ty][tx];
+    if (!is_tree(o) && !is_cactus(o)) return;
+    bool tree = is_tree(o);
+    Vector2 c = {tx * TILE + 8.f, ty * TILE + 6.f};
+    obj[ty][tx] = tree ? PR_STUMP : PR_CACTSTUMP;
+    ost[ty][tx] = 0;
+    remember(tx, ty, o, tree ? 3.f : 2.f);
+    Vector2 n = Vector2Normalize(dir);
+    for (int k = 0; k < 14; k++)
+        part_add(PA_SQUARE, (Vector2){c.x + frange(-4, 4), c.y + frange(-8, 2)}, (Vector2){n.x * frange(40, 110) + frange(-30, 30), n.y * frange(40, 110) - frange(10, 50)}, frange(0.4f, 0.8f), frange(1.2f, 2.4f),
+                 tree ? (k & 1 ? rgba(150, 110, 70, 255) : rgba(112, 82, 52, 255)) : (k & 1 ? rgba(90, 170, 80, 255) : rgba(60, 128, 64, 255)));
+    dust_puff((Vector2){c.x, c.y + 6}, 4, 30);
+    sfx_at(SFX_slam, c, 0.7f, tree ? 0.62f : 0.85f);
+    sfx_at(SFX_wall, c, 0.6f, 0.55f);
+    shake_add(3);
+}
+
 static void chop(int tx, int ty) {
     int o = obj[ty][tx];
     Vector2 c = {tx * TILE + 8.f, ty * TILE + 6.f};
@@ -544,10 +564,11 @@ void resources_place(void) {
         }
     }
     // chance in 10000 per tile, and what the rock holds, by region: coal copper iron silver gold
-    static const short DENS[10] = {8, 6, 9, 22, 10, 9, 17, 8, 21, 24};
-    static const unsigned char MIX[10][5] = {
+    static const short DENS[11] = {8, 6, 9, 22, 10, 9, 17, 8, 21, 24, 14};
+    static const unsigned char MIX[11][5] = {
         {50, 15, 35, 0, 0}, {55, 10, 35, 0, 0}, {45, 20, 30, 5, 0}, {30, 28, 27, 12, 3}, {20, 40, 28, 9, 3},
         {25, 30, 30, 12, 3}, {30, 30, 25, 12, 3}, {10, 35, 25, 22, 8}, {10, 28, 27, 25, 10}, {5, 25, 25, 30, 15},
+        {20, 30, 25, 17, 8},
     };
     int placed = 0;
     for (int y = 4; y < MAP_H - 5; y++)
@@ -622,9 +643,10 @@ void wild_update(float dt) {
     for (int i = 0; i < NTOWN; i++) if (hypotf(towns[i].x - tx, towns[i].y - ty) < towns[i].r + 14) return;
     int reg = region_index(c);
     // rabbit pronghorn boar bison bear, out of 100
-    static const unsigned char MIX[10][5] = {
+    static const unsigned char MIX[11][5] = {
         {34, 38, 12, 16, 0}, {26, 36, 8, 30, 0}, {34, 36, 14, 12, 4}, {26, 28, 20, 4, 22}, {50, 14, 34, 0, 2},
         {30, 30, 26, 12, 2}, {30, 32, 18, 8, 12}, {52, 12, 34, 0, 2}, {44, 6, 34, 0, 16}, {40, 8, 30, 0, 22},
+        {42, 20, 34, 0, 4},
     };
     static const short TYPE[5] = {AT_RABBIT, AT_PRONGHORN, AT_BOAR, AT_BISON, AT_BEAR};
     int k = 0, roll = rand() % 100;

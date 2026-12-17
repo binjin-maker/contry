@@ -117,7 +117,7 @@ void trailer_update(float dt) {
             Vector2 want = trail_back(hit, L, &ok);
             if (!ok) want = dl > L ? Vector2Add(hit, Vector2Scale(d, L / dl)) : TRL.pos;
             if (dl < L * 0.6f) { want = Vector2Add(hit, Vector2Scale(d, L * 0.6f / dl)); ncrumb = 0; }   // backed into it: pushed straight back
-            move_slide(&TRL.pos, Vector2Subtract(want, TRL.pos), 5);
+            slide_ride(&TRL.pos, Vector2Subtract(want, TRL.pos), 5);
         }
         if (fabsf(hit.x - TRL.pos.x) > 4) TRL.face = hit.x > TRL.pos.x ? 1 : -1;
         TRL.animT += vdist(was, TRL.pos) * 0.12f;
@@ -172,7 +172,7 @@ void trailer_read(const char *key, const char *v) {
         int k = 0, h = 0; float x = 0, y = 0;
         if (sscanf(v, "%d,%f,%f,%d", &k, &x, &y, &h) == 4 && k >= 0 && k < TR_KINDS) {
             trailer_reset();
-            TRL.on = true; TRL.kind = (unsigned char)k; TRL.pos = (Vector2){x, y}; TRL.hitch = (signed char)(h == 1 || h == 2 ? h : 0);
+            TRL.on = true; TRL.kind = (unsigned char)k; TRL.pos = (Vector2){x * saveScale, y * saveScale}; TRL.hitch = (signed char)(h == 1 || h == 2 ? h : 0);
         }
     } else if (!strcmp(key, "tinv")) {
         int i = 0, it = 0, n = 0;

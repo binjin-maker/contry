@@ -239,7 +239,7 @@ static const Job J_BAD[] = {
 
 static const Job *job_of(const Actor *a) {
     unsigned h = hash32(a->seed ^ 0x51ed27u);
-    if (a->town == TN_PERDITION && a->type <= AT_SENORA) return &PICK(J_BAD, h);
+    if ((a->town == TN_PERDITION || a->town == TN_CALAVERA) && a->type <= AT_SENORA) return &PICK(J_BAD, h);
     switch (a->type) {
     case AT_MINER: return &PICK(J_MINER, h);
     case AT_RICH: return &PICK(J_RICH, h);
@@ -287,7 +287,7 @@ void town_on_spawn(Actor *a, int si) {
 }
 
 // ---------------------------------------------------------------- talk
-enum { TO_NEWS, TO_WHERE, TO_SELF, TO_BYE, TO_PLACE, TO_BACK, TO_MORE };
+enum { TO_NEWS, TO_WHERE, TO_SELF, TO_BYE, TO_PLACE, TO_BACK, TO_MORE, TO_WORK, TO_REP, TO_LORE, TO_LORET, TO_FAVOR, TO_GIVE, TO_SELFT };
 static struct {
     int actor, ch, nopt, sel, page, asked;
     char who[40], sub[40], line[260], note[60];
@@ -317,10 +317,15 @@ static void add_opt(int kind, int arg, const char *s) { if (TK.nopt < 8) { TK.ki
 
 static void main_opts(bool full) {
     TK.nopt = 0; TK.sel = 0; TK.page = 0;
+    Actor *a = &act[TK.actor];
     if (full) {
-        add_opt(TO_NEWS, 0, TK.asked ? "Anything else going on?" : "What's the word around here?");
-        if (act[TK.actor].town < NTOWN) add_opt(TO_WHERE, 0, "I'm looking for a place.");
-        add_opt(TO_SELF, 0, "Tell me about yourself.");
+        add_opt(TO_NEWS, 0, TK.asked ? "Anything else going on?" : "What's the word?");
+        if (a->town < NTOWN && a->faction == FA_CIV) add_opt(TO_WHERE, 0, "Looking for a place.");
+        add_opt(TO_WORK, 0, a->faction == FA_LAW ? "Any bounties worth it?" : a->faction == FA_OUTLAW ? "Any jobs going?" : "Any work around here?");
+        add_opt(TO_SELF, 0, "About yourself...");
+        add_opt(TO_REP, 0, "What do folks say of me?");
+        add_opt(TO_LORE, 0, "Tell me about the land.");
+        if (a->faction == FA_CIV) add_opt(TO_FAVOR, 0, "Need a hand with aught?");
     }
     add_opt(TO_BYE, 0, "So long.");
 }
@@ -374,7 +379,7 @@ static void say_news(void) {
     unsigned h = hash32(a->seed + (unsigned)TK.asked * 7717u + (unsigned)(G.day * 3));
     char b[240];
     TK.asked++; a->told++;
-    bool cold = !P.masked && (G.honor <= -30 || G.bounty > 100 || notorious()), bad = a->town == TN_PERDITION || a->town == TN_HOLE;
+    bool cold = !P.masked && (G.honor <= -30 || G.bounty > 100 || notorious()), bad = a->town == TN_PERDITION || a->town == TN_HOLE || a->town == TN_CALAVERA;
     if (a->told > 3) { set_line(PICK(((const char *[]){"That's all I know, and more than I ought to say.", "I've talked myself dry. Buy me a drink sometime.", "Nothing else worth the breath."}), h)); return; }
     if (a->faction == FA_LAW) {
         static const char *LAWNEWS[] = {
@@ -468,6 +473,7 @@ static void say_news(void) {
         "Folks out here sell guns no honest town would stock. Bring money.",
         "North of the Devil's Anvil there's a town inside the red rock. The Hole in the Wall. One way in, and the law won't take it.",
         "The Hole in the Wall has a gap on its north side, off the Copperhead road. Ride in slow and keep your hands where they can see 'em.",
+        "Way down south on the border road there's Calavera. No sheriff, no questions, and a cantina that never shuts.",
     };
     static const char *GOSSIP[NTOWN][4] = {
         {"Creek's been dry three summers now. Hence the name, I suppose.", "Sheriff Holt buried a brother last spring. Crane's men, they say. He hasn't smiled since.", "Weasel Pete used to sweep the saloon here, before he found out stealing paid better.", "Stage is late again. It's always late when there's a strongbox aboard."},
@@ -476,6 +482,7 @@ static void say_news(void) {
         {"No sheriff in Perdition. We like it that way. Mostly.", "Half the men in this saloon have a price on them. The other half are thinking of collecting.", "Crane's fort is up on the mesa. His riders buy their whiskey here and pay in other people's money.", "A lawman rode in last winter. His horse rode out."},
         {"The army watches the road and nothing else. Orders.", "The colonel in charge here went to school with Crane. Draw your own conclusions.", "Troopers haven't been paid since spring. Some of them have started to listen to offers.", "They fire the morning gun at six. You'll hear it in Dry Gulch."},
         {"Rule of the Hole: nobody draws on anybody inside the wall. Break it and you don't ride out.", "Six deputies came through the gap one summer. Their horses came back.", "The trading post buys anything. Mind, it buys it cheap.", "Doc here digs out bullets for cash and never asks whose."},
+        {"Calavera means skull. Nobody remembers whose.", "The rurales come up to the river and no further. Nor does anybody else's law.", "Half of what's sold at the trading post came over the border at night.", "The cantina's band plays till sunup. The fights start a little after."},
     };
     if (bad && kind < 85) set_line(PICK(OUTLAW_TIPS, h >> 5));
     else if (kind < 82) set_line(PICK(TIPS, h >> 5));
@@ -483,20 +490,283 @@ static void say_news(void) {
     else set_line(PICK(TIPS, h >> 7));
 }
 
-static void say_self(void) {
+
+// ---------------------------------------------------------------- more to talk about
+// Everything here is picked by the person's own seed, so the same face tells the same story each time you ask.
+static void self_opts(void) {
+    TK.nopt = 0; TK.sel = 0; TK.page = 0;
+    add_opt(TO_SELFT, 0, "Where are you from?");
+    add_opt(TO_SELFT, 1, "What do you do?");
+    add_opt(TO_SELFT, 2, "Got family?");
+    add_opt(TO_SELFT, 3, "What's this town like?");
+    add_opt(TO_BACK, 0, "Back.");
+}
+
+static void lore_opts(void) {
+    TK.nopt = 0; TK.sel = 0; TK.page = 0;
+    add_opt(TO_LORET, 0, G.chapter >= NCHAPTER ? "What happened to Crane?" : "Who's Colonel Crane?");
+    add_opt(TO_LORET, 1, "The railroad.");
+    add_opt(TO_LORET, 2, "North, past the mountains?");
+    add_opt(TO_LORET, 3, "What's out west?");
+    add_opt(TO_LORET, 4, "Any ghost stories?");
+    add_opt(TO_BACK, 0, "Back.");
+}
+
+static const char *FIRST_M[] = {"Jim", "Walt", "Eli", "Amos", "Jed", "Hank", "Silas", "Caleb", "Luis", "Mateo", "Tom", "Abe"};
+static const char *FIRST_F[] = {"Mary", "Ada", "Clara", "Ruth", "Hattie", "Nell", "Lupe", "Rosa", "Ida", "Maggie", "Ines", "Sarah"};
+
+static void say_self_topic(int k) {
     Actor *a = &act[TK.actor];
-    unsigned h = hash32(a->seed ^ 0x9e3779b9u);
-    char b[240];
+    unsigned h = hash32(a->seed ^ (0x2545f491u * (unsigned)(k + 1)));
+    char b[260];
+    bool woman = is_woman(a->type), latin = is_latin(a->type), bad = a->town == TN_PERDITION || a->town == TN_HOLE || a->town == TN_CALAVERA;
     if (a->faction == FA_LAW) {
-        snprintf(b, sizeof b, a->type == AT_SOLDIER ? "Trooper, Fort Caldwell. Three years on this post and I have yet to see the Colonel leave his office." : "I wear the badge and walk the street. Thirty dollars a month to get shot at. I must like the town.");
+        static const char *L[4][3] = {
+            {"Kansas. Rode for the cattle trails before I pinned this on.", "Fort Smith, Arkansas. Hanging Judge Parker's country. I learned the trade there.", "Right here. My father kept the peace before me, what there was of it."},
+            {"I walk the street, I break up fights, I fill the cells and I write it all down. Mostly the writing.", "Guard the jail, serve the papers, ride out when the sheriff says ride.", "Whatever the badge needs. Last week that was pulling a mule out of the creek."},
+            {"A wife who wants me to quit and two boys who want to be me. I don't know who's right.", "No. This job doesn't leave a widow if you don't marry.", "A sister back east. She writes. I don't write back enough."},
+            {"Quiet, if you don't count the nights. I count the nights.", "Good people, scared people. Crane's riders made them scared.", "It'll be a real town when the railroad and the law both stop needing guns."},
+        };
+        snprintf(b, sizeof b, "%s", L[k][h % 3]);
         set_line(b); return;
     }
-    static const char *FROM[] = {"Came out from Missouri in '81.", "Born in a house you can see from here.", "Got off the train to stretch my legs and never got back on.", "Followed a silver rumor west. It was only a rumor.", "My people have been here since before there was a town."};
-    static const char *LFROM[] = {"My family was here before the border was.", "I came up from Sonora with nothing but a mule.", "Born in San Lazaro. I will be buried in San Lazaro."};
-    static const char *WORRY[] = {"Crane's riders come through like they own the place. One day they will.", "If the well goes, we all go.", "It was a good town once. It could be again.", "I keep a shotgun by the door now. Never used to.", "My boy talks about riding with the outlaws. I'd sooner he rode with you."};
-    const Job *j = job_of(a);
-    snprintf(b, sizeof b, "%s %s %s", is_latin(a->type) ? PICK(LFROM, h) : PICK(FROM, h), j->line, a->town == TN_PERDITION ? "" : PICK(WORRY, h >> 9));
+    if (a->faction == FA_OUTLAW) {
+        static const char *O[4][3] = {
+            {"From wherever the last posse gave up.", "Texas, till Texas got particular about horses.", "Ask the man on the poster. He knows more than I do."},
+            {"A little of this. Mostly other people's this.", "Cattle. Not mine, but I'm good with them.", "I ride. I shoot. I don't explain."},
+            {"Had a brother. The Rangers have him now.", "Family's the men you ride with. The rest is just blood.", "Wife in Sonora thinks I'm a teamster. Let her."},
+            {"Best town in the territory. Nobody asks your name.", "It's a place to spend money fast before somebody takes it off you.", "Quiet, when the shooting stops."},
+        };
+        snprintf(b, sizeof b, "%s", O[k][h % 3]);
+        set_line(b); return;
+    }
+    switch (k) {
+    case 0: {
+        static const char *FROM[] = {"Came out from Missouri in '81. Wagon, two oxen, and more hope than sense.", "Born in a house you can see from here. Never been further than Copperhead.",
+                                     "Got off the train to stretch my legs and never got back on.", "Followed a silver rumor west. It was only a rumor, but the sky was free.",
+                                     "Ohio. Folks there thought I was crazy. Folks here think I'm from Ohio.", "Tennessee, after the war. There wasn't much war left to come home to."};
+        static const char *LFROM[] = {"My family was here before the border was. The border came to us.", "I came up from Sonora with nothing but a mule. Now I have two mules.",
+                                      "Born in San Lazaro. I will be buried in San Lazaro, God willing not soon.", "From Chihuahua. My grandmother still sends chiles every Christmas."};
+        static const char *BFROM[] = {"Here and there. Mostly there.", "Somewhere with a rope waiting. Let's leave it at that.", "Came for the gold. Stayed for the company. The company's terrible."};
+        set_line(bad ? PICK(BFROM, h) : latin ? PICK(LFROM, h) : PICK(FROM, h));
+        return;
+    }
+    case 1: {
+        const Job *j = job_of(a);
+        static const char *MORE[] = {" Pays enough to eat, most weeks.", " My hands know it better than my head.", " Somebody has to.", " I'll do it till I can't.", " It's honest. Out here that counts for something."};
+        snprintf(b, sizeof b, "%s%s", j->line, PICK(MORE, h >> 4));
+        set_line(b); return;
+    }
+    case 2: {
+        const char *m = PICK(FIRST_M, h >> 3), *f = PICK(FIRST_F, h >> 7);
+        int kids = (int)((h >> 11) % 5);
+        switch ((h >> 14) % 6) {
+        case 0: snprintf(b, sizeof b, "My %s, %s, and %d little ones that eat like a cavalry troop.", woman ? "husband" : "wife", woman ? m : f, kids + 1); break;
+        case 1: snprintf(b, sizeof b, "Lost my %s to the fever two winters back. Our girl %s keeps me going.", woman ? "husband" : "wife", f); break;
+        case 2: snprintf(b, sizeof b, "Just me and a mule called %s. The mule's the smarter one.", latin ? "Paco" : "General Grant"); break;
+        case 3: snprintf(b, sizeof b, "My boy %s went north to the mines past the mountains. Haven't had a letter since spring.", m); break;
+        case 4: snprintf(b, sizeof b, "A brother, %s. He rides with the wrong crowd. If you meet him, be gentle. He's not bright.", m); break;
+        default: snprintf(b, sizeof b, "My folks are buried up on the hill. I go up Sundays and tell them the news. %s", bad ? "They'd be ashamed." : "They'd laugh at most of it."); break;
+        }
+        set_line(b); return;
+    }
+    default: {
+        static const char *TOWNSAY[NTOWN][3] = {
+            {"Dry Gulch is small and dusty and stubborn. Like everybody in it.", "It's a fine place to raise children, if they can dodge lead.", "We had a good sheriff. Then we had a dead one. Now we have a scared one."},
+            {"Copperhead belongs to the company. We just breathe here.", "The money comes up out of the hill and goes straight to San Francisco.", "Loud. Smoky. The whistle tells you when to wake, eat and sleep."},
+            {"San Lazaro is the oldest town in the territory and the prettiest. Ask anybody from here.", "The river makes us rich in water and poor in everything else.", "We have a church, a cantina, and a bank. Every soul needs all three."},
+            {"Perdition? It's a town where nobody owes anybody anything, least of all the truth.", "Drink, cards, and lead. Two of those will take your money.", "Best way to live long here is to look poor."},
+            {"It's a fort. Orders, mud, bugles. The town is whatever grows around the walls.", "The troopers are bored and the officers are worse.", "Safe as anywhere, while the Colonel's on our side."},
+            {"The Hole keeps its own law. You learn it fast or not at all.", "Nobody's from here. Everybody's hiding here.", "Red walls, one gap, a hundred guns. Cozy."},
+            {"Calavera sits on the line and leans whichever way pays.", "No sheriff, no priest that stays. Plenty of music.", "You can buy anything here. The trouble is keeping it."},
+        };
+        if (a->town < NTOWN) set_line(TOWNSAY[a->town][h % 3]);
+        else set_line("I don't rightly live anywhere. The road's my town.");
+        return;
+    }
+    }
+}
+
+static void say_rep(void) {
+    Actor *a = &act[TK.actor];
+    unsigned h = hash32(a->seed + (unsigned)(G.day * 5));
+    char b[260] = "";
+    int n = 0;
+    #define ADD(...) do { if (n < 2) { size_t L = strlen(b); snprintf(b + L, sizeof b - L, "%s", L ? " " : ""); L = strlen(b); snprintf(b + L, sizeof b - L, __VA_ARGS__); n++; } } while (0)
+    bool outl = a->faction == FA_OUTLAW || a->town == TN_PERDITION || a->town == TN_HOLE || a->town == TN_CALAVERA;
+    if (P.masked) { set_line(a->faction == FA_OUTLAW ? "Can't see your face. Smart. Folks who show their faces end up on paper." : "Hard to say what folks say about a man with a rag over his face. Nothing good, I'd guess."); return; }
+    if (G.chapter >= NCHAPTER) ADD("You're the one who put an end to Colonel Crane. They'll sing about that up and down the territory.");
+    else if (G.chapter >= 4) ADD("Folks say you've been crossing the Vultures off one by one. %s", outl ? "Some here aren't happy about it." : "About time somebody did.");
+    if (notorious()) ADD(outl ? "Around here you're the %s. Drinks are on the house, mostly so you don't take the house." : "You're the %s. Mothers pull their children inside when you ride through.", outlaw_rank());
+    else if (G.heistDone[5]) ADD("Somebody robbed the Gold Rush Special right off the rails. Word is it was you. The railroad's fit to be tied.");
+    else if (G.heistDone[4]) ADD("They say somebody walked out of the First National with every dollar in San Lazaro. They say it was you.");
+    if (G.bounty > 0) ADD("There's $%d on your head, you know. Somebody's always thinking about it.", (int)G.bounty);
+    if (law_rank_i() >= 2) ADD("%s, they call you. The sheriffs like you. The men you bring in, less so.", law_rank());
+    if (G.honor >= 60) ADD("Some say there's a family down south named their baby after you.");
+    else if (G.honor <= -60) ADD("Folks cross the street when they see you coming. I'd cross it too, if I weren't stuck talking to you.");
+    if (n == 0) {
+        static const char *NOBODY[] = {"Nobody says much about you. Yet. Out here, that's a blessing.", "You're the new face. Folks are waiting to see what kind you are.", "Can't say I've heard your name. Do something worth talking about."};
+        set_line(PICK(NOBODY, h));
+    } else set_line(b);
+    #undef ADD
+}
+
+static void say_work(void) {
+    Actor *a = &act[TK.actor];
+    unsigned h = hash32(a->seed + (unsigned)(G.day * 11) + (unsigned)TK.asked * 13u);
+    char b[260];
+    bool bad = a->faction == FA_OUTLAW || a->town == TN_PERDITION || a->town == TN_HOLE || a->town == TN_CALAVERA;
+    if (bad && a->faction != FA_LAW) {
+        static const char *HINT[NHEIST] = {
+            "The Dry Gulch store keeps a fat till and a nervous keeper. Point a gun at him and he'll fill your hat.",
+            "Shoot at a stagecoach and it stops. Put down the messengers and the strongbox on the back is yours.",
+            "The Dry Gulch bank has two safes and a vault door. The door wants dynamite.",
+            "Copperhead's bank holds the mine payroll behind iron. Iron opens with dynamite.",
+            "The First National in San Lazaro. Five safes and half the law in the territory. The big one.",
+            "The Gold Rush Special runs every other day at one o'clock. Get aboard while she's rolling and crack her vault.",
+        };
+        int left[NHEIST], nl = 0;
+        for (int i = 0; i < NHEIST; i++) if (!G.heistDone[i]) left[nl++] = i;
+        if (nl == 0) { set_line("You've robbed everything worth robbing. Retire somewhere they don't know your face. If there's such a place."); return; }
+        set_line(HINT[left[(h >> 3) % (unsigned)nl]]);
+        return;
+    }
+    // honest work: the posters first, then the trades that pay
+    int pick = (int)(h % 100);
+    if (pick < 55) {
+        for (int k = 0; k < MAX_BOUNTY; k++) {
+            Bounty *q = &bounties[(k + h) % MAX_BOUNTY];
+            if ((q->state != BS_ACTIVE && q->state != BS_POSTED) || q->poi >= npoi || !q->name[0]) continue;
+            Poi *p = &pois[q->poi];
+            float dx = p->x - a->pos.x / TILE, dy = p->y - a->pos.y / TILE;
+            snprintf(b, sizeof b, "The sheriff's board has paper on %s. $%d. %s, %s of here, last anyone saw. Alive pays full.", q->name, q->reward, p->name, dir_word(dx, dy));
+            bool isNew = !p->found;
+            p->found = true;
+            set_line(b);
+            if (isNew) snprintf(TK.note, sizeof TK.note, "%s is on your map now.", p->name);
+            TK.asked++;
+            return;
+        }
+    }
+    if (a->faction == FA_LAW) {
+        static const char *LW[] = {"Every sheriff's office keeps a board. Take a poster, bring the face. Alive pays full, dead pays half.", "The big money's on the Vultures. Crane's men. Nobody else has the nerve."};
+        set_line(PICK(LW, h >> 2)); return;
+    }
+    static const char *JOBS[] = {
+        "The store buys hides, meat and bones. If you can shoot straight, the prairie's full of money.",
+        "Ore pays, if you've a pickaxe and a strong back. Silver and gold up in the hills.",
+        "Firewood sells everywhere. Mesquite sells best. An axe pays for itself the first afternoon.",
+        "The ranchers lose cattle to rustlers every week. Bring the rustlers to the sheriff and he pays.",
+        "Haul tied men in a cart, four at a time, and the sheriff pays for each. Saves a lot of riding.",
+        "The railroad's hiring guns for the gold train. Not the kind of job you come home from, mind.",
+    };
+    set_line(PICK(JOBS, h >> 4));
+}
+
+static void say_lore(int k) {
+    Actor *a = &act[TK.actor];
+    unsigned h = hash32(a->seed * 31u + (unsigned)k * 977u);
+    bool bad = a->faction == FA_OUTLAW || a->town == TN_PERDITION || a->town == TN_HOLE || a->town == TN_CALAVERA;
+    switch (k) {
+    case 0:
+        if (G.chapter >= NCHAPTER) {
+            static const char *DONE_[] = {"Dead on his own mesa, and his Vultures with him. The roads are quieter. Not quiet. Quieter.", "Some say Crane begged at the end. Some say he laughed. Either way he's in the ground.", "Gone. Now the little gangs fight over what he left. Nothing out here stays empty long."};
+            set_line(PICK(DONE_, h));
+        } else if (bad) {
+            static const char *B[] = {"The Colonel? He pays well and forgets nothing. That's all anyone here will tell you.", "Crane runs the Vultures from the Roost, up on the mesa north of Perdition. You don't go up uninvited.", "He rode with Sheriff Holt once, before the war in him came home with him."};
+            set_line(PICK(B, h));
+        } else {
+            static const char *C[] = {"Colonel Silas Crane. Rode with the cavalry, came home thinking the territory owed him a kingdom. His gang's the Vultures.", "Crane killed Sheriff Tom Holt and took the Dry Gulch bank. Nobody's had the nerve to go after him since.", "They say Crane keeps a fort up on a mesa north of Perdition. The Vulture's Roost. One gate, and a key nobody's seen."};
+            set_line(PICK(C, h));
+        }
+        return;
+    case 1: {
+        static const char *R[] = {"The local runs the loop through the towns, slow and steady. The Overland Express only stops at Copperhead. Folks set their clocks by it.",
+                                  "Every other day at one, the Gold Rush Special runs three laps and goes east. Gold, guards, and a vault car. Folks pray nobody gets ideas.",
+                                  "Drive a train yourself? You'd need to get to the engine's cab first. And then you'd have the whole railroad hunting you.",
+                                  "When the law wants somebody bad, they send the posse special. A train full of deputies, out of the tunnel, right where you're standing."};
+        set_line(PICK(R, h));
+        return;
+    }
+    case 2: {
+        static const char *N[] = {"Past the mountain wall up north there's greener country. Grass, rivers, towns bigger than ours. Getting there's the trick.",
+                                  "Runner's Canyon cuts north through the mountains. A sea of sand between cliff walls. Caravans cross it, walking for weeks.",
+                                  "There's an old mine they called the Goldmine. Folks say the tunnels go clear through the mountains and come out the other side, if you don't get lost.",
+                                  "My cousin went north to the green country. Says the guns up there are bigger, the prices too, and the motors go like the wind."};
+        set_line(PICK(N, h));
+        return;
+    }
+    case 3: {
+        static const char *W[] = {"West of here it's rock and more rock. The back country. No railroad's ever gone in, and nobody's tried twice.",
+                                   "The back country folks keep to themselves. Little towns up in the crags, everybody knows everybody, and strangers get looked at long.",
+                                   "You get to the back country through the caves, or a little desert canyon the old-timers know. A caravan goes in maybe twice a year.",
+                                   "They make guns out in the back country you won't see anywhere else. Odd ones. Folks swear by them."};
+        set_line(PICK(W, h));
+        return;
+    }
+    default: {
+        static const char *G_[] = {"Out at the ghost town there's a piano that plays by itself, the nights the wind's from the east.",
+                                   "Riders swear there's a pale horse that runs with the wild herd, and nobody's ever seen it up close.",
+                                   "A man went into the old mine with a lantern and came out three days later with white hair. Wouldn't say a word.",
+                                   "On the salt flats at noon you'll see a town on the horizon that isn't there. Don't ride for it.",
+                                   "They say a train went into the east tunnel one night in '79 and never came out the other end.",
+                                   "The mission bells ring sometimes, with no one in the tower. The padres stopped going up to look."};
+        set_line(PICK(G_, h));
+        return;
+    }
+    }
+}
+
+// what they could use: picked by the day, so each person needs something different each day
+static const unsigned char FAVOR_IT[] = {IT_MEAT, IT_COOKED, IT_WOOD, IT_MESQUITE, IT_PEAR, IT_FEATHER, IT_PELT_RABBIT, IT_PELT_COYOTE, IT_BONES, IT_SNAKESKIN, IT_COAL};
+static const char *FAVOR_ONE[] = {"a cut of raw meat", "a piece of cooked meat", "an armful of firewood", "a length of mesquite", "some prickly pears", "a bunch of feathers", "a rabbit pelt", "a coyote pelt",
+                                  "a sack of bones", "a rattlesnake skin", "a lump of coal"};
+static const char *FAVOR_MANY[] = {"%d cuts of raw meat", "%d pieces of cooked meat", "%d armfuls of firewood", "%d lengths of mesquite", "%d handfuls of prickly pears", "%d bunches of feathers", "%d rabbit pelts", "%d coyote pelts",
+                                   "%d sacks of bones", "%d rattlesnake skins", "%d lumps of coal"};
+static void favor_of(const Actor *a, int *item, int *n, int *pay) {
+    unsigned h = hash32(a->seed + (unsigned)floorf(G.day) * 7919u);
+    *item = (h % 100) < 30 ? IT_NONE : FAVOR_IT[(h >> 8) % (sizeof FAVOR_IT)];
+    *n = 1 + (int)((h >> 16) % 3);
+    if (*item != IT_NONE && ITEM[*item].value >= 6) *n = 1;
+    *pay = *item == IT_NONE ? 0 : ITEM[*item].value * *n * 2 + 5;
+}
+
+static void say_favor(void) {
+    Actor *a = &act[TK.actor];
+    int item, n, pay;
+    favor_of(a, &item, &n, &pay);
+    TK.nopt = 0; TK.sel = 0; TK.page = 0;
+    if (a->favorDay == floorf(G.day) + 1) { set_line("You've done plenty today. I won't forget it."); main_opts(true); return; }
+    if (item == IT_NONE) {
+        static const char *NO[] = {"Kind of you to ask. I'm getting by.", "Not today, friend. Ask me tomorrow.", "Just keep the road safe. That's help enough."};
+        set_line(PICK(NO, hash32(a->seed)));
+        main_opts(true);
+        return;
+    }
+    char b[200], what[48];
+    int fi = 0;
+    for (int k = 0; k < (int)sizeof FAVOR_IT; k++) if (FAVOR_IT[k] == item) fi = k;
+    if (n > 1) snprintf(what, sizeof what, FAVOR_MANY[fi], n); else snprintf(what, sizeof what, "%s", FAVOR_ONE[fi]);
+    snprintf(b, sizeof b, "Now that you ask, I could use %s. I'd pay $%d.", what, pay);
     set_line(b);
+    if (inv_count(item) >= n) add_opt(TO_GIVE, 0, TextFormat("Here, take %s.", n > 1 ? "these" : "this"));
+    else snprintf(TK.note, sizeof TK.note, "You have %d.", inv_count(item));
+    add_opt(TO_BACK, 0, "I'll keep an eye out.");
+}
+
+static void give_favor(void) {
+    Actor *a = &act[TK.actor];
+    int item, n, pay;
+    favor_of(a, &item, &n, &pay);
+    if (item == IT_NONE || !inv_take(item, n)) { set_line("You don't seem to have them on you."); main_opts(true); return; }
+    P.money += pay;
+    honor_add(1);
+    a->favorDay = floorf(G.day) + 1;
+    static const char *TY[] = {"Bless you. Here's your money, and then some thanks.", "Just what I needed. You're a good sort.", "Much obliged. I'll tell folks you're all right."};
+    set_line(PICK(TY, hash32(a->seed + 3)));
+    snprintf(TK.note, sizeof TK.note, "+$%d", pay);
+    sfx(SFX_coins, 0.5f, 1.1f);
+    main_opts(true);
 }
 
 void talk_start(int ai) {
@@ -506,7 +776,7 @@ void talk_start(int ai) {
     snprintf(TK.who, sizeof TK.who, "%s", a->name[0] ? a->name : ADEF[a->type].name);
     snprintf(TK.sub, sizeof TK.sub, "%s", actor_job(a));
     unsigned h = hash32(a->seed + (unsigned)(gtime * 3));
-    bool law = a->faction == FA_LAW, lawful = a->town < NTOWN && !towns[a->town].lawless, bad = a->town == TN_PERDITION || a->town == TN_HOLE;
+    bool law = a->faction == FA_LAW, lawful = a->town < NTOWN && !towns[a->town].lawless, bad = a->town == TN_PERDITION || a->town == TN_HOLE || a->town == TN_CALAVERA;
     bool full = true;
     static const char *NEUTRAL[] = {"Howdy. Something I can do for you?", "Afternoon. You look like you've come a ways.", "You're new. Folks notice new.", "Hot enough for you?", "Mind the dust. What do you need?", "Stranger. Help you with something?"};
     static const char *WARM[] = {"Well, if it isn't the one who's been cleaning up the territory!", "Good to see you. The town sleeps easier these days.", "Anything you need, friend. Just ask.", "My wife says a prayer for you every Sunday. What can I do?"};
@@ -547,18 +817,51 @@ void talk_start(int ai) {
     sfx(SFX_blip, 0.3f, 1.1f);
 }
 
+static void say_self_intro(void) {
+    Actor *a = &act[TK.actor];
+    unsigned h = hash32(a->seed + 77);
+    char b[160];
+    if (a->faction == FA_LAW) snprintf(b, sizeof b, "Me? I'm just a %s. Not much to tell. What do you want to know?", actor_job(a));
+    else if (a->faction == FA_OUTLAW) set_line("Me? Nobody worth a poster yet. Ask, and maybe I'll answer.");
+    else {
+        static const char *I[] = {"Me? I'm the %s around here. What do you want to know?", "Not much to tell. I'm a %s. Ask away.", "Most folks don't ask. I'm a %s, for my sins. What about me?"};
+        snprintf(b, sizeof b, PICK(I, h), actor_job(a));
+    }
+    if (a->faction != FA_OUTLAW) set_line(b);
+}
+
+static const char *a_lore_intro(void) {
+    static const char *I[] = {"What do you want to know?", "Ask away. I've lived here long enough to know a little.", "Sit a spell. What about?"};
+    return PICK(I, hash32(act[TK.actor].seed + 5));
+}
+
 static void choose(int i) {
     if (i < 0 || i >= TK.nopt) return;
     sfx(SFX_menu_sel, 0.35f, 1);
     switch (TK.kind[i]) {
     case TO_NEWS: say_news(); main_opts(true); break;
-    case TO_SELF: say_self(); main_opts(true); TK.sel = 2 < TK.nopt ? 2 : 0; break;
+    case TO_SELF: say_self_intro(); self_opts(); break;
+    case TO_SELFT: { int k = TK.arg[i]; say_self_topic(k); self_opts(); TK.sel = k + 1 < TK.nopt ? k + 1 : 0; } break;
+    case TO_WORK: say_work(); main_opts(true); TK.sel = i; break;
+    case TO_REP: say_rep(); main_opts(true); TK.sel = i; break;
+    case TO_LORE: set_line(a_lore_intro()); lore_opts(); break;
+    case TO_LORET: { int k = TK.arg[i]; say_lore(k); lore_opts(); TK.sel = k + 1 < TK.nopt ? k + 1 : 0; } break;
+    case TO_FAVOR: say_favor(); break;
+    case TO_GIVE: give_favor(); break;
     case TO_WHERE: set_line("Which place?"); where_opts(0); break;
     case TO_PLACE: { int pg = TK.page - 1; say_place(TK.arg[i]); where_opts(pg); TK.sel = i; } break;
     case TO_MORE: set_line("Where, then?"); where_opts(1); break;
     case TO_BACK: set_line("Anything else?"); main_opts(true); TK.sel = 1; break;
     default: ui_close(); break;
     }
+}
+
+void talk_test(int i) {
+    if (G.ui != UI_TALK) { fprintf(stderr, "TALKLINE (not talking)\n"); return; }
+    if (i >= 0) choose(i);
+    TK.chars = 999;
+    fprintf(stderr, "TALKLINE '%s' note '%s'\n", TK.line, TK.note);
+    for (int k = 0; k < TK.nopt; k++) fprintf(stderr, "  OPT %d %s\n", k, TK.opt[k]);
 }
 
 #define TALK_W 372

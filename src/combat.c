@@ -239,6 +239,7 @@ void explode(Vector2 p, float r, float dmg, bool byPlayer) {
     for (int i = 0; i < MAX_HORSE; i++)
         if (horses[i].on && vdist(horses[i].pos, p) < r) { horses[i].hp -= dmg * 0.5f; horses[i].spook = 3; }
     explode_tiles(p, r * 0.85f);
+    trains_blast(p, r, dmg, byPlayer);
     noise_at(p, 620, true);
     if (byPlayer) { int t = town_at(p); if (t >= 0 && !towns[t].lawless) crime(CR_VANDAL, p); }
 }
@@ -271,6 +272,7 @@ static void shell_burst(Vector2 p) {
     for (int i = 0; i < MAX_HORSE; i++)
         if (horses[i].on && i != P.horse && vdist(horses[i].pos, p) < SHELL_R) { horses[i].hp -= SHELL_DMG * 0.5f; horses[i].spook = 3; }
     explode_tiles(p, SHELL_R * 0.7f);
+    trains_blast(p, SHELL_R, SHELL_DMG, true);
     noise_at(p, 520, true);
     int t = town_at(p);
     if (t >= 0 && !towns[t].lawless) crime(CR_VANDAL, p);
@@ -333,6 +335,7 @@ void bullets_update(float dt) {
                 else if (PROPDEF[o].col == 2 && hypotf(b->pos.x - (tx * TILE + 8), b->pos.y - (ty * TILE + 9)) < PROPDEF[o].rad) { impact(b, true); break; }
             }
             if (b->dmg <= 0) continue;   // show-only tracer (duels)
+            if (train_bullet(b->pos, b->start, b->dmg, !b->enemy && b->owner < 0)) { impact(b, true); break; }
             if (b->enemy) {
                 float pr = P.horse >= 0 ? 7 : P.veh >= 0 ? 11 : 5;
                 Vector2 pc = {P.pos.x, P.pos.y - (P.horse >= 0 ? 11 : P.veh >= 0 ? 9 : 6)};
@@ -348,8 +351,8 @@ void bullets_update(float dt) {
                 if (!a->on || a->state == AS_DEAD || a->state == AS_CARRIED || a->state == AS_JAILED || train_actor_hidden(k)) continue;
                 // a lawman's or an outlaw's shot at the other side only finds the other side
                 if (b->owner >= 0 && (k == b->owner || a->faction == act[b->owner].faction || a->faction == FA_CIV || a->faction == FA_ANIMAL)) continue;
-                float cy = a->pos.y - (a->mount >= 0 ? 12 : a->drive >= 0 ? 10 : a->state == AS_TIED || a->koed ? 3 : 6);
-                float rr = a->type == AT_BISON || a->type == AT_BEAR ? 9 : a->type == AT_COW || a->mount >= 0 || a->drive >= 0 ? 8 : a->type == AT_SNAKE || a->type == AT_CHICKEN || a->type == AT_RABBIT ? 4 : 6;
+                float cy = a->pos.y - (a->mount >= 0 ? 12 : a->drive >= 0 || a->ride >= 0 ? 10 : a->state == AS_TIED || a->koed ? 3 : 6);
+                float rr = a->type == AT_BISON || a->type == AT_BEAR ? 9 : a->type == AT_COW || a->mount >= 0 || a->drive >= 0 || a->ride >= 0 ? 8 : a->type == AT_SNAKE || a->type == AT_CHICKEN || a->type == AT_RABBIT ? 4 : 6;
                 if (fabsf(a->pos.x - b->pos.x) > rr || fabsf(cy - b->pos.y) > rr + 1) continue;
                 float dmg = b->dmg;
                 float d0 = vdist(b->start, b->pos);

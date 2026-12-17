@@ -108,7 +108,8 @@ void test_cmd(const char *c) {
     }
     else if (!strcmp(c, "board")) { G.uiTown = t; ui_open(-1, -1); }
     else if (!strcmp(c, "rest")) ui_open(-2, -1);
-    else if (!strcmp(c, "map")) G.ui = UI_MAP;
+    else if (!strcmp(c, "map")) { G.ui = UI_MAP; bigmap_open(); }
+    else if (!strncmp(c, "mapz:", 5)) { float z = 1, x = -1, y = -1; sscanf(c + 5, "%f,%f,%f", &z, &x, &y); bigmap_test(z, x, y); }
     else if (!strcmp(c, "pause")) G.paused = true;
     else if (!strcmp(c, "dev")) G.devOpen = 1;
     else if (!strcmp(c, "die")) { G.devGod = 0; P.invT = 0; damage_player(999, P.pos); }
@@ -323,6 +324,14 @@ void test_cmd(const char *c) {
     }
     else if (!strcmp(c, "trains")) trains_debug();
     else if (!strcmp(c, "goldtrain")) gold_force_start();
+    else if (!strcmp(c, "posse")) posse_force();
+    else if (!strcmp(c, "convoy")) convoy_force();
+    else if (sscanf(c, "traindmg:%d,%f", &n, &a) == 2) train_test_damage(n, a);
+    else if (!strcmp(c, "takectl")) train_take_controls();
+    else if (!strcmp(c, "letgo")) train_release_controls();
+    else if (!strcmp(c, "convoyinfo")) {
+        for (int i = 0; i < MAX_ACT; i++) if (act[i].on && (act[i].flags & AF_CONVOY)) fprintf(stderr, "CONVOY %d %s st %d drive %d ride %d at %.1f,%.1f hp %.0f convT %.1f d %.0f\n", i, ADEF[act[i].type].name, act[i].state, act[i].drive, act[i].ride, act[i].pos.x / TILE, act[i].pos.y / TILE, act[i].hp, act[i].convT, vdist(act[i].pos, P.pos));
+    }
     else if (!strcmp(c, "stealpark")) { for (int i = 0; i < MAX_VEH; i++) if (veh[i].on && veh[i].park > 0) { P.pos = veh[i].pos; player_enter_veh(i); fprintf(stderr, "STOLE %d park cleared %d until %.2f\n", i, veh[i].park, bld[0].parkUntil); break; } }
     else if (!strncmp(c, "spawndrv:", 9)) {
         int ty = AT_DEPUTY, vk = VK_MOTOR, dx = 200, dy = 0;
@@ -525,6 +534,35 @@ void test_cmd(const char *c) {
         }
         fprintf(stderr, "TOWNSTAT clock %.1f strollers %d walking %d indoors %d overdue %d noroute %d\n", G.clock, n, walking, inside, late, noroute);
     }
+    else if (sscanf(c, "tpick:%d", &n) == 1) talk_test(n);
+    else if (!strncmp(c, "treerun", 7)) {
+        // a runabout at full tilt into the nearest tree with a clear run-up to its west
+        int kind = c[7] == ':' ? atoi(c + 8) : VK_RUNABOUT;
+        int px = (int)(P.pos.x / TILE), py = (int)(P.pos.y / TILE), bx = -1, by = -1;
+        float bd = 1e9f;
+        for (int y = py - 60; y <= py + 60; y++)
+            for (int x = px - 60; x <= px + 60; x++) {
+                if (x < 12 || y < 4 || x >= MAP_W - 4 || y >= MAP_H - 4) continue;
+                int o = obj[y][x];
+                if (o != PR_DEADTREE && o != PR_JOSHUA && o != PR_MESQUITE && o != PR_PALM && o != PR_CACTUS1 && o != PR_CACTUS2) continue;
+                bool clear = true;
+                for (int k = 1; k <= 10 && clear; k++) for (int dy = -1; dy <= 1; dy++) { int q = obj[y + dy][x - k]; if (tsolid(x - k, y + dy) || bldAt[y + dy][x - k] || (q && PROPDEF[q].col >= 1 && q != PR_ROCK1 && q != PR_ROCK2 && q != PR_ROCK3 && q != PR_YUCCA && q != PR_BARRELCAC && q != PR_PEAR)) clear = false; }
+                float d = hypotf(x - px, y - py);
+                if (clear && d < bd) { bd = d; bx = x; by = y; }
+            }
+        if (bx >= 0) {
+            Vector2 at = {bx * TILE + 8.f - 150, by * TILE + 11.f};
+            int v = veh_spawn(kind, at, 1);
+            if (v >= 0) {
+                P.pos = at; player_enter_veh(v);
+                veh[v].dir = (Vector2){1, 0}; veh[v].spd = VDEF[kind].top; veh[v].face = 1;
+                testMove = (Vector2){1, 0};
+                update_camera(0, true);
+            }
+            fprintf(stderr, "TREERUN kind %d tree %d at %d,%d\n", kind, obj[by][bx], bx, by);
+        } else fprintf(stderr, "TREERUN none\n");
+    }
+    else if (!strcmp(c, "tline")) talk_test(-1);
     else if (!strcmp(c, "talk")) {
         float bd = 400; int bi = -1;
         for (int i = 0; i < MAX_ACT; i++) if (act[i].on && talk_ok(&act[i]) && vdist(act[i].pos, P.pos) < bd && !bldAt[(int)(act[i].pos.y / TILE)][(int)(act[i].pos.x / TILE)]) { bd = vdist(act[i].pos, P.pos); bi = i; }

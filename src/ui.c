@@ -102,7 +102,7 @@ void minimap_draw(float x, float y, int size) {
         float hx = TRL.pos.x / TILE - sx, hy = TRL.pos.y / TILE - sy;
         if (hx > 2 && hy > 2 && hx < size - 2 && hy < size - 2) map_icon(MI_CART, x + hx, y + hy);
     }
-    trains_map(x - sx, y - sy, 1);
+    trains_map(x - sx, y - sy, 1, false);
     gold_map(x - sx, y - sy, 1, false, x, y, (float)size, (float)size);
     EndScissorMode();
     Vector2 o;
@@ -117,48 +117,119 @@ void minimap_draw(float x, float y, int size) {
     DrawRectangle((int)cx - 1, (int)cy - 1, 2, 2, WHITE);
 }
 
+// The big map follows you by default; the wheel zooms from close in out to the whole territory,
+// dragging pans it, and Space brings it back to you.
+static float bmZoom = 1.0f;
+static Vector2 bmC;
+static bool bmFollow = true, bmDrag;
+static Vector2 bmDragM, bmDragC;
+
+static void bigmap_frame(float *mx, float *my, float *pw, float *ph, bool *side) {
+    *side = VW >= 420;
+    *pw = *side ? VW - 150.f : VW - 16.f;
+    *ph = *side ? VH - 34.f : VH - 120.f;
+    *mx = *side ? 8 : (VW - *pw) / 2;
+    *my = (VH - *ph) / 2 + 4;
+}
+
+static float bigmap_fit(float pw, float ph) { return fminf(pw / MAP_W, ph / MAP_H); }
+
+void bigmap_open(void) { bmFollow = true; bmDrag = false; }
+void bigmap_test(float z, float cx, float cy) { bmZoom = z; if (cx >= 0) { bmFollow = false; bmC = (Vector2){cx, cy}; } else bmFollow = true; }
+
+void bigmap_input(void) {
+    float mx, my, pw, ph;
+    bool side;
+    bigmap_frame(&mx, &my, &pw, &ph, &side);
+    float fit = bigmap_fit(pw, ph), zmax = 3.0f;
+    if (bmZoom < fit) bmZoom = fit;
+    if (bmFollow) bmC = (Vector2){P.pos.x / TILE, P.pos.y / TILE};
+    float wh = GetMouseWheelMove();
+    float zk = (kpress(KEY_EQUAL) || kpress(KEY_KP_ADD)) ? 1.f : (kpress(KEY_MINUS) || kpress(KEY_KP_SUBTRACT)) ? -1.f : 0;
+    float steps = wh + zk;
+    if (steps != 0) {
+        bool over = mouseV.x >= mx && mouseV.y >= my && mouseV.x < mx + pw && mouseV.y < my + ph && wh != 0 && !bmFollow;
+        Vector2 anchor = over ? (Vector2){bmC.x + (mouseV.x - (mx + pw / 2)) / bmZoom, bmC.y + (mouseV.y - (my + ph / 2)) / bmZoom} : bmC;
+        float nz = clampf(bmZoom * powf(1.3f, steps), fit, zmax);
+        if (over) bmC = (Vector2){anchor.x - (mouseV.x - (mx + pw / 2)) / nz, anchor.y - (mouseV.y - (my + ph / 2)) / nz};
+        bmZoom = nz;
+    }
+    if (mpress(MOUSE_BUTTON_LEFT) && mouseV.x >= mx && mouseV.y >= my && mouseV.x < mx + pw && mouseV.y < my + ph) { bmDrag = true; bmDragM = mouseV; bmDragC = bmC; }
+    if (bmDrag) {
+        if (!mdown(MOUSE_BUTTON_LEFT)) bmDrag = false;
+        else if (vdist(mouseV, bmDragM) > 2 || !bmFollow) {
+            bmFollow = false;
+            bmC = (Vector2){bmDragC.x - (mouseV.x - bmDragM.x) / bmZoom, bmDragC.y - (mouseV.y - bmDragM.y) / bmZoom};
+        }
+    }
+    float pan = 260 * frameDt / bmZoom;
+    Vector2 kp = {(float)(kdown(KEY_D) || kdown(KEY_RIGHT)) - (float)(kdown(KEY_A) || kdown(KEY_LEFT)), (float)(kdown(KEY_S) || kdown(KEY_DOWN)) - (float)(kdown(KEY_W) || kdown(KEY_UP))};
+    if (kp.x || kp.y) { bmFollow = false; bmC.x += kp.x * pan; bmC.y += kp.y * pan; }
+    if (kpress(KEY_SPACE) || kpress(KEY_C)) bmFollow = true;
+    bmC.x = clampf(bmC.x, 0, MAP_W);
+    bmC.y = clampf(bmC.y, 0, MAP_H);
+}
+
 void bigmap_draw(void) {
     DrawRectangle(0, 0, VW, VH, rgba(10, 6, 12, 200));
-    float mw = MAP_W / 2.f, mh = MAP_H / 2.f;
-    bool side = VW >= 420;
-    float mx = side ? 8 : (VW - mw) / 2, my = (VH - mh) / 2 + 4;
+    float mx, my, mw, mh;
+    bool side;
+    bigmap_frame(&mx, &my, &mw, &mh, &side);
+    float fit = bigmap_fit(mw, mh);
+    if (bmZoom < fit) bmZoom = fit;
+    if (bmFollow) bmC = (Vector2){P.pos.x / TILE, P.pos.y / TILE};
+    float bs = bmZoom;
+    // what part of the territory is in the window; a view wider than the map just centers it
+    float vw = mw / bs, vh = mh / bs;
+    float cx = vw >= MAP_W ? MAP_W / 2.f : clampf(bmC.x, vw / 2, MAP_W - vw / 2);
+    float cy = vh >= MAP_H ? MAP_H / 2.f : clampf(bmC.y, vh / 2, MAP_H - vh / 2);
+    float sx = cx - vw / 2, sy = cy - vh / 2;
     text_sh("NEW CANAAN TERRITORY", mx, my - 14, 10, UI_GOLD);
     panel(mx - 2, my - 2, mw + 4, mh + 4, rgba(20, 14, 18, 255), UI_BD);
-    SetTextureFilter(mapTex, TEXTURE_FILTER_BILINEAR);
-    DrawTexturePro(mapTex, (Rectangle){0, 0, MAP_W, MAP_H}, (Rectangle){mx, my, mw, mh}, (Vector2){0, 0}, 0, WHITE);
-    rlDrawRenderBatchActive();
-    SetTextureFilter(mapTex, TEXTURE_FILTER_POINT);
-#define MX(wx) (mx + (wx) / TILE / 2.f)
-#define MY(wy) (my + (wy) / TILE / 2.f)
+    {
+        float x0 = fmaxf(sx, 0), y0 = fmaxf(sy, 0), x1 = fminf(sx + vw, MAP_W), y1 = fminf(sy + vh, MAP_H);
+        SetTextureFilter(mapTex, bs < 1.5f ? TEXTURE_FILTER_BILINEAR : TEXTURE_FILTER_POINT);
+        DrawTexturePro(mapTex, (Rectangle){x0, y0, x1 - x0, y1 - y0}, (Rectangle){mx + (x0 - sx) * bs, my + (y0 - sy) * bs, (x1 - x0) * bs, (y1 - y0) * bs}, (Vector2){0, 0}, 0, WHITE);
+        rlDrawRenderBatchActive();
+        SetTextureFilter(mapTex, TEXTURE_FILTER_POINT);
+    }
+    BeginScissorMode((int)mx, (int)my, (int)mw, (int)mh);
+#define TXX(tx) (mx + ((tx) - sx) * bs)
+#define TYY(ty) (my + ((ty) - sy) * bs)
+#define MX(wx) TXX((wx) / TILE)
+#define MY(wy) TYY((wy) / TILE)
+    float lab = bs >= 0.9f ? 1 : 0;
     for (int i = 0; i < npoi; i++) {
         Poi *p = &pois[i];
         if (!p->found) continue;
-        map_icon(p->kind == PO_REST || p->kind == PO_OASIS || p->kind == PO_RANCH || p->kind == PO_HORSES ? MI_CAMP : MI_LOOT, mx + p->x / 2.f, my + p->y / 2.f);
+        map_icon(p->kind == PO_REST || p->kind == PO_OASIS || p->kind == PO_RANCH || p->kind == PO_HORSES ? MI_CAMP : MI_LOOT, TXX(p->x), TYY(p->y));
+        if (lab && bs >= 1.6f) { int w = text_w(p->name, 10); text_sh(p->name, TXX(p->x) - w / 2, TYY(p->y) + 5, 10, rgba(200, 190, 170, 255)); }
     }
     for (int i = 0; i < NTOWN; i++) {
         Town *t = &towns[i];
         if (i == TN_HOLE && !t->found) continue;
-        map_icon(i == TN_FORT ? MI_FORT : MI_TOWN, mx + t->x / 2.f, my + t->y / 2.f);
+        map_icon(i == TN_FORT ? MI_FORT : MI_TOWN, TXX(t->x), TYY(t->y));
         const char *nm = t->name;
         int w = text_w(nm, 10);
-        text_sh(nm, mx + t->x / 2.f - w / 2, my + t->y / 2.f + 5, 10, !t->found ? rgba(170, 160, 150, 255) : t->lawless ? rgba(220, 150, 255, 255) : UI_TXT);
+        text_sh(nm, TXX(t->x) - w / 2, TYY(t->y) + 5, 10, !t->found ? rgba(170, 160, 150, 255) : t->lawless ? rgba(220, 150, 255, 255) : UI_TXT);
     }
     for (int i = 0; i < MAX_BOUNTY; i++) {
         Bounty *b = &bounties[i];
         if (b->state != BS_ACTIVE) continue;
         float bx = b->poi < npoi ? pois[b->poi].x : towns[TN_PERDITION].x, by = b->poi < npoi ? pois[b->poi].y : towns[TN_PERDITION].y;
-        map_icon(i == 0 ? MI_STORY : MI_TARGET, mx + bx / 2.f, my + by / 2.f - (i == 0 ? 6 : 0));
-        if (i == 0) map_icon(MI_TARGET, mx + bx / 2.f, my + by / 2.f);
+        map_icon(i == 0 ? MI_STORY : MI_TARGET, TXX(bx), TYY(by) - (i == 0 ? 6 : 0));
+        if (i == 0) map_icon(MI_TARGET, TXX(bx), TYY(by));
     }
     if (P.myHorse >= 0 && horses[P.myHorse].on && P.horse < 0) map_icon(MI_HORSE, MX(horses[P.myHorse].pos.x), MY(horses[P.myHorse].pos.y));
     if (P.myVeh >= 0 && veh[P.myVeh].on && P.veh < 0) map_icon(MI_CAR, MX(veh[P.myVeh].pos.x), MY(veh[P.myVeh].pos.y));
     if (TRL.on && !TRL.hitch) map_icon(MI_CART, MX(TRL.pos.x), MY(TRL.pos.y));
-    trains_map(mx, my, 0.5f);
-    gold_map(mx, my, 0.5f, true, mx, my, MAP_W * 0.5f, MAP_H * 0.5f);
+    trains_map(mx - sx * bs, my - sy * bs, bs, true);
+    gold_map(mx - sx * bs, my - sy * bs, bs, true, mx, my, mw, mh);
     float px = MX(P.pos.x), py = MY(P.pos.y);
     if ((int)(gtime * 4) & 1) DrawCircleLines((int)px, (int)py, 5, WHITE);
     DrawRectangle((int)px - 2, (int)py - 2, 4, 4, rgba(20, 12, 28, 255));
     DrawRectangle((int)px - 1, (int)py - 1, 2, 2, rgba(255, 90, 80, 255));
+    EndScissorMode();
     // journal
     float jx = side ? mx + mw + 10 : 6, jy = side ? my - 2 : my + mh + 6, jw = side ? VW - jx - 6 : VW - 12;
     if (side) panel(jx, jy, jw, mh + 4, UI_BG, UI_BD);
@@ -189,7 +260,9 @@ void bigmap_draw(void) {
     }
     const char *hn = G.honor >= 60 ? "Honor: Legend" : G.honor >= 25 ? "Honor: Respected" : G.honor > -25 ? "Honor: Drifter" : G.honor > -60 ? "Honor: Feared" : "Honor: Notorious";
     text(hn, tx, jy + mh - 9, 10, G.honor >= 25 ? rgba(160, 255, 160, 255) : G.honor > -25 ? UI_DIM : rgba(255, 120, 100, 255));
-    text_c("[M] Close", mx + mw / 2, my + mh + 6, 10, UI_DIM);
+    text_c(bmFollow ? "[Wheel] Zoom   [Drag] Pan   [M] Close" : "[Wheel] Zoom   [Drag] Pan   [Space] Back to you   [M] Close", mx + mw / 2, my + mh + 6, 10, UI_DIM);
+#undef TXX
+#undef TYY
 }
 
 void ui_hud(void) {
@@ -263,6 +336,7 @@ void ui_hud(void) {
     if (P.masked) text(hooded() ? (WEAR[P.wear[WR_MASK]].a == MK_GAS ? "GAS MASK" : "HOODED") : masked_safe() ? "MASKED" : "MASKED - SEEN", 8, (wanted ? 93 : 79) + oy, 10, rgba(255, 120, 100, 255));
     if (surrendering()) text_csh("HANDS UP - THE LAW IS COMING", VW / 2.f, 26, 10, rgba(255, 230, 160, 255));
     { const char *gh = gold_hud(); if (gh) text_csh(gh, VW / 2.f, surrendering() ? 38 : 26, 10, rgba(255, 214, 80, 255)); }
+    { const char *dh = train_drive_hud(); if (dh) text_csh(dh, VW / 2.f, VH - 46.f, 10, rgba(255, 230, 190, 255)); }
     if (G.heat > 0 && G.seenT > 2) {
         float esc = law_escape_time();
         bar(VW / 2.f - 40, 6, 80, 6, 1 - G.seenT / esc, rgba(230, 70, 60, 255), rgba(54, 40, 44, 255));

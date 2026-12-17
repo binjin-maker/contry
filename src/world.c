@@ -17,44 +17,52 @@ int coachPtN[2];
 int roostGateX, roostGateY;
 
 Town towns[NTOWN] = {
-    {"Dry Gulch", 118, 214, 34, 1, 0}, {"Copperhead", 300, 88, 34, 2, 0}, {"San Lazaro", 318, 312, 34, 3, 0},
-    {"Perdition", 478, 226, 30, 3, 1}, {"Fort Caldwell", 150, 64, 24, 2, 0}, {"Hole in the Wall", 358, 141, 30, 3, 1},
+    {"Dry Gulch", TX_GULCH, TY_GULCH, 34, 1, 0}, {"Copperhead", TX_COPPER, TY_COPPER, 34, 2, 0}, {"San Lazaro", TX_LAZARO, TY_LAZARO, 34, 3, 0},
+    {"Perdition", TX_PERDITION, TY_PERDITION, 30, 3, 1}, {"Fort Caldwell", TX_FORT, TY_FORT, 24, 2, 0}, {"Hole in the Wall", TX_HOLE, TY_HOLE, 30, 3, 1},
+    {"Calavera", TX_CALAVERA, TY_CALAVERA, 30, 3, 1},
 };
 
 static const struct { const char *name; short x, y; unsigned char kind, tier, story; } POIDEF[] = {
-    {"Rustler's Gulch", 154, 264, PO_CAMP, 1, 0},
-    {"Silver Lode Mine", 250, 56, PO_MINE, 2, 1},
-    {"Whistle Stop", 404, 102, PO_DEPOT, 2, 2},
-    {"Mission San Miguel", 226, 322, PO_MISSION, 3, 3},
-    {"Ike's Salt Camp", 432, 338, PO_SALT, 3, 4},
-    {"Vulture's Roost", 506, 66, PO_ROOST, 4, 6},
-    {"Coyote Rock", 66, 168, PO_CAMP, 1, 255},
-    {"Dead Man's Wash", 196, 190, PO_CAMP, 1, 255},
-    {"Lone Pine Camp", 84, 286, PO_CAMP, 1, 255},
-    {"Hangman's Tree", 178, 116, PO_CAMP, 1, 255},
-    {"Buzzard Gulch", 236, 132, PO_CAMP, 2, 255},
-    {"Bone Canyon", 356, 58, PO_BIGCAMP, 2, 255},
-    {"Broken Wheel", 262, 240, PO_CAMP, 2, 255},
-    {"Cutthroat Camp", 300, 266, PO_CAMP, 2, 255},
-    {"Sorrow", 334, 188, PO_GHOST, 3, 255},
-    {"Scorpion Flats", 384, 250, PO_BIGCAMP, 3, 255},
-    {"Widow's Peak", 446, 150, PO_BIGCAMP, 3, 255},
-    {"Smuggler's Hole", 474, 302, PO_BIGCAMP, 3, 255},
-    {"Red Rock Arch", 424, 58, PO_CAMP, 3, 255},
-    {"Snake Den", 522, 182, PO_BIGCAMP, 4, 255},
-    {"Bar-T Ranch", 66, 240, PO_RANCH, 1, 255},
-    {"Mustang Valley", 52, 338, PO_HORSES, 1, 255},
-    {"Mirage Oasis", 252, 204, PO_OASIS, 2, 255},
-    {"Drifter's Rest", 208, 246, PO_REST, 1, 255},
-    {"Halfway Camp", 244, 112, PO_REST, 2, 255},
-    {"Trail's End", 428, 262, PO_REST, 3, 255},
+    {"Rustler's Gulch", WSC(154), WSC(264), PO_CAMP, 1, 0},
+    {"Silver Lode Mine", WSC(250), WSC(56), PO_MINE, 2, 1},
+    {"Whistle Stop", TX_WHISTLE, RAIL_Y - 6, PO_DEPOT, 2, 2},
+    {"Mission San Miguel", WSC(226), WSC(322), PO_MISSION, 3, 3},
+    {"Ike's Salt Camp", WSC(432), WSC(338), PO_SALT, 3, 4},
+    {"Vulture's Roost", WSC(506), WSC(66), PO_ROOST, 4, 6},
+    {"Coyote Rock", WSC(66), WSC(168), PO_CAMP, 1, 255},
+    {"Dead Man's Wash", WSC(196), WSC(190), PO_CAMP, 1, 255},
+    {"Lone Pine Camp", WSC(84), WSC(286), PO_CAMP, 1, 255},
+    {"Hangman's Tree", WSC(178), WSC(116), PO_CAMP, 1, 255},
+    {"Buzzard Gulch", WSC(236), WSC(132), PO_CAMP, 2, 255},
+    {"Bone Canyon", WSC(356), WSC(58), PO_BIGCAMP, 2, 255},
+    {"Broken Wheel", WSC(262), WSC(240), PO_CAMP, 2, 255},
+    {"Cutthroat Camp", WSC(300), WSC(266), PO_CAMP, 2, 255},
+    {"Sorrow", WSC(334), WSC(188), PO_GHOST, 3, 255},
+    {"Scorpion Flats", WSC(384), WSC(250), PO_BIGCAMP, 3, 255},
+    {"Widow's Peak", WSC(446), WSC(150), PO_BIGCAMP, 3, 255},
+    {"Smuggler's Hole", WSC(474), WSC(302), PO_BIGCAMP, 3, 255},
+    {"Red Rock Arch", WSC(424), WSC(58), PO_CAMP, 3, 255},
+    {"Snake Den", WSC(522), WSC(182), PO_BIGCAMP, 4, 255},
+    {"Bar-T Ranch", WSC(66), WSC(240), PO_RANCH, 1, 255},
+    {"Mustang Valley", WSC(52), WSC(338), PO_HORSES, 1, 255},
+    {"Mirage Oasis", WSC(252), WSC(204), PO_OASIS, 2, 255},
+    {"Drifter's Rest", WSC(208), WSC(246), PO_REST, 1, 255},
+    {"Halfway Camp", WSC(244), WSC(112), PO_REST, 2, 255},
+    {"Trail's End", WSC(428), WSC(262), PO_REST, 3, 255},
+    // 1.12.0: filling the country the spread left empty
+    {"Lost Wagon", 90, 112, PO_CAMP, 1, 255},
+    {"Eagle's Nest", 330, 62, PO_BIGCAMP, 2, 255},
+    {"Hellfire Pass", 856, 300, PO_BIGCAMP, 4, 255},
+    {"Cottonwood Rest", 64, 470, PO_REST, 1, 255},
+    {"Rattlesnake Flats", 420, 602, PO_CAMP, 2, 255},
+    {"Dead Horse Springs", 846, 572, PO_OASIS, 3, 255},
 };
 #define NPOIDEF ((int)(sizeof POIDEF / sizeof POIDEF[0]))
 
 static const struct { const char *name; short x, y; unsigned char tier; } REG[] = {
-    {"Dry Gulch Basin", 118, 214, 1}, {"Bar-T Prairie", 60, 310, 1}, {"Fort Road", 150, 110, 1}, {"Copper Hills", 300, 70, 2},
-    {"The Devil's Anvil", 290, 205, 2}, {"Rio Lazaro", 300, 330, 2}, {"Whistle Flats", 400, 120, 2}, {"The Salt Sea", 430, 335, 3},
-    {"The Badlands", 470, 215, 3}, {"Vulture Mesa", 510, 80, 4},
+    {"Dry Gulch Basin", WSC(118), WSC(214), 1}, {"Bar-T Prairie", WSC(60), WSC(310), 1}, {"Fort Road", WSC(150), WSC(110), 1}, {"Copper Hills", WSC(300), WSC(70), 2},
+    {"The Devil's Anvil", WSC(290), WSC(205), 2}, {"Rio Lazaro", WSC(300), WSC(330), 2}, {"Whistle Flats", WSC(400), WSC(120), 2}, {"The Salt Sea", WSC(430), WSC(335), 3},
+    {"The Badlands", WSC(470), WSC(215), 3}, {"Vulture Mesa", WSC(510), WSC(80), 4}, {"La Frontera", WSC(150), WSC(352), 3},
 };
 #define NREG ((int)(sizeof REG / sizeof REG[0]))
 
@@ -150,6 +158,7 @@ static int civ_type(int town) {
     static const unsigned char Pd[] = {AT_MAN3, AT_MINER, AT_VAQUERO, AT_WOMAN3, AT_MAN5, AT_MAN2};
     if (town == TN_LAZARO) return L[wr() % 8];
     if (town == TN_PERDITION || town == TN_HOLE) return Pd[wr() % 6];
+    if (town == TN_CALAVERA) return wr() % 2 ? L[wr() % 8] : Pd[wr() % 6];
     if (town == TN_COPPER && wr() % 3 == 0) return AT_MINER;
     return A[wr() % 10];
 }
@@ -316,7 +325,7 @@ static void gen_town(int ti, const int *rowA, int nA, const int *rowB, int nB, i
     street_furniture(ti, x0, x1, cy, by, !t->lawless);
     // houses in a loose ring
     static const int HK[3][3] = {{BK_HOUSEA, BK_HOUSEB, BK_HOUSEC}, {BK_ADOBEA, BK_ADOBEB, BK_ADOBEA}, {BK_CABIN, BK_HOUSEA, BK_CABIN}};
-    int set = ti == TN_LAZARO ? 1 : (ti == TN_PERDITION || ti == TN_HOLE) ? 2 : 0, placed = 0;
+    int set = ti == TN_LAZARO || ti == TN_CALAVERA ? 1 : (ti == TN_PERDITION || ti == TN_HOLE) ? 2 : 0, placed = 0;
     for (int tries = 0; tries < 200 && placed < 6; tries++) {
         int k = HK[set][wr() % 3];
         const BldDef *d = &BLD[k];
@@ -332,7 +341,7 @@ static void gen_town(int ti, const int *rowA, int nA, const int *rowB, int nB, i
     int lx = cx - half - 3;
     put(lx, cy - 3, PR_WATERTOWER); put(lx - 3, cy - 2, PR_WINDMILL); put(lx + 1, cy + 5, PR_WELL);
     put(cx + half + 4, cy - 1, PR_SIGNPOST);
-    if (ti == TN_GULCH || ti == TN_PERDITION) put(cx - half + 1, cy + 4, PR_GALLOWS);
+    if (ti == TN_GULCH || ti == TN_PERDITION || ti == TN_CALAVERA) put(cx - half + 1, cy + 4, PR_GALLOWS);
     // boot hill
     int gx = cx + half + 6, gy = cy - 9;
     for (int i = 0; i < 8; i++) {
@@ -340,10 +349,10 @@ static void gen_town(int ti, const int *rowA, int nA, const int *rowB, int nB, i
         if (tile_free(px, py) && !(tfl[py][px] & TF_ROAD)) put(px, py, (wr() & 1) ? PR_TOMB1 : PR_TOMB2);
     }
     // people on the street
-    int nciv = ti == TN_PERDITION ? 9 : 10;
+    int nciv = ti == TN_PERDITION || ti == TN_CALAVERA ? 9 : 10;
     for (int i = 0; i < nciv; i++) add_spawn(civ_type(ti), cx + wri(-half, half), cy + wri(0, 2), -1, ti, 255, 0, SF_WANDER);
     // a few more faces (placed without touching the world's dice, so the map stays as it was)
-    static const short MORE[NTOWN][4] = {{AT_MAN2, AT_WOMAN1, AT_MAN4, AT_WOMAN3}, {AT_MINER, AT_MAN1, AT_WOMAN2, AT_MINER}, {AT_VAQUERO, AT_SENORA, AT_MAN3, AT_SENORA}, {AT_MAN5, AT_MAN3, AT_MAN1, AT_WOMAN4}, {AT_MAN2, AT_WOMAN1, AT_MAN4, AT_MAN5}, {AT_MAN5, AT_MAN3, AT_VAQUERO, AT_MAN2}};
+    static const short MORE[NTOWN][4] = {{AT_MAN2, AT_WOMAN1, AT_MAN4, AT_WOMAN3}, {AT_MINER, AT_MAN1, AT_WOMAN2, AT_MINER}, {AT_VAQUERO, AT_SENORA, AT_MAN3, AT_SENORA}, {AT_MAN5, AT_MAN3, AT_MAN1, AT_WOMAN4}, {AT_MAN2, AT_WOMAN1, AT_MAN4, AT_MAN5}, {AT_MAN5, AT_MAN3, AT_VAQUERO, AT_MAN2}, {AT_VAQUERO, AT_SENORA, AT_MAN5, AT_VAQUERO}};
     for (int i = 0; i < 4; i++) {
         unsigned hv = (unsigned)(ti * 7919 + i * 104729 + 12345) * 2654435761u;
         add_spawn(MORE[ti][i], cx - half + (int)((hv >> 8) % (unsigned)(2 * half + 1)), cy + (int)((hv >> 20) % 3), -1, ti, 255, 0, SF_WANDER);
@@ -540,13 +549,13 @@ static float mesa_bias(int x, int y) {
     if (MAP_W - 1 - x < e) e = MAP_W - 1 - x;
     if (MAP_H - 1 - y < e) e = MAP_H - 1 - y;
     if (e < 13) b += (13 - e) * 0.07f;
-    if (y < 56) b += 0.09f;
-    if (x > 396 && y < 292) b += 0.13f;
-    if (x > 440 && y < 130) b += 0.08f;
-    if (ell(x, y, 290, 205, 100, 60) < 1) b -= 0.7f;
-    if (ell(x, y, 430, 336, 64, 38) < 1) b -= 0.7f;
-    if (x < 120 && y > 250) b -= 0.5f;
-    if (y > 300 && x > 220 && x < 420) b -= 0.3f;
+    if (y < WSC(56)) b += 0.09f;
+    if (x > WSC(396) && y < WSC(292)) b += 0.13f;
+    if (x > WSC(440) && y < WSC(130)) b += 0.08f;
+    if (ell(x, y, WSC(290), WSC(205), WSC(100), WSC(60)) < 1) b -= 0.7f;
+    if (ell(x, y, WSC(430), WSC(336), WSC(64), WSC(38)) < 1) b -= 0.7f;
+    if (x < WSC(120) && y > WSC(250)) b -= 0.5f;
+    if (y > WSC(300) && x > WSC(220) && x < WSC(420)) b -= 0.3f;
     for (int i = 0; i < NTOWN; i++) {
         float d = hypotf((float)(x - towns[i].x), (y - towns[i].y) * 1.3f) / (towns[i].r + 8.f);
         if (d < 1) b -= 2; else if (d < 1.5f) b -= (1.5f - d) * 1.2f;
@@ -571,10 +580,12 @@ static void gen_terrain(void) {
             float n1 = fbm(x / 34.f, y / 34.f, 23), n2 = fbm(x / 18.f, y / 18.f, 41), n3 = vnoise(x / 6.f, y / 6.f, 57);
             if (n2 > 0.63f) t = T_HARD;
             if (n1 > 0.60f && n3 > 0.35f) t = T_SCRUB;
-            if (x > 396 && y < 292 && n2 > 0.42f) t = T_ROCK;
-            if (ell(x, y, 290, 205, 96, 56) + (n3 - 0.5f) * 0.35f < 1) t = n2 > 0.68f ? T_SAND : T_DUNE;
-            if (ell(x, y, 430, 336, 60, 34) + (n3 - 0.5f) * 0.3f < 1) t = T_SALT;
-            if (x < 116 + (int)(n3 * 14) && y > 252 - (int)(n3 * 10)) t = n2 > 0.66f ? T_SAND : T_SCRUB;
+            if (x > WSC(396) && y < WSC(292) && n2 > 0.42f) t = T_ROCK;
+            if (ell(x, y, WSC(290), WSC(205), WSC(96), WSC(56)) + (n3 - 0.5f) * 0.35f < 1) t = n2 > 0.68f ? T_SAND : T_DUNE;
+            if (ell(x, y, WSC(430), WSC(336), WSC(60), WSC(34)) + (n3 - 0.5f) * 0.3f < 1) t = T_SALT;
+            if (x < WSC(116) + (int)(n3 * 22) && y > WSC(252) - (int)(n3 * 16)) t = n2 > 0.66f ? T_SAND : T_SCRUB;
+            // the border country round Calavera: hard red ground and scrub
+            if (ell(x, y, TX_CALAVERA, TY_CALAVERA, 70, 46) + (n3 - 0.5f) * 0.3f < 1) t = n2 > 0.55f ? T_HARD : n1 > 0.5f ? T_SCRUB : T_DIRT;
             ter[y][x] = (unsigned char)t;
             tvar[y][x] = (unsigned char)(h2(x, y, 5) * 255);
         }
@@ -589,11 +600,15 @@ static void gen_terrain(void) {
         memcpy(m, m2, sizeof m);
     }
     // box canyon around the Roost
-    for (int y = 30; y < 110; y++)
-        for (int x = 470; x < MAP_W - 2; x++) {
-            float d = hypotf(x - 506.f, (y - 66.f) * 1.15f);
-            if (d > 21 && d < 27) m[y][x] = 1;
-        }
+    {
+        int rcx = WSC(506), rcy = WSC(66);
+        for (int y = rcy - 36; y < rcy + 44; y++)
+            for (int x = rcx - 36; x < MAP_W - 2; x++) {
+                if (!inb(x, y)) continue;
+                float d = hypotf(x - (float)rcx, (y - (float)rcy) * 1.15f);
+                if (d > 21 && d < 27) m[y][x] = 1;
+            }
+    }
     for (int y = 0; y < MAP_H; y++)
         for (int x = 0; x < MAP_W; x++)
             if (m[y][x]) { wal[y][x] = W_CLIFF; ter[y][x] = T_ROCK; }
@@ -606,10 +621,10 @@ static void gen_terrain(void) {
             if (c >= 3 && ter[y][x] != T_SALT) ter[y][x] = T_ROCK;
         }
     // Rio Lazaro
-    for (int x = 232; x < 420; x++) {
-        float yc = 342 + 5 * sinf(x / 19.f) + 3 * sinf(x / 7.f);
+    for (int x = WSC(232); x < WSC(420); x++) {
+        float yc = WSC(342) + 7 * sinf(x / 26.f) + 3 * sinf(x / 7.f);
         int hw = 1 + (int)(vnoise(x / 9.f, 3, 5) * 2.2f);
-        if (x < 240 || x > 412) hw = 0;
+        if (x < WSC(240) || x > WSC(412)) hw = 0;
         for (int y = (int)yc - 6; y <= (int)yc + 6; y++) {
             if (!inb(x, y)) continue;
             float d = fabsf(y - yc);
@@ -706,7 +721,7 @@ static void gen_map_texture(void) {
             else if (obj[y][x] >= PR_CACTUS1 && obj[y][x] <= PR_PEAR) c = rgba(120, 160, 90, 255);
             else if ((x + y) & 1) { c.r = (unsigned char)(c.r * 0.97f); c.g = (unsigned char)(c.g * 0.97f); c.b = (unsigned char)(c.b * 0.97f); }
             // until you have ridden into the Hole, the map shows only a mesa where it stands
-            if (!towns[TN_HOLE].found && wal[y][x] != W_CLIFF && abs(x - towns[TN_HOLE].x) < 40 && y > 118 && y < 172 && (tfl[y][x] & TF_TOWN || bldAt[y][x] || hole_inside(x, y)))
+            if (!towns[TN_HOLE].found && wal[y][x] != W_CLIFF && abs(x - towns[TN_HOLE].x) < 40 && y > towns[TN_HOLE].y - 23 && y < towns[TN_HOLE].y + 31 && (tfl[y][x] & TF_TOWN || bldAt[y][x] || hole_inside(x, y)))
                 c = rgba(178, 104, 76, 255);
             px[y * MAP_W + x] = c;
         }
@@ -771,7 +786,7 @@ static bool plot_ok(int x, int y, int w, int h, int ti) {
 }
 
 static void gen_trades(void) {
-    static const short KIND[NTOWN][2] = {{BK_TAILOR, BK_ARMORY}, {BK_TAILOR, BK_ARMORY}, {BK_SASTRE, BK_ARMERIA}, {BK_TAILOR, BK_ARMORY}, {-1, -1}, {-1, -1}};
+    static const short KIND[NTOWN][2] = {{BK_TAILOR, BK_ARMORY}, {BK_TAILOR, BK_ARMORY}, {BK_SASTRE, BK_ARMERIA}, {BK_TAILOR, BK_ARMORY}, {-1, -1}, {-1, -1}, {BK_SASTRE, BK_ARMERIA}};
     for (int ti = 0; ti < NTOWN; ti++)
         for (int k = 0; k < 2; k++) {
             int kind = KIND[ti][k];
@@ -814,7 +829,7 @@ static void gen_hole(void) {
     static unsigned char trail[2 * R + 1][2 * R + 1];
     memset(trail, 0, sizeof trail);
     for (int y = -R; y <= R; y++) for (int x = -R; x <= R; x++) if (inb(cx + x, cy + y) && (tfl[cy + y][cx + x] & TF_ROAD)) trail[y + R][x + R] = 2;
-    carve((Vector2){cx - 31.f, cy + 1.f}, (Vector2){cx - 25.f, 101.f}, 1, 41, false);
+    carve((Vector2){cx - 31.f, cy + 1.f}, (Vector2){cx - 25.f, (float)(RAIL_Y - 7)}, 1, 41, false);
     for (int y = -R; y <= R; y++) for (int x = -R; x <= R; x++) if (inb(cx + x, cy + y) && (tfl[cy + y][cx + x] & TF_ROAD) && !trail[y + R][x + R]) trail[y + R][x + R] = 1;
     gen_town(TN_HOLE, HA, 4, HB, 4, 1, 2);
     // the wall: a band of rock a few paces outside everything the town built, open only where the trail runs out
@@ -979,14 +994,14 @@ static void rail_build(void) {
     tunnel_mountain(rportal[0].x, rportal[0].y, 0, rportal[0].x + 16);
     tunnel_mountain(rportal[1].x, rportal[1].y, rportal[1].x - 16, MAP_W - 1);
     // a siding at Whistle Stop for the cars that used to stand on the main line
-    for (int x = 393; x <= 411; x++) {
+    for (int x = TX_WHISTLE - 11; x <= TX_WHISTLE + 7; x++) {
         int y = RAIL_Y + 2;
         unput(x, y);
         if (wal[y][x] || bldAt[y][x]) continue;
         rkind[y][x] = RK_H; tfl[y][x] |= TF_RAIL | TF_KEEP; dec[y][x] = 0;
         if (!(tfl[y][x] & TF_ROAD)) ter[y][x] = T_HARD;
     }
-    put(395, RAIL_Y + 2, PR_BOXCAR); put(404, RAIL_Y + 2, PR_BOXCAR);
+    put(TX_WHISTLE - 9, RAIL_Y + 2, PR_BOXCAR); put(TX_WHISTLE, RAIL_Y + 2, PR_BOXCAR);
     for (int k = 2; k < NRSTA; k++) rail_station(&RSTA[k]);
     rail_trimmings(0);
     rail_trimmings(1);
@@ -1067,8 +1082,9 @@ void world_gen(void) {
     for (int i = 0; i < NTOWN; i++) { towns[i].sheriff = towns[i].bank = -1; towns[i].found = false; towns[i].alarmT = 0; }
     gen_terrain();
     // roads (tile coords)
-    Vector2 gu = {118, 215}, co = {300, 89}, la = {318, 313}, pe = {478, 227}, fo = {150, 78};
-    Vector2 j1 = {190, 152}, j2 = {204, 288}, wsp = {404, 112}, j3 = {440, 162}, j4 = {452, 282}, sr = {398, 330}, rr = {500, 150}, ro = {506, 84};
+    Vector2 gu = {TX_GULCH, TY_GULCH + 1}, co = {TX_COPPER, TY_COPPER + 1}, la = {TX_LAZARO, TY_LAZARO + 1}, pe = {TX_PERDITION, TY_PERDITION + 1}, fo = {TX_FORT, TY_FORT + 14};
+    Vector2 j1 = {WSC(190), WSC(152)}, j2 = {WSC(204), WSC(288)}, wsp = {TX_WHISTLE, RAIL_Y + 4}, j3 = {WSC(440), WSC(162)}, j4 = {WSC(452), WSC(282)}, sr = {WSC(398), WSC(330)}, rr = {WSC(500), WSC(150)}, ro = {WSC(506), WSC(66) + 18};
+    Vector2 ka = {TX_CALAVERA, TY_CALAVERA + 1};
     int a = carve(gu, j1, 1, 1, true), b = carve(j1, co, 1, 2, true), c = nrpts;
     coach_add(0, a, c);
     carve(j1, fo, 1, 3, true);
@@ -1076,11 +1092,14 @@ void world_gen(void) {
     carve(co, wsp, 1, 6, true); carve(wsp, j3, 1, 7, true); carve(j3, pe, 1, 8, true);
     carve(la, sr, 1, 9, true); carve(sr, j4, 1, 10, true); carve(j4, pe, 1, 11, true);
     carve(pe, rr, 1, 12, true); carve(rr, ro, 1, 13, true);
-    carve((Vector2){286, 90}, (Vector2){252, 64}, 0, 14, false);
-    carve(gu, (Vector2){152, 258}, 0, 15, false);
-    carve((Vector2){300, 314}, (Vector2){232, 326}, 0, 16, false);
-    carve((Vector2){100, 216}, (Vector2){70, 246}, 0, 17, false);
-    carve((Vector2){70, 250}, (Vector2){56, 322}, 0, 18, false);
+    carve((Vector2){TX_COPPER - 14, TY_COPPER + 2}, (Vector2){WSC(250) + 2, WSC(56) + 8}, 0, 14, false);
+    carve(gu, (Vector2){WSC(154) - 2, WSC(264) - 6}, 0, 15, false);
+    carve((Vector2){TX_LAZARO - 18, TY_LAZARO + 2}, (Vector2){WSC(226) + 6, WSC(322) + 4}, 0, 16, false);
+    carve((Vector2){TX_GULCH - 18, TY_GULCH + 2}, (Vector2){WSC(66) + 4, WSC(240) + 6}, 0, 17, false);
+    carve((Vector2){WSC(66) + 4, WSC(240) + 10}, (Vector2){WSC(52) + 4, WSC(338) - 16}, 0, 18, false);
+    // the border road down to Calavera, and a trail west to the wild horses
+    carve(j2, ka, 1, 19, true);
+    carve((Vector2){TX_CALAVERA - 22, TY_CALAVERA + 2}, (Vector2){WSC(52) + 12, WSC(338) + 2}, 0, 20, false);
     (void)b;
     // railroad
     for (int x = 4; x < MAP_W - 4; x++) {
@@ -1094,10 +1113,12 @@ void world_gen(void) {
     static const int CA[] = {BK_SHERIFF, BK_SALOON, BK_STORE, BK_BANK, BK_HOTEL}, CB[] = {BK_GARAGE, BK_GUNSMITH, BK_DOCTOR, BK_STABLE};
     static const int LA[] = {BK_CANTINA, BK_TIENDA, BK_BIGBANK, BK_SHERIFF}, LB[] = {BK_GUNSMITH, BK_DOCTOR, BK_DEPOT, BK_GARAGE, BK_STABLE};
     static const int PA[] = {BK_SALOON, BK_PAWN, BK_GUNSMITH, BK_HOTEL}, PB[] = {BK_STABLE, BK_DOCTOR, BK_CABIN};
+    static const int KA[] = {BK_CANTINA, BK_PAWN, BK_GUNSMITH, BK_HOTEL}, KB[] = {BK_STABLE, BK_DOCTOR, BK_CABIN};
     gen_town(TN_GULCH, GA, 4, GB, 4, 0, 2);
     gen_town(TN_COPPER, CA, 5, CB, 4, 2, 2);
     gen_town(TN_LAZARO, LA, 4, LB, 5, 0, 2);
     gen_town(TN_PERDITION, PA, 4, PB, 3, 1, 3);
+    gen_town(TN_CALAVERA, KA, 4, KB, 3, 0, 3);
     gen_fort();
     // Copperhead station and its train
     {
@@ -1126,7 +1147,7 @@ void world_gen(void) {
             for (int y = fy; y <= fy + 1; y++)
                 if (inb(x, y) && !bldAt[y][x] && (x == bb->doorX || (tfl[bb->y + bb->h - 1][x] & TF_DOOR))) { if (obj[y][x] && PROPDEF[obj[y][x]].col) obj[y][x] = 0; if (wal[y][x] == W_CLIFF) wal[y][x] = 0; }
     }
-    for (int i = 0; i < 26; i++) add_spawn(AT_VULTURE, wri(40, MAP_W - 40), wri(40, MAP_H - 40), -1, 255, 255, 0, SF_WANDER);
+    for (int i = 0; i < 40; i++) add_spawn(AT_VULTURE, wri(40, MAP_W - 40), wri(40, MAP_H - 40), -1, 255, 255, 0, SF_WANDER);
     gen_trades();
     gen_hole();
     rail_build();
@@ -1137,7 +1158,7 @@ void world_gen(void) {
 }
 
 int town_at(Vector2 p) {
-    if (p.y / TILE > 109 && p.x / TILE > 318 && p.x / TILE < 420 && p.y / TILE < 180) return fabsf(p.x / TILE - towns[TN_HOLE].x) < towns[TN_HOLE].r && fabsf(p.y / TILE - towns[TN_HOLE].y - 3) < towns[TN_HOLE].r * 0.72f ? TN_HOLE : -1;   // south of the tracks is the Hole's country, not Copperhead's
+    if (p.y / TILE > RAIL_Y + 1 && p.x / TILE > WSC(318) && p.x / TILE < WSC(420) && p.y / TILE < WSC(180)) return fabsf(p.x / TILE - towns[TN_HOLE].x) < towns[TN_HOLE].r && fabsf(p.y / TILE - towns[TN_HOLE].y - 3) < towns[TN_HOLE].r * 0.72f ? TN_HOLE : -1;   // south of the tracks is the Hole's country, not Copperhead's
     for (int i = 0; i < NTOWN; i++)
         if (fabsf(p.x / TILE - towns[i].x) < towns[i].r && fabsf(p.y / TILE - towns[i].y - 3) < towns[i].r * 0.72f) return i;
     return -1;

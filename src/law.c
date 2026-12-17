@@ -46,6 +46,24 @@ int pardon_price(void) {
     return p;
 }
 bool pardon_needed(void) { return notorious() || G.bounty >= 1 || G.honor <= -30; }
+
+// bringing in the wanted works off a bad name: what you hand the law counts against what you took from folks
+void law_goodwill(int amt) {
+    if (amt <= 0) return;
+    bool was = notorious();
+    int unp = G.loot - G.pardonLoot;
+    if (unp > 0) G.pardonLoot += amt * 3 < unp ? amt * 3 : unp;
+    if (was && !notorious()) ui_msg("The law has stopped counting you among the worst of them.");
+}
+
+// hauling somebody in: the law lets a bounty hunter at work be, so long as he isn't wanted right now
+bool hauling_bounty(void) {
+    if (G.heat > 0 || P.exposeT > 25) return false;
+    if (P.carry >= 0 && act[P.carry].on && (act[P.carry].faction == FA_OUTLAW || (act[P.carry].flags & AF_TARGET))) return true;
+    if (TRL.on && TRL.hitch)
+        for (int i = 0; i < TR_CAP; i++) if (TRL.cap[i] >= 0 && act[TRL.cap[i]].on && act[TRL.cap[i]].faction == FA_OUTLAW) return true;
+    return false;
+}
 bool surrendering(void) { return G.heat > 0 && G.surrT >= 1 && !G.shotLaw; }
 float law_escape_time(void) { return G.curTown >= 0 && towns[G.curTown].lawless ? 5 : 8 + 2.5f * G.heat; }
 // shoot at one of them and the rest of the bunch remembers what you are
@@ -199,6 +217,38 @@ static void spawn_law(void) {
     if (ai >= 0) { actor_alert(&act[ai], G.seenT < 1 ? P.pos : G.lawSaw); act[ai].state = AS_HUNT; act[ai].seeT = 0; }
 }
 
+// Wanted bad enough out on the open road, and the law comes in a column of motor wagons, two men to a motor.
+static float convoyT = 60;
+static void spawn_convoy(void) {
+    int rp = road_point_near(P.pos, 340, 520);
+    Vector2 p = rp >= 0 ? rpts[rp] : ring_spot(340, 460);
+    if (p.x < 0 || on_screen(p, 30)) return;
+    Vector2 back = Vector2Normalize(Vector2Subtract(p, P.pos));
+    int n = 2 + (G.heat >= 4) + (G.heat >= 5 && rand() % 2);
+    int made = 0;
+    for (int k = 0; k < n; k++) {
+        Vector2 at = find_free(Vector2Add(p, Vector2Scale(back, 38.f * k)), 40);
+        int dt_ = G.heat >= 5 && k == 0 ? AT_MARSHAL : AT_DEPUTY;
+        int ai = spawn_driver(dt_, at, VK_MOTOR, AF_PURSUER | AF_CONVOY);
+        if (ai < 0) continue;
+        if (act[ai].drive < 0) { act[ai].on = false; if (act[ai].mount >= 0) { horses[act[ai].mount].on = false; act[ai].mount = -1; } continue; }
+        veh[act[ai].drive].dir = Vector2Scale(back, -1);
+        act[ai].strafeDir = 1;
+        actor_alert(&act[ai], P.pos); act[ai].state = AS_HUNT; act[ai].seeT = 0;
+        int pt = G.heat >= 5 ? (rand() % 2 ? AT_SOLDIER : AT_MARSHAL) : G.heat >= 4 && rand() % 2 ? AT_MARSHAL : AT_DEPUTY;
+        int pi = actor_spawn(pt, at);
+        if (pi >= 0) {
+            act[pi].flags |= AF_PURSUER | AF_CONVOY;
+            passenger_seat(pi, act[ai].drive);
+            actor_alert(&act[pi], P.pos); act[pi].state = AS_HUNT; act[pi].seeT = 0;
+        }
+        made++;
+    }
+    if (made) { ui_banner("LAW CONVOY", "A column of motor wagons full of lawmen is coming for you."); sfx(SFX_engine_start, 0.45f, 0.9f); }
+}
+
+void convoy_force(void) { spawn_convoy(); }
+
 static void events(float dt) {
     if (G.curTown >= 0 || G.heat > 0 || G.combatT > 0 || P.inside || P.dead) return;
     G.eventT -= dt;
@@ -292,13 +342,15 @@ void law_update(float dt) {
         for (int i = 0; i < MAX_ACT; i++) n += act[i].on && act[i].alive && act[i].faction == FA_LAW && (act[i].state == AS_FIGHT || act[i].state == AS_HUNT);
         G.lawSpawnT -= dt;
         if (G.lawSpawnT <= 0 && n < 1 + G.heat + G.heat / 2 && !lawlessHere && G.seenT < 5) { spawn_law(); G.lawSpawnT = fmaxf(5, 12 - G.heat * 1.5f); }
+        convoyT -= dt;
+        if (convoyT <= 0 && G.heat >= 3 && G.curTown < 0 && !P.inside && P.train < 0 && G.seenT < 6 && n < 3 + G.heat * 2) { spawn_convoy(); convoyT = frange(110, 170) - G.heat * 10; }
         float esc = law_escape_time();
         if (G.seenT > esc) {
             law_clear();
             ui_msg(G.bounty >= 1 ? TextFormat("You lost them. There's still $%d on your head.", (int)G.bounty) : "You lost them.");
             sfx(SFX_clear, 0.5f, 1);
         }
-    } else if (!lawlessHere && !P.dead && notorious() && !masked_safe() && G.graceT <= 0) {
+    } else if (!lawlessHere && !P.dead && notorious() && !masked_safe() && G.graceT <= 0 && !hauling_bounty()) {
         // a famous face: any lawman who gets a look at it opens fire
         bool seen = false;
         for (int i = 0; i < MAX_ACT && !seen; i++) {
@@ -322,7 +374,7 @@ void law_update(float dt) {
     } else if (!lawlessHere && !P.dead) {
         bool seen = false;
         float need = 40;
-        if (G.bounty >= need && !masked_safe() && G.graceT <= 0) {
+        if (G.bounty >= need && !masked_safe() && G.graceT <= 0 && !hauling_bounty()) {
             for (int i = 0; i < MAX_ACT && !seen; i++) {
                 Actor *a = &act[i];
                 if (!a->on || a->faction != FA_LAW || !a->alive || a->state == AS_DOWN || a->state == AS_TIED) continue;

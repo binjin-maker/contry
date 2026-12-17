@@ -279,7 +279,7 @@ int main(void) {
             for (int i = 0; i < MAX_ACT; i++) {
                 Actor *a = &act[i];
                 if (!a->on || a->state == AS_CARRIED || !on_screen(a->pos, 60)) continue;
-                if (train_actor_hidden(i) || !sight_actor(i) || a->drive >= 0) continue;
+                if (train_actor_hidden(i) || !sight_actor(i) || a->drive >= 0 || a->ride >= 0) continue;
                 dq_add(DK_ACTOR, i, a->pos.y + (a->state == AS_DEAD || a->state == AS_TIED || a->state == AS_DOWN ? -6 : 0));
             }
             for (int i = 0; i < MAX_HORSE; i++)

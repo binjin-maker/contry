@@ -208,16 +208,16 @@ static int place_cue(void) {
         }
     }
     if (G.curTown >= 0 && G.curTown < NTOWN) {
-        static const int TC[NTOWN] = {[TN_GULCH] = CUE_T_DRY, [TN_COPPER] = CUE_T_COP, [TN_LAZARO] = CUE_T_SAN, [TN_PERDITION] = CUE_T_PER, [TN_FORT] = CUE_T_FORT, [TN_HOLE] = CUE_T_PER};
+        static const int TC[NTOWN] = {[TN_GULCH] = CUE_T_DRY, [TN_COPPER] = CUE_T_COP, [TN_LAZARO] = CUE_T_SAN, [TN_PERDITION] = CUE_T_PER, [TN_FORT] = CUE_T_FORT, [TN_HOLE] = CUE_T_PER, [TN_CALAVERA] = CUE_T_SAN};
         return TC[G.curTown];
     }
     return -1;
 }
 
 static int country_cue(void) {
-    static const int RC[10] = {CUE_FRONTIER, CUE_FRONTIER, CUE_FRONTIER, CUE_HILLS, CUE_DESERT, CUE_SOUTH, CUE_HILLS, CUE_DESERT, CUE_BADLANDS, CUE_MESA};
+    static const int RC[11] = {CUE_FRONTIER, CUE_FRONTIER, CUE_FRONTIER, CUE_HILLS, CUE_DESERT, CUE_SOUTH, CUE_HILLS, CUE_DESERT, CUE_BADLANDS, CUE_MESA, CUE_SOUTH};
     int r = region_index(P.pos);
-    int c = r >= 0 && r < 10 ? RC[r] : CUE_FRONTIER;
+    int c = r >= 0 && r < 11 ? RC[r] : CUE_FRONTIER;
     bool night = G.clock < 5.5f || G.clock > 19.5f;
     if (night && c != CUE_BADLANDS && c != CUE_MESA) c = CUE_NIGHT;
     return c;

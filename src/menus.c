@@ -52,7 +52,7 @@ static void add_wear(int id, bool sell) {
 }
 
 // the Hole's shops carry what Perdition and San Lazaro carry, and some
-static unsigned town_stock(int t) { return t == TN_HOLE ? (unsigned)(ST_P | ST_L) : 1u << t; }
+static unsigned town_stock(int t) { return t == TN_HOLE ? (unsigned)(ST_P | ST_L) : t == TN_CALAVERA ? (unsigned)(ST_P | ST_G) : 1u << t; }
 
 static void add_armor(int t) {
     if (P.armor && P.armorHp > 0) {
@@ -144,7 +144,7 @@ static void build(void) {
             add(IK_AMMO_X, 0, pr(54), "Explosive rounds x30", TextFormat("For the Brimstone. You have %d.", P.ammo[AM_BOOM]), true);
             add(IK_AMMO_X, 1, pr(240), "Belt of explosive rounds x150", "A full belt. Stand well back.", true);
         }
-        if (t == TN_PERDITION) add(IK_DYN, 0, pr(14), "Dynamite", TextFormat("No questions asked. You have %d.", P.dynamite), true);
+        if (t == TN_PERDITION || t == TN_CALAVERA) add(IK_DYN, 0, pr(14), "Dynamite", TextFormat("No questions asked. You have %d.", P.dynamite), true);
         break;
     case RO_SALOON:
         snprintf(uiTitle, sizeof uiTitle, t == TN_LAZARO ? "CANTINA" : "SALOON");
@@ -176,7 +176,7 @@ static void build(void) {
         int trade = have ? BREED[horses[P.myHorse].breed].price * 3 / 10 : 0;
         if (have) snprintf(uiSub, sizeof uiSub, "Your %s trades in for $%d.", BREED[horses[P.myHorse].breed].name, trade);
         for (int b = 1; b < NBREED; b++) {
-            if (!BREED[b].price || BREED[b].tier > tier + (t == TN_PERDITION) || BREED[b].tier < tier - 1) continue;
+            if (!BREED[b].price || BREED[b].tier > tier + (t == TN_PERDITION || t == TN_CALAVERA) || BREED[b].tier < tier - 1) continue;
             bool mine = have && horses[P.myHorse].breed == b;
             Item *it = add(IK_HORSE, b, pr(BREED[b].price) - trade, mine ? TextFormat("%s  (yours)", BREED[b].name) : BREED[b].name,
                            TextFormat("%s  Speed %d  Health %d", BREED[b].desc, (int)BREED[b].gallop, (int)BREED[b].hp), !mine);
@@ -215,13 +215,9 @@ static void build(void) {
         add_carts();
     } break;
     case RO_STAGE:
+        // no more tickets: the stage carries the mail and the strongboxes, and folks ride or catch a train
         snprintf(uiTitle, sizeof uiTitle, "STAGE LINE");
-        snprintf(uiSub, sizeof uiSub, "Your horse rides along behind the coach.");
-        for (int i = 0; i < NTOWN; i++) {
-            if (i == t || i == TN_HOLE) continue;
-            float d = hypotf((float)(towns[i].x - towns[t < 0 ? 0 : t].x), (float)(towns[i].y - towns[t < 0 ? 0 : t].y));
-            add(IK_TRAVEL, i, pr(3 + (int)(d / 22)), towns[i].found ? TextFormat("Ticket to %s", towns[i].name) : "Ticket to ???", towns[i].found ? "" : "Ride there once and the line will sell you a ticket.", towns[i].found);
-        }
+        snprintf(uiSub, sizeof uiSub, "\"Mail and strongboxes only, friend. Ride, or catch the train.\"");
         break;
     case RO_FENCE:
         snprintf(uiTitle, sizeof uiTitle, "TRADING POST");
@@ -531,7 +527,7 @@ static bool hover(float x, float y, float w, float h) { return mouseV.x >= x && 
 
 void ui_update(void) {
     if (G.ui == UI_NONE) {
-        if ((kpress(KEY_TAB) || kpress(KEY_M)) && G.state == ST_PLAY && !G.duel) { G.ui = UI_MAP; sfx(SFX_menu_sel, 0.3f, 1); }
+        if ((kpress(KEY_TAB) || kpress(KEY_M)) && G.state == ST_PLAY && !G.duel) { G.ui = UI_MAP; bigmap_open(); sfx(SFX_menu_sel, 0.3f, 1); }
         else if (kpress(KEY_I) && G.state == ST_PLAY && !G.duel && !P.dead) inv_open();
         return;
     }
@@ -558,7 +554,7 @@ void ui_update(void) {
         }
         return;
     }
-    if (G.ui == UI_MAP) { if (kpress(KEY_TAB) || kpress(KEY_M) || click) ui_close(); return; }
+    if (G.ui == UI_MAP) { if (kpress(KEY_TAB) || kpress(KEY_M) || mpress(MOUSE_BUTTON_RIGHT)) ui_close(); else bigmap_input(); return; }
     if (G.ui == UI_BOARD) {
         int t = G.uiTown;
         for (int k = 0; k < 3; k++) {

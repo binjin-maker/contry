@@ -30,6 +30,13 @@ bool solid_at(float x, float y) { return tsolid((int)floorf(x / TILE), (int)floo
 
 static inline Vector2 prop_center(int tx, int ty) { return (Vector2){tx * TILE + PROPDEF[obj[ty][tx]].wt * 8.f, ty * TILE + 11.f}; }
 
+// Hooves and wheels go over rocks, yuccas and the low cactus; trees and the tall saguaros stop them,
+// unless a motor or a war wagon hits one fast enough to put it on the ground.
+static int passMode;   // 0 on foot; 1 hooves and wheels; 2 wheels that could knock a tree down
+static int treeX = -1, treeY = -1;
+static bool rides_over(int o) { return o == PR_ROCK1 || o == PR_ROCK2 || o == PR_ROCK3 || o == PR_YUCCA || o == PR_BARRELCAC || o == PR_PEAR || o == PR_STUMP || o == PR_CACTSTUMP; }
+static bool tree_like(int o) { return o == PR_DEADTREE || o == PR_JOSHUA || o == PR_MESQUITE || o == PR_PALM || o == PR_CACTUS1 || o == PR_CACTUS2 || o == PR_CACTUS3; }
+
 static bool blocked(float x, float y, float r) {
     int x0 = (int)floorf((x - r) / TILE), x1 = (int)floorf((x + r) / TILE), y0 = (int)floorf((y - r) / TILE), y1 = (int)floorf((y + r) / TILE);
     for (int ty = y0; ty <= y1; ty++)
@@ -42,11 +49,38 @@ static bool blocked(float x, float y, float r) {
             if (!o) continue;
             int c = PROPDEF[o].col;
             if (c != 1 && c != 2) continue;
+            if (passMode && rides_over(o)) continue;
             Vector2 pc = prop_center(tx, ty);
             float rr = r * 0.8f + PROPDEF[o].rad;
-            if ((x - pc.x) * (x - pc.x) + (y - pc.y) * (y - pc.y) < rr * rr) return true;
+            if ((x - pc.x) * (x - pc.x) + (y - pc.y) * (y - pc.y) < rr * rr) {
+                if (passMode == 2 && tree_like(o)) { treeX = tx; treeY = ty; }
+                return true;
+            }
         }
     return false;
+}
+
+bool move_ride(Vector2 *p, Vector2 d, float r) { passMode = 1; bool h = move_circle(p, d, r); passMode = 0; return h; }
+bool slide_ride(Vector2 *p, Vector2 d, float r) { passMode = 1; bool h = move_slide(p, d, r); passMode = 0; return h; }
+
+// 0 clear, 1 stopped by something, 2 ran a tree down and kept going
+int move_wheels(Vector2 *p, Vector2 d, float r, float spd, int kind) {
+    bool motor = kind != VK_COACH;
+    float need = kind == VK_WAR ? 110.f : 165.f;   // flat out: a heavy war wagon needs less of it
+    passMode = motor && fabsf(spd) >= need ? 2 : 1;
+    treeX = -1;
+    Vector2 start = *p;
+    bool h = move_circle(p, d, r);
+    int res = h ? 1 : 0;
+    if (h && passMode == 2 && treeX >= 0) {
+        prop_knockdown(treeX, treeY, d);
+        *p = start;
+        passMode = 1;
+        move_circle(p, d, r);
+        res = 2;
+    }
+    passMode = 0;
+    return res;
 }
 
 bool move_circle(Vector2 *p, Vector2 d, float r) {

@@ -1,4 +1,6 @@
 #include "game.h"
+
+float saveScale = 1;
 #ifdef _WIN32
 #include <direct.h>
 #define MKDIR(p) _mkdir(p)
@@ -72,7 +74,7 @@ void save_write(void) {
     snprintf(tmp, sizeof tmp, "%s.tmp", file("save.txt"));
     FILE *f = fopen(tmp, "w");
     if (!f) return;
-    fprintf(f, "v=1\nday=%.4f\nmoney=%d\nbank=%d\ngold=%d\nhp=%.1f\nhpmax=%.1f\neyemax=%.1f\nhpup=%d\neyeup=%d\n", G.day, P.money, G.bank, P.gold, P.hp, P.hpMax, P.eyeMax, P.hpUp, P.eyeUp);
+    fprintf(f, "v=1\nmap=2\nday=%.4f\nmoney=%d\nbank=%d\ngold=%d\nhp=%.1f\nhpmax=%.1f\neyemax=%.1f\nhpup=%d\neyeup=%d\n", G.day, P.money, G.bank, P.gold, P.hp, P.hpMax, P.eyeMax, P.hpUp, P.eyeUp);
     Vector2 pp = P.pos;
     fprintf(f, "pos=%.1f,%.1f\nammo=%d,%d,%d,%d\nknives=%d\ndynamite=%d\ntonics=%d\nslots=%d,%d\nmasked=%d\n", pp.x, pp.y, P.ammo[0], P.ammo[1], P.ammo[2], P.ammo[3], P.knives, P.dynamite, P.tonics, P.slot[0], P.slot[1], P.masked);
     for (int i = 0; i < WP_COUNT; i++) if (P.owned[i]) fprintf(f, "wpn=%d,%d\n", i, P.mag[i]);
@@ -91,8 +93,10 @@ void save_write(void) {
     unsigned hb = 0, tb = 0, pb = 0;
     for (int i = 0; i < NHEIST; i++) if (G.heistDone[i]) hb |= 1u << i;
     for (int i = 0; i < NTOWN; i++) if (towns[i].found) tb |= 1u << i;
+    unsigned pb2 = 0;
     for (int i = 0; i < npoi && i < 32; i++) if (pois[i].found) pb |= 1u << i;
-    fprintf(f, "heistbits=%u\ntownbits=%u\npoibits=%u\n", hb, tb, pb);
+    for (int i = 32; i < npoi && i < 64; i++) if (pois[i].found) pb2 |= 1u << (i - 32);
+    fprintf(f, "heistbits=%u\ntownbits=%u\npoibits=%u\npoibits2=%u\n", hb, tb, pb, pb2);
     for (int i = 0; i < MAX_BOUNTY; i++) {
         Bounty *b = &bounties[i];
         if (b->state == BS_NONE) continue;
@@ -119,6 +123,8 @@ bool save_read(void) {
     memset(P.inv, 0, sizeof P.inv);
     P.satchel = P.backpack = false;
     if (P.myHorse >= 0) { horses[P.myHorse].on = false; P.myHorse = -1; }
+    // a save from before the territory was spread out: every position in it moves out with the land
+    saveScale = 1.6f;
     while (fgets(line, sizeof line, f)) {
         line[strcspn(line, "\r\n")] = 0;
         char *eq = strchr(line, '=');
@@ -127,7 +133,8 @@ bool save_read(void) {
         char *v = eq + 1;
         int iv = atoi(v);
         float fv = (float)atof(v);
-        if (!strcmp(line, "day")) { G.day = fv; G.clock = fmodf(G.day, 1) * 24; }
+        if (!strcmp(line, "map")) saveScale = iv >= 2 ? 1.f : 1.6f;
+        else if (!strcmp(line, "day")) { G.day = fv; G.clock = fmodf(G.day, 1) * 24; }
         else if (!strcmp(line, "money")) P.money = iv;
         else if (!strcmp(line, "bank")) G.bank = iv;
         else if (!strcmp(line, "gold")) P.gold = iv;
@@ -136,7 +143,7 @@ bool save_read(void) {
         else if (!strcmp(line, "eyemax")) { P.eyeMax = fv; P.eye = fv; }
         else if (!strcmp(line, "hpup")) P.hpUp = iv;
         else if (!strcmp(line, "eyeup")) P.eyeUp = iv;
-        else if (!strcmp(line, "pos")) sscanf(v, "%f,%f", &P.pos.x, &P.pos.y);
+        else if (!strcmp(line, "pos")) { sscanf(v, "%f,%f", &P.pos.x, &P.pos.y); P.pos = Vector2Scale(P.pos, saveScale); }
         else if (!strcmp(line, "ammo")) sscanf(v, "%d,%d,%d,%d", &P.ammo[0], &P.ammo[1], &P.ammo[2], &P.ammo[3]);
         else if (!strcmp(line, "knives")) P.knives = iv;
         else if (!strcmp(line, "dynamite")) P.dynamite = iv;
@@ -151,8 +158,8 @@ bool save_read(void) {
         else if (!strcmp(line, "cut")) { int x = 0, y = 0; float d = 0; if (sscanf(v, "%d,%d,%f", &x, &y, &d) == 3) resources_restore(x, y, d); }
         else if (!strcmp(line, "inv")) { int i = 0, it = 0, n = 0; sscanf(v, "%d,%d,%d", &i, &it, &n); if (i >= 0 && i < MAX_INV && it > 0 && it < IT_COUNT && n > 0) { P.inv[i].item = (unsigned char)it; P.inv[i].n = (unsigned char)(n > ITEM[it].stack ? ITEM[it].stack : n); } }
         else if (!strcmp(line, "wpn")) { int w = 0, m = 0; sscanf(v, "%d,%d", &w, &m); if (w >= 0 && w < WP_COUNT) { P.owned[w] = true; P.mag[w] = m; } }
-        else if (!strcmp(line, "horse")) sscanf(v, "%d,%f,%f,%f", &hbreed, &hp_.x, &hp_.y, &hhp);
-        else if (!strcmp(line, "veh")) sscanf(v, "%d,%f,%f,%f", &vkind, &vp.x, &vp.y, &vhp);
+        else if (!strcmp(line, "horse")) { sscanf(v, "%d,%f,%f,%f", &hbreed, &hp_.x, &hp_.y, &hhp); hp_ = Vector2Scale(hp_, saveScale); }
+        else if (!strcmp(line, "veh")) { sscanf(v, "%d,%f,%f,%f", &vkind, &vp.x, &vp.y, &vhp); vp = Vector2Scale(vp, saveScale); }
         else if (!strcmp(line, "chapter")) G.chapter = iv;
         else if (!strcmp(line, "gate")) G.gateBlown = iv != 0;
         else if (!strcmp(line, "honor")) G.honor = iv;
@@ -171,6 +178,7 @@ bool save_read(void) {
         else if (!strcmp(line, "heistbits")) { for (int i = 0; i < NHEIST; i++) G.heistDone[i] = (iv >> i) & 1; }
         else if (!strcmp(line, "townbits")) { for (int i = 0; i < NTOWN; i++) towns[i].found = (iv >> i) & 1; }
         else if (!strcmp(line, "poibits")) { unsigned u = (unsigned)strtoul(v, NULL, 10); for (int i = 0; i < npoi && i < 32; i++) pois[i].found = (u >> i) & 1; }
+        else if (!strcmp(line, "poibits2")) { unsigned u = (unsigned)strtoul(v, NULL, 10); for (int i = 32; i < npoi && i < 64; i++) pois[i].found = (u >> (i - 32)) & 1; }
         else if (!strcmp(line, "bounty")) {
             int i = 0, st = 0, tier = 0, town = 0, poi = 0, story = 0, spr_ = 0, rew = 0;
             float pd = 0;

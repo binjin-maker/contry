@@ -2,7 +2,7 @@
 
 Player P;
 extern Vector2 testMove;
-enum { IN_NONE, IN_TALK, IN_MOUNT, IN_VEH, IN_TIE, IN_PICKUP, IN_DROP, IN_LOOT, IN_BOARD, IN_REST, IN_EXIT, IN_COACH, IN_CHAT, IN_HARVEST, IN_CART, IN_CARTLOAD, IN_TRAIN, IN_TRAINOFF, IN_EXPRESS, IN_GOLDGRAB, IN_VAULT };
+enum { IN_NONE, IN_TALK, IN_MOUNT, IN_VEH, IN_TIE, IN_PICKUP, IN_DROP, IN_LOOT, IN_BOARD, IN_REST, IN_EXIT, IN_COACH, IN_CHAT, IN_HARVEST, IN_CART, IN_CARTLOAD, IN_TRAIN, IN_TRAINOFF, IN_EXPRESS, IN_GOLDGRAB, IN_VAULT, IN_TRAINDRIVE };
 void coach_loot(Vehicle *v);
 static void minigun_think(float dt);
 static struct { int kind, idx, tx, ty, sub; char text[48]; } IT;
@@ -61,7 +61,7 @@ void player_new(void) {
 }
 
 Vector2 player_hand(void) {
-    float oy = P.horse >= 0 ? -15 : P.veh >= 0 ? VEHSEAT[veh[P.veh].kind][1] - 3 : -5;
+    float oy = P.horse >= 0 ? -18 : P.veh >= 0 ? VEHSEAT[veh[P.veh].kind][1] - 3 : -5;
     float ox = P.veh >= 0 ? VEHSEAT[veh[P.veh].kind][0] * veh[P.veh].face : 0;
     return (Vector2){P.pos.x + ox + cosf(P.aim) * 4, P.pos.y + oy + sinf(P.aim) * 3};
 }
@@ -172,6 +172,7 @@ static void lasso_update(float dt) {
                 P.lassoHit = (int)(a - act);
                 if (a->mount >= 0) rider_dismount(a);
                 if (a->drive >= 0) driver_exit(a);
+                if (a->ride >= 0) passenger_exit(a);
                 a->roped = 3.2f;
                 a->stun = 3.2f;
                 sfx(SFX_stab, 0.5f, 0.7f);
@@ -302,6 +303,8 @@ static void find_interact(void) {
         if (lk == 1) { IT.kind = IN_GOLDGRAB; snprintf(IT.text, sizeof IT.text, "[Hold E] Grab gold (%d left)", left); return; }
         if (lk == 2) { IT.kind = IN_VAULT; snprintf(IT.text, sizeof IT.text, "[Hold E] Crack the vault"); return; }
         if (lk == 3) { IT.kind = IN_VAULT; snprintf(IT.text, sizeof IT.text, "[Hold E] Break the strongbox"); return; }
+        int tc = train_controls();
+        if (tc) { IT.kind = IN_TRAINDRIVE; snprintf(IT.text, sizeof IT.text, tc == 2 ? "[E] Let go of the controls" : "[E] Take the controls"); return; }
         IT.kind = IN_TRAINOFF;
         snprintf(IT.text, sizeof IT.text, train_riding_moving() ? "[Space] Jump off" : "[E] Get off");
         return;
@@ -481,6 +484,7 @@ static void interact(float dt) {
     case IN_EXIT: if (press) { if (P.horse >= 0) player_dismount(); else player_exit_veh(); } break;
     case IN_TRAIN: if (press) train_board(IT.idx, IT.sub); break;
     case IN_TRAINOFF: if (press && !train_riding_moving()) train_alight(); break;
+    case IN_TRAINDRIVE: if (press) { if (train_controls() == 2) train_release_controls(); else train_take_controls(); } break;
     case IN_GOLDGRAB:
         if (hold) {
             P.useT += dt;
@@ -641,7 +645,9 @@ static void drive(float dt) {
     if (v->spd > top) v->spd -= fminf(v->spd - top, d->accel * 2.5f * dt);
     if (v->spd < 0) v->spd = 0;
     Vector2 before = v->pos;
-    bool hit = move_circle(&v->pos, Vector2Scale(v->dir, v->spd * dt), 8);
+    int mw = move_wheels(&v->pos, Vector2Scale(v->dir, v->spd * dt), 8, v->spd, v->kind);
+    bool hit = mw == 1;
+    if (mw == 2) { v->spd *= 0.82f; veh_damage(v, 4); }
     int tx = (int)floorf(v->pos.x / TILE), ty = (int)floorf(v->pos.y / TILE);
     if (bldAt[ty][tx]) { v->pos = before; hit = true; }
     if (hit) {
@@ -673,7 +679,7 @@ static void ride(float dt, Vector2 in, bool run) {
         P.balT -= dt;
         if (P.balT <= 0) { P.balT = frange(0.5f, 0.85f); P.balPush = P.balPush == 0 ? (rand() & 1 ? 1.f : -1.f) : (rand() % 100 < 65 ? -P.balPush : P.balPush); sfx(SFX_thud, 0.25f, 1.3f); }
         if (P.balPush != 0) P.bal = fminf(1, P.bal + (in.x * P.balPush > 0.3f ? 1.2f : -(1.4f + 0.2f * b->tier)) * dt);
-        if (move_circle(&h->pos, Vector2Scale(h->vel, dt), 6)) h->vel = Vector2Scale(h->vel, -0.6f);
+        if (move_ride(&h->pos, Vector2Scale(h->vel, dt), 6)) h->vel = Vector2Scale(h->vel, -0.6f);
         if (P.bal <= 0) {
             int hi = P.horse;
             player_dismount();
@@ -699,7 +705,7 @@ static void ride(float dt, Vector2 in, bool run) {
     Vector2 want = Vector2Scale(in, top);
     h->vel = Vector2Lerp(h->vel, want, clampf(dt * (in.x || in.y ? 4.5f : 6), 0, 1));
     Vector2 before = h->pos;
-    move_slide(&h->pos, Vector2Scale(h->vel, dt), 6);
+    slide_ride(&h->pos, Vector2Scale(h->vel, dt), 6);
     int tx = (int)floorf(h->pos.x / TILE), ty = (int)floorf(h->pos.y / TILE);
     if (bldAt[ty][tx]) { h->pos = before; h->vel = (Vector2){0, 0}; }
     float sp = Vector2Length(h->vel);
@@ -869,7 +875,8 @@ void player_update(float dt) {
         sfx(SFX_whistle, 0.6f, frange(0.97f, 1.03f));
         if (P.myHorse >= 0 && horses[P.myHorse].on && P.horse < 0) {
             Horse *h = &horses[P.myHorse];
-            if (P.inside) ui_msg("Your horse won't come indoors.");
+            if (P.train >= 0) ui_msg("Your horse can't catch a train. Whistle once you're off.");
+            else if (P.inside) ui_msg("Your horse won't come indoors.");
             else {
                 if (vdist(h->pos, P.pos) > 420) {
                     for (int k = 0; k < 16; k++) {

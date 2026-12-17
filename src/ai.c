@@ -8,7 +8,7 @@ static const char *WARM[] = {"That's the bounty hunter!", "Thank you kindly.", "
 static const char *TAUNT[] = {"Get 'em!", "You're dead, stranger!", "Fill 'em with lead!", "Over there!", "Wrong camp, friend!", "Smoke 'em out!"};
 static const char *LAWBARK[] = {"Drop it!", "Hands where I can see 'em!", "Stop right there!", "In the name of the law!", "Give it up!"};
 
-static inline Vector2 eye(Actor *a) { return (Vector2){a->pos.x, a->pos.y - (a->mount >= 0 ? 14 : a->drive >= 0 ? 12 : 6)}; }
+static inline Vector2 eye(Actor *a) { return (Vector2){a->pos.x, a->pos.y - (a->mount >= 0 ? 14 : a->drive >= 0 || a->ride >= 0 ? 12 : 6)}; }
 static inline Vector2 peye(void) { return (Vector2){P.pos.x, P.pos.y - (P.horse >= 0 ? 14 : 6)}; }
 
 void actor_alert(Actor *a, Vector2 at) {
@@ -52,6 +52,7 @@ void noise_at(Vector2 p, float r, bool gun) {
 void actor_down(Actor *a) {
     if (a->mount >= 0) rider_dismount(a);
     if (a->drive >= 0) driver_exit(a);
+    if (a->ride >= 0) passenger_exit(a);
     a->state = AS_DOWN;
     a->stT = a->koed ? 18 : 16;
     a->vel = (Vector2){0, 0};
@@ -66,6 +67,7 @@ void actor_die(Actor *a, bool byPlayer) {
     bool wasTarget = (a->flags & AF_TARGET) != 0;
     if (a->mount >= 0) rider_dismount(a);
     if (a->drive >= 0) driver_exit(a);
+    if (a->ride >= 0) passenger_exit(a);
     if (P.carry == idx) P.carry = -1;
     if (P.holdupTgt == idx) P.holdupTgt = -1;
     a->state = AS_DEAD;
@@ -130,13 +132,15 @@ static Vector2 steer(Actor *a, Vector2 dir, float dt) {
 
 static void move_actor(Actor *a, Vector2 dir, float spd, float dt) {
     if (a->drive >= 0) { drive_move(a, dir, spd, dt); return; }
+    if (a->ride >= 0) { a->vel = (Vector2){0, 0}; return; }
     float r = a->mount >= 0 ? 6 : 4;
     if (a->roped > 0) { a->vel = (Vector2){0, 0}; return; }   // on the end of a rope: going nowhere
     if (spd > 1) dir = steer(a, dir, dt);
     Vector2 want = Vector2Scale(dir, spd);
     a->vel = Vector2Lerp(a->vel, want, clampf(dt * (a->mount >= 0 ? 4 : 10), 0, 1));
     Vector2 before = a->pos;
-    move_circle(&a->pos, Vector2Scale(a->vel, dt), r);
+    if (a->mount >= 0) move_ride(&a->pos, Vector2Scale(a->vel, dt), r);
+    else move_circle(&a->pos, Vector2Scale(a->vel, dt), r);
     if (a->mount >= 0 && bldAt[(int)floorf(a->pos.y / TILE)][(int)floorf(a->pos.x / TILE)]) a->pos = before;
     if (Vector2Length(a->vel) > 8) a->animT += dt;
 }
@@ -203,7 +207,7 @@ static void ai_civ(Actor *a, float dt) {
             if (notorious() && rand() % 2) actor_say(a, HOLEK[rand() % 3]); else actor_say(a, HOLE[rand() % 6]);
             a->barkT = 12;
         }
-        if (dp < 40 && a->barkT <= 0 && a->faction == FA_OUTLAW && a->town != TN_PERDITION && a->town != TN_HOLE && notorious() && frand() < dt * 0.3f) {
+        if (dp < 40 && a->barkT <= 0 && a->faction == FA_OUTLAW && a->town != TN_PERDITION && a->town != TN_HOLE && a->town != TN_CALAVERA && notorious() && frand() < dt * 0.3f) {
             static const char *KNOWN[] = {"Didn't think we'd see you out here.", "That's the one did the bank job.", "You're welcome at our fire.", "Heard you're worth more than all of us put together.", "Keep that iron holstered, friend.", "Easy, boys. That's the %s."};
             int k = rand() % 6;
             actor_say(a, k == 5 ? TextFormat(KNOWN[5], outlaw_rank()) : KNOWN[k]);
@@ -349,9 +353,10 @@ static void boss_logic(Actor *a, float dt, float dist, bool los) {
 
 static void ai_gun(Actor *a, float dt) {
     const ActorDef *d = &ADEF[a->type];
-    bool mounted = a->mount >= 0 || a->drive >= 0, law = a->faction == FA_LAW;
+    bool mounted = a->mount >= 0 || a->drive >= 0 || a->ride >= 0, law = a->faction == FA_LAW;
     float dist = vdist(a->pos, P.pos);
     if (law && surrendering()) {
+        if (a->ride >= 0) passenger_exit(a);
         if (a->barkT <= 0) { static const char *H[] = {"Keep 'em where I can see 'em!", "Easy now. Don't you move.", "Smart choice, partner."}; actor_say(a, H[rand() % 3]); a->barkT = 6; }
         a->state = AS_HUNT;
         a->aim += wrap_pi(angle_to(a->pos, P.pos) - a->aim) * clampf(dt * 6, 0, 1);
@@ -381,7 +386,7 @@ static void ai_gun(Actor *a, float dt) {
 
     float spd = d->speed * a->speedMul * terrain_speed(a->pos, mounted ? 1 : 0);
     if (a->drive >= 0) spd = drive_speed(a);
-    else if (mounted) spd = BREED[horses[a->mount].breed].gallop * 0.82f;
+    else if (a->mount >= 0) spd = BREED[horses[a->mount].breed].gallop * 0.82f;
     if (d->flags & AF_STATIC) spd = 0;
     Vector2 mv = {0, 0};
     float mvs = 1;
@@ -434,7 +439,17 @@ static void ai_gun(Actor *a, float dt) {
         }
         if (a->seeT > (chase ? (story ? 30 : 14) : 9) && !(a->flags & AF_BOSS)) {
             a->state = AS_RETURN; a->stT = 0;
-            if ((a->flags & (AF_PURSUER | AF_AMBUSH)) && !on_screen(a->pos, 0)) { if (a->mount >= 0) horses[a->mount].on = false; if (a->drive >= 0) { veh[a->drive].on = false; a->drive = -1; } a->on = false; }
+            if ((a->flags & (AF_PURSUER | AF_AMBUSH)) && !on_screen(a->pos, 0)) {
+                if (a->mount >= 0) horses[a->mount].on = false;
+                if (a->drive >= 0) {
+                    int pv = veh[a->drive].pass;
+                    if (pv >= 0) { act[pv].on = false; act[pv].ride = -1; }
+                    veh[a->drive].pass = -1;
+                    veh[a->drive].on = false; a->drive = -1;
+                }
+                if (a->ride >= 0) { veh[a->ride].pass = -1; a->ride = -1; }
+                a->on = false;
+            }
             return;
         }
         if (a->state == AS_FIGHT && a->seeT > 2.5f) a->state = AS_HUNT;
@@ -450,6 +465,25 @@ static void ai_gun(Actor *a, float dt) {
         else if (dist < R * 0.5f) { mv = (Vector2){-to.x, -to.y}; mvs = 0.8f; if (body_blocked(a, (Vector2){a->pos.x + mv.x * 9, a->pos.y + mv.y * 9})) { mv = perp; mvs = 0.6f; } }
         else { mv = perp; mvs = 0.5f; }
         if (mv.x == perp.x && mv.y == perp.y && !mounted && body_blocked(a, (Vector2){a->pos.x + perp.x * 9, a->pos.y + perp.y * 9})) { a->strafeDir = -a->strafeDir; a->strafeT = frange(1.1f, 2.6f); mv = (Vector2){-perp.x, -perp.y}; }
+        // a convoy whips around you close, all one way, with the men in back shooting; then they pile out
+        if ((a->flags & AF_CONVOY) && a->drive >= 0) {
+            Vector2 orbit = {-to.y, to.x};
+            float k = clampf((dist - 95) / 50, -1, 1);
+            mv = Vector2Normalize((Vector2){orbit.x + to.x * k, orbit.y + to.y * k});
+            mvs = 1;
+            a->convT += dt;
+            bool slowTarget = P.veh < 0 || veh[P.veh].spd < 70;
+            if (a->convT > 6 + (float)((a - act) % 4) && dist < 210 && slowTarget) {
+                Vehicle *cv = &veh[a->drive];
+                cv->spd *= 0.3f;
+                if (cv->pass >= 0) { Actor *pa = &act[cv->pass]; passenger_exit(pa); pa->state = AS_FIGHT; pa->reactT = 0.4f; }
+                driver_exit(a);
+                a->state = AS_FIGHT; a->reactT = 0.4f;
+                static float toldT;
+                if (gtime - toldT > 20) { toldT = gtime; ui_msg("The lawmen pile out of their motors!"); }
+                return;
+            }
+        }
     }
     if (a->stun > 0 || a->roped > 0) mv = (Vector2){0, 0};
     Vector2 before = a->pos;
@@ -753,7 +787,7 @@ static void spawn_town_horses(int ti) {
     if (!t->stableX) return;
     int n = 0;
     for (int br = 1; br < NBREED && n < 4; br++) {
-        if (!BREED[br].price || BREED[br].tier > t->tier + (ti == TN_PERDITION)) continue;
+        if (!BREED[br].price || BREED[br].tier > t->tier + (ti == TN_PERDITION || ti == TN_CALAVERA)) continue;
         if (BREED[br].tier < t->tier - 1) continue;
         int h = horse_spawn(br, (Vector2){(t->stableX - 2 + n * 2 - 1) * TILE + 8.f, (t->stableY - 3 - (n & 1)) * TILE + 8.f}, HO_SALE);
         if (h >= 0) horses[h].town = (short)ti;
@@ -793,7 +827,7 @@ void spawns_update(void) {
         s->actor = (short)ai;
         if (s->flags & SF_SIT) a->state = AS_SIT;
         if (s->type == AT_SHERIFF) snprintf(a->name, sizeof a->name, "%s", s->town == TN_GULCH ? "Sheriff Holt" : "Sheriff");
-        if (s->town == TN_PERDITION && a->faction == FA_CIV) a->flags |= AF_ARMED;
+        if ((s->town == TN_PERDITION || s->town == TN_CALAVERA) && a->faction == FA_CIV) a->flags |= AF_ARMED;
         if (s->bounty >= 0) {
             Bounty *b = &bounties[s->bounty];
             if (b->spawn0 == i) {
