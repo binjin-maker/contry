@@ -127,11 +127,13 @@ void save_write(void) {
     unsigned hb = 0, tb = 0, pb = 0;
     for (int i = 0; i < NHEIST; i++) if (G.heistDone[i]) hb |= 1u << i;
     for (int i = 0; i < NTOWN; i++) if (towns[i].found) tb |= 1u << i;
-    unsigned pb2 = 0, pb3 = 0;
+    unsigned pb2 = 0, pb3 = 0, pb4 = 0;
     for (int i = 0; i < npoi && i < 32; i++) if (pois[i].found) pb |= 1u << i;
     for (int i = 32; i < npoi && i < 64; i++) if (pois[i].found) pb2 |= 1u << (i - 32);
     for (int i = 64; i < npoi && i < 96; i++) if (pois[i].found) pb3 |= 1u << (i - 64);
-    fprintf(f, "heistbits=%u\ntownbits=%u\npoibits=%u\npoibits2=%u\npoibits3=%u\n", hb, tb, pb, pb2, pb3);
+    for (int i = 96; i < npoi && i < 128; i++) if (pois[i].found) pb4 |= 1u << (i - 96);
+    fprintf(f, "heistbits=%u\ntownbits=%u\npoibits=%u\npoibits2=%u\npoibits3=%u\npoibits4=%u\n", hb, tb, pb, pb2, pb3, pb4);
+    fprintf(f, "contracts=%d,%d\n", G.contract[0], G.contract[1]);
     for (int i = 0; i < MAX_BOUNTY; i++) {
         Bounty *b = &bounties[i];
         if (b->state == BS_NONE) continue;
@@ -209,6 +211,7 @@ bool save_read(void) {
         else if (!strcmp(line, "kills")) G.kills = iv;
         else if (!strcmp(line, "captures")) G.captures = iv;
         else if (!strcmp(line, "heists")) G.heists = iv;
+        else if (!strcmp(line, "contracts")) { int a_ = 0, b_ = 0; sscanf(v, "%d,%d", &a_, &b_); G.contract[0] = (unsigned char)(a_ < 0 ? 0 : a_ > 3 ? 3 : a_); G.contract[1] = (unsigned char)(b_ < 0 ? 0 : b_ > 2 ? 2 : b_); }
         else if (!strcmp(line, "price")) G.bounty = fv;
         else if (!strcmp(line, "hints")) G.hints = (unsigned)strtoul(v, NULL, 10);
         else if (!strcmp(line, "playtime")) G.playTime = fv;
@@ -221,6 +224,7 @@ bool save_read(void) {
         else if (!strcmp(line, "poibits")) { unsigned u = (unsigned)strtoul(v, NULL, 10); for (int i = 0; i < npoi && i < 32; i++) pois[i].found = (u >> i) & 1; }
         else if (!strcmp(line, "poibits2")) { unsigned u = (unsigned)strtoul(v, NULL, 10); for (int i = 32; i < npoi && i < 64; i++) pois[i].found = (u >> (i - 32)) & 1; }
         else if (!strcmp(line, "poibits3")) { unsigned u = (unsigned)strtoul(v, NULL, 10); for (int i = 64; i < npoi && i < 96; i++) pois[i].found = (u >> (i - 64)) & 1; }
+        else if (!strcmp(line, "poibits4")) { unsigned u = (unsigned)strtoul(v, NULL, 10); for (int i = 96; i < npoi && i < 128; i++) pois[i].found = (u >> (i - 96)) & 1; }
         else if (!strcmp(line, "bounty")) {
             int i = 0, st = 0, tier = 0, town = 0, poi = 0, story = 0, spr_ = 0, rew = 0;
             float pd = 0;

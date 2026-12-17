@@ -185,7 +185,7 @@ static int place_cue(void) {
     }
     if (G.state == ST_PLAY && ui_resting()) return CUE_CAMP;
     if (P.campOn && vdist(P.pos, P.camp) < 64) return CUE_CAMP;
-    static const float RAD[] = {[PO_CAMP] = 20, [PO_BIGCAMP] = 24, [PO_RANCH] = 17, [PO_GHOST] = 24, [PO_MISSION] = 25, [PO_DEPOT] = 22, [PO_MINE] = 22, [PO_SALT] = 24, [PO_OASIS] = 13, [PO_ROOST] = 32, [PO_REST] = 9, [PO_HORSES] = 18, [PO_CAVE] = 10, [PO_HIDEOUT] = 18};
+    static const float RAD[] = {[PO_CAMP] = 20, [PO_BIGCAMP] = 24, [PO_RANCH] = 17, [PO_GHOST] = 24, [PO_MISSION] = 25, [PO_DEPOT] = 22, [PO_MINE] = 22, [PO_SALT] = 24, [PO_OASIS] = 13, [PO_ROOST] = 32, [PO_REST] = 9, [PO_HORSES] = 18, [PO_CAVE] = 10, [PO_HIDEOUT] = 18, [PO_RUINS] = 20, [PO_LOOKOUT] = 10};
     int best = -1;
     float bd = 1e9f;
     for (int i = 0; i < npoi; i++) {
@@ -209,7 +209,8 @@ static int place_cue(void) {
     }
     if (G.curTown >= 0 && G.curTown < NTOWN) {
         static const int TC[NTOWN] = {[TN_GULCH] = CUE_T_DRY, [TN_COPPER] = CUE_T_COP, [TN_LAZARO] = CUE_T_SAN, [TN_PERDITION] = CUE_T_PER, [TN_FORT] = CUE_T_FORT, [TN_HOLE] = CUE_T_PER, [TN_CALAVERA] = CUE_T_SAN,
-                                      [TN_RUNNERS] = CUE_T_DRY, [TN_BONANZA] = CUE_T_COP, [TN_ELK] = CUE_T_DRY, [TN_TIMBER] = CUE_T_FORT, [TN_HELLGATE] = CUE_T_PER, [TN_RIMROCK] = CUE_T_SAN, [TN_COLDWATER] = CUE_T_DRY};
+                                      [TN_RUNNERS] = CUE_T_DRY, [TN_BONANZA] = CUE_T_COP, [TN_ELK] = CUE_T_DRY, [TN_TIMBER] = CUE_T_FORT, [TN_HELLGATE] = CUE_T_PER, [TN_RIMROCK] = CUE_T_SAN, [TN_COLDWATER] = CUE_T_DRY,
+                                      [TN_VERMILION] = CUE_T_FORT, [TN_HAVASU] = CUE_T_SAN, [TN_KAIBAB] = CUE_T_FORT, [TN_MIRAGE] = CUE_T_PER};
         return TC[G.curTown];
     }
     return -1;
@@ -217,7 +218,8 @@ static int place_cue(void) {
 
 static int country_cue(void) {
     static const int RC[NREG] = {CUE_FRONTIER, CUE_FRONTIER, CUE_FRONTIER, CUE_HILLS, CUE_DESERT, CUE_SOUTH, CUE_HILLS, CUE_DESERT, CUE_BADLANDS, CUE_MESA, CUE_SOUTH,
-                                 CUE_DESERT, CUE_DESERT, CUE_DESERT, CUE_NIGHT, CUE_FRONTIER, CUE_FRONTIER, CUE_HILLS, CUE_BADLANDS, CUE_HILLS, CUE_MESA, CUE_FRONTIER, CUE_MESA};
+                                 CUE_DESERT, CUE_DESERT, CUE_DESERT, CUE_NIGHT, CUE_FRONTIER, CUE_FRONTIER, CUE_HILLS, CUE_BADLANDS, CUE_HILLS, CUE_MESA, CUE_FRONTIER, CUE_MESA,
+                                 CUE_HILLS, CUE_MESA, CUE_MESA, CUE_BADLANDS, CUE_SOUTH, CUE_BADLANDS, CUE_MESA, CUE_MESA, CUE_BADLANDS, CUE_DESERT, CUE_DESERT};
     int r = region_index(P.pos);
     int c = r >= 0 && r < NREG ? RC[r] : CUE_FRONTIER;
     bool night = G.clock < 5.5f || G.clock > 19.5f;

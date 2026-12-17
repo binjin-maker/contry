@@ -24,6 +24,8 @@ Town towns[NTOWN] = {
     // 1.13.0: Runner's Canyon, the North and the Back Country (the first two are placed by the canyon's shape)
     {"Runner's Rest", 0, 0, 30, 3, 0}, {"Bonanza City", 0, 0, 46, 5, 0}, {"Elk Creek", WX(190), 370, 34, 4, 0}, {"Timberline", WX(700), 196, 36, 5, 0},
     {"Hellgate", WX(380), 116, 32, 5, 1}, {"Rimrock", 210, WY(300), 34, 4, 0}, {"Coldwater", 120, WY(520), 28, 4, 0},
+    // 1.15.0: the Grand Canyon's south rim, its blue-green springs and its north rim lodge, and the dunes' one town
+    {"Vermilion", 372, 1728, 34, 5, 0}, {"Havasu Springs", 66, 1070, 26, 5, 0}, {"Kaibab Lodge", 344, 262, 30, 5, 0}, {"Mirage", 1236, 1478, 30, 4, 0},
 };
 
 static const struct { const char *name; short x, y; unsigned char kind, tier, story; } POIDEF[] = {
@@ -70,6 +72,10 @@ static const struct { const char *name; short x, y; unsigned char tier; } REG[] 
     {"Runner's Canyon", 830, 1720, 3}, {"The Sandsea", 960, 1260, 4}, {"Runner's Canyon", 900, 820, 4}, {"Goldmine Pass", 580, 1300, 4},
     {"Bonanza Valley", 900, 480, 4}, {"Elk Creek Country", 640, 380, 4}, {"The Timberlands", 1150, 200, 5}, {"Hellgate Hills", 820, 110, 5}, {"Black Lake", 760, 290, 4},
     {"Rimrock Valley", 210, 2220, 4}, {"Coldwater Flats", 130, 2440, 3}, {"The Crags", 310, 2030, 5},
+    // 1.15.0: the Grand Canyon, north to south, and the dunes
+    {"Kaibab Plateau", 360, 280, 5}, {"Thunder River", 140, 200, 5}, {"Marble Canyon", 270, 600, 5}, {"The Inner Gorge", 190, 900, 5},
+    {"Havasu Canyon", 70, 1060, 5}, {"Granite Rapids", 200, 1250, 5}, {"Bright Angel", 290, 1460, 5}, {"The South Rim", 370, 1690, 5}, {"Hermit Basin", 130, 1800, 5},
+    {"The Mirage Dunes", 1220, 1450, 4}, {"Glass Flats", 1220, 1780, 4},
 };
 _Static_assert(sizeof REG / sizeof REG[0] == NREG, "one entry per region");
 
@@ -169,6 +175,8 @@ static int civ_type(int town) {
     if (town == TN_LAZARO) return L[wr() % 8];
     if (town == TN_PERDITION || town == TN_HOLE || town == TN_HELLGATE) return Pd[wr() % 6];
     if (town == TN_RIMROCK || town == TN_COLDWATER) { static const unsigned char B[] = {AT_MAN3, AT_MAN1, AT_WOMAN2, AT_MINER, AT_MAN4, AT_WOMAN1, AT_VAQUERO}; return B[wr() % 7]; }
+    if (town == TN_VERMILION || town == TN_HAVASU || town == TN_KAIBAB) { static const unsigned char G[] = {AT_MINER, AT_MAN3, AT_MAN1, AT_WOMAN2, AT_MINER, AT_MAN4, AT_WOMAN1, AT_RICH}; return G[wr() % 8]; }
+    if (town == TN_MIRAGE) { static const unsigned char D[] = {AT_VAQUERO, AT_SENORA, AT_MAN5, AT_MINER, AT_MAN3, AT_WOMAN3}; return D[wr() % 6]; }
     if (town == TN_CALAVERA) return wr() % 2 ? L[wr() % 8] : Pd[wr() % 6];
     if (town == TN_COPPER && wr() % 3 == 0) return AT_MINER;
     return A[wr() % 10];
@@ -361,7 +369,7 @@ static void gen_town(int ti, const int *rowA, int nA, const int *rowB, int nB, i
     street_furniture(ti, x0, x1, cy, by, !t->lawless);
     // houses in a loose ring
     static const int HK[3][3] = {{BK_HOUSEA, BK_HOUSEB, BK_HOUSEC}, {BK_ADOBEA, BK_ADOBEB, BK_ADOBEA}, {BK_CABIN, BK_HOUSEA, BK_CABIN}};
-    int set = ti == TN_LAZARO || ti == TN_CALAVERA ? 1 : (ti == TN_PERDITION || ti == TN_HOLE || ti == TN_HELLGATE) ? 2 : 0, placed = 0;
+    int set = ti == TN_LAZARO || ti == TN_CALAVERA || ti == TN_MIRAGE || ti == TN_HAVASU ? 1 : (ti == TN_PERDITION || ti == TN_HOLE || ti == TN_HELLGATE || ti == TN_KAIBAB) ? 2 : 0, placed = 0;
     for (int tries = 0; tries < 200 && placed < 6; tries++) {
         int k = HK[set][wr() % 3];
         const BldDef *d = &BLD[k];
@@ -389,7 +397,8 @@ static void gen_town(int ti, const int *rowA, int nA, const int *rowB, int nB, i
     for (int i = 0; i < nciv; i++) add_spawn(civ_type(ti), cx + wri(-half, half), cy + wri(0, 2), -1, ti, 255, 0, SF_WANDER);
     // a few more faces (placed without touching the world's dice, so the map stays as it was)
     static const short MORE[NTOWN][4] = {{AT_MAN2, AT_WOMAN1, AT_MAN4, AT_WOMAN3}, {AT_MINER, AT_MAN1, AT_WOMAN2, AT_MINER}, {AT_VAQUERO, AT_SENORA, AT_MAN3, AT_SENORA}, {AT_MAN5, AT_MAN3, AT_MAN1, AT_WOMAN4}, {AT_MAN2, AT_WOMAN1, AT_MAN4, AT_MAN5}, {AT_MAN5, AT_MAN3, AT_VAQUERO, AT_MAN2}, {AT_VAQUERO, AT_SENORA, AT_MAN5, AT_VAQUERO},
-                                         {AT_MINER, AT_MAN3, AT_WOMAN2, AT_MAN5}, {AT_RICH, AT_WOMAN1, AT_RICH, AT_WOMAN4}, {AT_MAN1, AT_WOMAN2, AT_MAN2, AT_WOMAN1}, {AT_MAN3, AT_MAN4, AT_MINER, AT_WOMAN3}, {AT_MAN5, AT_MAN3, AT_MINER, AT_MAN2}, {AT_MAN3, AT_WOMAN2, AT_MINER, AT_WOMAN4}, {AT_MAN1, AT_WOMAN3, AT_MAN4, AT_WOMAN2}};
+                                         {AT_MINER, AT_MAN3, AT_WOMAN2, AT_MAN5}, {AT_RICH, AT_WOMAN1, AT_RICH, AT_WOMAN4}, {AT_MAN1, AT_WOMAN2, AT_MAN2, AT_WOMAN1}, {AT_MAN3, AT_MAN4, AT_MINER, AT_WOMAN3}, {AT_MAN5, AT_MAN3, AT_MINER, AT_MAN2}, {AT_MAN3, AT_WOMAN2, AT_MINER, AT_WOMAN4}, {AT_MAN1, AT_WOMAN3, AT_MAN4, AT_WOMAN2},
+                                         {AT_MINER, AT_RICH, AT_WOMAN2, AT_MAN3}, {AT_MAN1, AT_WOMAN4, AT_MINER, AT_WOMAN1}, {AT_MAN4, AT_MAN3, AT_MINER, AT_WOMAN2}, {AT_VAQUERO, AT_SENORA, AT_MAN5, AT_WOMAN3}};
     for (int i = 0; i < 4; i++) {
         unsigned hv = (unsigned)(ti * 7919 + i * 104729 + 12345) * 2654435761u;
         add_spawn(MORE[ti][i], cx - half + (int)((hv >> 8) % (unsigned)(2 * half + 1)), cy + (int)((hv >> 20) % 3), -1, ti, 255, 0, SF_WANDER);
@@ -582,6 +591,38 @@ static void build_poi(Poi *p, int pi, int i) {
             gang(pi, cx, cy, p->tier, true, 9);
         } break;
         case PO_CAVE: break;
+        case PO_RUINS: {
+            // stone houses built in under an overhang a thousand years ago, a round kiva out front; outlaws sleep in them now
+            disc(cx, cy, 14, T_DIRT, TF_KEEP, 300 + i);
+            for (int y = cy - 17; y <= cy - 9; y++) for (int x = cx - 17; x <= cx + 17; x++) if (inb(x, y) && !bldAt[y][x]) { wal[y][x] = W_CLIFF; obj[y][x] = 0; ter[y][x] = T_ROCK; }
+            for (int r = 0; r < 4; r++) {
+                int rx0 = cx - 15 + r * 8, ry0 = cy - 8, rx1 = rx0 + 6, ry1 = cy - 3;
+                for (int y = ry0; y <= ry1; y++) for (int x = rx0; x <= rx1; x++) { wal[y][x] = 0; obj[y][x] = 0; ter[y][x] = T_DIRT; tfl[y][x] |= TF_KEEP; }
+                for (int x = rx0; x <= rx1; x++) if (x != rx0 + 3) wal[ry1][x] = W_ADOBE;
+                for (int y = ry0; y <= ry1; y++) { wal[y][rx0] = W_ADOBE; wal[y][rx1] = W_ADOBE; }
+                put(rx0 + 1, ry0 + 1, PR_POT); put(rx1 - 1, ry0 + 2, r & 1 ? PR_POT : PR_BEDROLL);
+                if (r == 1) put(rx0 + 3, ry0 + 1, PR_CHEST);
+                if (r == 3) put(rx0 + 3, ry0 + 1, PR_STRONGBOX);
+            }
+            // the kiva: a ring of stone with its ladder sticking out of the roof hole
+            for (int y = cy + 1; y <= cy + 9; y++)
+                for (int x = cx - 5; x <= cx + 5; x++) {
+                    float d = hypotf((float)(x - cx), (y - (cy + 5)) * 1.2f);
+                    if (d > 3.6f && d < 4.7f && !(y > cy + 7 && abs(x - cx) < 2)) wal[y][x] = W_ADOBE;
+                }
+            put(cx, cy + 5, PR_FIREPIT); put(cx + 1, cy + 4, PR_LADDER);
+            put(cx - 9, cy - 1, PR_LADDER); put(cx + 7, cy - 1, PR_LADDER);
+            put(cx - 12, cy + 2, PR_POT); put(cx + 11, cy + 3, PR_POT); put(cx + 9, cy + 6, PR_CAMPFIRE); put(cx - 9, cy + 6, PR_BEDROLL);
+            gang(pi, cx, cy + 3, p->tier, true, 9);
+        } break;
+        case PO_LOOKOUT: {
+            // a point on the rim: a low stone wall along the edge, a surveyor's telescope looking out, and a cairn
+            disc(cx, cy, 6, T_ROCK, TF_KEEP, 300 + i);
+            int sd = zone_of(cx, cy) == Z_GRAND ? (cx > grand_river_x((float)cy) ? -1 : 1) : 0;   // which way the canyon lies
+            if (sd) for (int y = cy - 5; y <= cy + 5; y++) { int x = cx + sd * 6; if (inb(x, y) && !bldAt[y][x] && !wal[y][x]) { obj[y][x] = 0; put(x, y, PR_FENCE_V); } }
+            else for (int x = cx - 6; x <= cx + 6; x++) { obj[cy - 5][x] = 0; put(x, cy - 5, PR_FENCE_H); }
+            put(cx + sd * 4, cy - 1, PR_SCOPE); put(cx - sd * 2, cy - 3, PR_CAIRN); put(cx - sd * 3, cy + 3, PR_FLAG); put(cx - sd * 4, cy, PR_SIGNPOST);
+        } break;
         }
 }
 
@@ -703,7 +744,7 @@ static void scatter(int x0, int y0, int x1, int y1) {
             if (wal[y][x] || obj[y][x] || (tfl[y][x] & (TF_KEEP | TF_ROAD | TF_RAIL | TF_INSIDE)) || bldAt[y][x]) continue;
             int t = ter[y][x];
             int zn = zone_of(x, y);
-            if (t >= T_GRASS || zn == Z_NORTH || zn == Z_BACK) { scatter_zone(x, y); continue; }
+            if (t >= T_GRASS || zn == Z_NORTH || zn == Z_BACK || zn == Z_GRAND || zn == Z_DUNES) { scatter_zone(x, y); continue; }
             if (t > T_ROAD) continue;
             float r = h2(LX(x), LY(y), 101), r2 = h2(LX(x), LY(y), 202);
             float dens = 0.35f + 1.5f * vnoise(LX(x) / 13.f, LY(y) / 13.f, 303);
@@ -778,7 +819,9 @@ static void gen_map_texture(void) {
             Color c = TC[ter[y][x]];
             if (wal[y][x] == W_CLIFF) {
                 bool edge = y + 1 < MAP_H && wal[y + 1][x] != W_CLIFF;
-                if (y < WEST_Y) c = edge ? rgba(70, 66, 80, 255) : (y > 0 && wal[y - 1][x] != W_CLIFF) ? rgba(184, 180, 194, 255) : rgba(132, 128, 144, 255);
+                int zz = zone_of(x, y);
+                if (zz == Z_GRAND) c = edge ? rgba(120, 52, 38, 255) : (y > 0 && wal[y - 1][x] != W_CLIFF) ? rgba(236, 210, 160, 255) : ((y / 3) & 1) ? rgba(204, 120, 78, 255) : rgba(176, 92, 62, 255);
+                else if (y < WEST_Y && zz != Z_DUNES) c = edge ? rgba(70, 66, 80, 255) : (y > 0 && wal[y - 1][x] != W_CLIFF) ? rgba(184, 180, 194, 255) : rgba(132, 128, 144, 255);
                 else c = edge ? rgba(108, 54, 44, 255) : (y > 0 && wal[y - 1][x] != W_CLIFF) ? rgba(226, 150, 108, 255) : rgba(178, 104, 76, 255);
             } else if (bldAt[y][x]) c = rgba(96, 60, 44, 255);
             else if (wal[y][x] && y == roostGateY && x >= roostGateX && x < roostGateX + 3) c = rgba(232, 178, 42, 255);   // the barred gate
@@ -1215,6 +1258,7 @@ static void coach_routes(void) {
 int zone_of(int x, int y) {
     if (y >= WEST_Y) return x >= WEST_X ? Z_WEST : Z_BACK;
     if (x < WEST_X) return Z_WILD;
+    if (y >= DUNE_Y0 && y < DUNE_Y1 && x >= DUNE_X0) return Z_DUNES;
     return y >= BAND_Y ? Z_BAND : Z_NORTH;
 }
 
@@ -1436,6 +1480,7 @@ static void north_tile(int x, int y, unsigned char *solid) {
     float edge;
     bool open = canyon_open(x, y, &edge);
     *solid = !open && (e < 4 || fbm(nx / 30.f, ny / 30.f, 611) + b > 0.71f);
+    if (ell(nx, ny, 0, 215, 31, 36) + (vnoise(nx / 5.f, ny / 5.f, 613) - 0.5f) * 0.3f < 1) *solid = 1;
     float n1 = fbm(nx / 34.f, ny / 34.f, 623), n2 = fbm(nx / 18.f, ny / 18.f, 641), n3 = vnoise(nx / 6.f, ny / 6.f, 657), n4 = fbm(nx / 70.f, ny / 70.f, 671);
     int t = T_GRASS;
     if (n4 > 0.55f && n2 > 0.38f) t = T_PINE;
@@ -1479,11 +1524,129 @@ static void back_tile(int x, int y, unsigned char *solid) {
     ter[y][x] = (unsigned char)t;
 }
 
+
+// ---------------------------------------------------------------- 1.15.0: the Grand Canyon
+// A river winds down the middle of the far west, deep in an inner gorge. Above it the canyon climbs in steps: a broad
+// terrace, the red wall, the upper canyon full of buttes and temples, and the rim, each step a band of cliff with gaps
+// where the trails go down. Side canyons cut through every band from the river to the rim. Pine forest on the north
+// rim, juniper and scrub on the south.
+static const short GRV[][2] = {{150, -80}, {150, 40}, {165, 170}, {215, 320}, {280, 470}, {290, 610}, {240, 770}, {175, 940}, {150, 1110},
+                               {195, 1280}, {270, 1440}, {285, 1600}, {225, 1750}, {185, 1860}, {180, 2000}};
+#define NGRV (int)(sizeof GRV / sizeof GRV[0])
+float grand_river_x(float y) {
+    int i = 1;
+    while (i < NGRV - 3 && GRV[i + 1][1] <= y) i++;
+    float y1 = GRV[i][1], y2 = GRV[i + 1][1];
+    float t = clampf((y - y1) / (y2 - y1), 0, 1), t2 = t * t, t3 = t2 * t;
+    float p0 = GRV[i - 1][0], p1 = GRV[i][0], p2 = GRV[i + 1][0], p3 = GRV[i + 2][0];
+    float x = 0.5f * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+    return x + 5 * sinf(y / 23.f);
+}
+// side canyons: where on the river they start, which side they climb, how far
+static const short GSC[][3] = {{120, 1, 150}, {240, -1, 150}, {390, 1, 140}, {520, -1, 80}, {660, 1, 150}, {820, -1, 150}, {980, 1, 90},
+                               {1060, -1, 160}, {1180, 1, 150}, {1330, -1, 150}, {1480, 1, 85}, {1620, -1, 150}, {1760, 1, 150}, {1850, -1, 90}};
+#define NGSC (int)(sizeof GSC / sizeof GSC[0])
+static bool grand_side(int x, int y, float rx, float *depth) {
+    float s = x - rx, d = fabsf(s);
+    for (int k = 0; k < NGSC; k++) {
+        if ((s > 0) != (GSC[k][1] > 0) || d > GSC[k][2]) continue;
+        float cy = GSC[k][0] + 16 * sinf(d / 23.f + k) + 8 * sinf(d / 9.f + k * 2);
+        float w = 4.5f + 3.5f * vnoise(d / 14.f, k * 3.1f, 3301) - (d > GSC[k][2] - 20 ? (d - (GSC[k][2] - 20)) * 0.18f : 0);
+        if (fabsf(y - cy) < w) { if (depth) *depth = d; return true; }
+    }
+    return false;
+}
+// Havasu: a side-canyon basin of blue-green pools under a waterfall
+#define HAV_X 66
+#define HAV_Y 1066
+static bool grand_havasu(int x, int y) { return ell(x, y, HAV_X, HAV_Y, 46, 32) + (vnoise(x / 6.f, y / 6.f, 3311) - 0.5f) * 0.3f < 1; }
+static bool grand_pool(int x, int y) {
+    return ell(x, y, HAV_X - 22, HAV_Y - 14, 9, 5) + (vnoise(x / 3.f, y / 3.f, 3313) - 0.5f) * 0.4f < 1 ||
+           ell(x, y, HAV_X + 20, HAV_Y - 18, 8, 4.5f) + (vnoise(x / 3.f, y / 3.f, 3317) - 0.5f) * 0.4f < 1 ||
+           ell(x, y, HAV_X - 30, HAV_Y + 12, 7, 4) + (vnoise(x / 3.f, y / 3.f, 3319) - 0.5f) * 0.4f < 1;
+}
+
+// where the steps fall on a row, on one side: the inner gorge's wall, the red wall, the rim
+static void grand_steps(float y, int side, float *g1, float *r1, float *rim) {
+    *g1 = 9 + 5 * vnoise(y / 40.f, side * 17 + 3, 3061);
+    *r1 = *g1 + 4 + 22 + 18 * vnoise(y / 60.f, side * 31 + 5, 3071);
+    *rim = *r1 + 5 + 40 + 30 * vnoise(y / 80.f, side * 41 + 7, 3081);
+}
+#define GRAND_LAKE_Y 1890
+static void grand_tile(int x, int y, unsigned char *solid) {
+    int e = x < y ? x : y;
+    if (WEST_X - 1 - x < e) e = WEST_X - 1 - x;
+    if (WEST_Y - 1 - y < e) e = WEST_Y - 1 - y;
+    float rx = grand_river_x((float)y), s = x - rx, d = fabsf(s);
+    int side = s > 0 ? 1 : 0;
+    float n1 = fbm(x / 30.f, y / 30.f, 3021), n2 = fbm(x / 14.f, y / 14.f, 3031), n3 = vnoise(x / 5.f, y / 5.f, 3041);
+    float rw = 2.2f + 1.4f * vnoise(y / 9.f, 11, 3051);
+    float g1, r1, rim;
+    grand_steps((float)y, side, &g1, &r1, &rim);
+    bool sideC = grand_side(x, y, rx, NULL);
+    int t = T_HARD;
+    bool wall = false;
+    if (d < rw) t = T_WATER;
+    else if (d < rw + 3) t = T_SAND;
+    else if (d < g1) t = d < rw + 6 && n3 > 0.45f ? T_SCRUB : n2 > 0.6f ? T_ROCK : T_HARD;
+    else if (d < g1 + 4) { wall = vnoise(y / 26.f, side * 7 + 1, 3091) < 0.74f; t = T_ROCK; }
+    else if (d < r1) { t = n1 > 0.56f ? T_ROCK : n3 > 0.62f ? T_SCRUB : T_HARD; wall = fbm(x / 12.f, y / 12.f, 3101) > 0.72f; }
+    else if (d < r1 + 5) { wall = vnoise(y / 26.f, side * 7 + 2, 3091) < 0.74f; t = T_ROCK; }
+    else if (d < rim) { t = n2 > 0.48f ? T_ROCK : T_HARD; wall = fbm(x / 18.f, y / 18.f, 3111) > 0.56f; }
+    else if (d < rim + 5) { wall = vnoise(y / 26.f, side * 7 + 3, 3091) < 0.76f; t = T_ROCK; }
+    else {
+        // the rims: pine on the north, juniper and scrub in the middle, desert in the south
+        float north = clampf((700 - y) / 250.f, 0, 1) + (n1 - 0.5f) * 0.3f;
+        if (north > 0.5f) t = n2 > 0.55f ? T_PINE : n3 > 0.3f ? T_GRASS : T_DIRT;
+        else if (y < 1500) t = n1 > 0.52f ? T_SCRUB : n2 > 0.6f ? T_ROCK : T_DIRT;
+        else t = n1 > 0.58f ? T_SCRUB : n2 > 0.55f ? T_SAND : T_HARD;
+        wall = fbm(x / 24.f, y / 24.f, 3121) > 0.74f;
+    }
+    // the fords: sandbars where the river runs shallow
+    static const short FORD[] = {300, 700, 1100, 1500, 1800};
+    if (t == T_WATER) for (int k = 0; k < 5; k++) if (fabsf((float)(y - FORD[k])) < 2.6f) t = T_SAND;
+    if (sideC && t != T_WATER) {
+        wall = false;
+        t = n3 > 0.55f ? T_SAND : T_HARD;
+        if (d > rim) t = n1 > 0.5f ? T_SCRUB : T_HARD;
+    }
+    if (grand_havasu(x, y)) { wall = false; t = n3 > 0.4f ? T_GRASS : T_SCRUB; if (grand_pool(x, y)) t = T_WATER; }
+    // the river ends in a lake under the south wall and sinks into the rock
+    float lk = ell(x, y, grand_river_x(GRAND_LAKE_Y), GRAND_LAKE_Y, 22, 13) + (n3 - 0.5f) * 0.3f;
+    if (lk < 1) { t = T_WATER; wall = false; }
+    else if (lk < 1.5f && !wall) t = n3 > 0.5f ? T_SAND : T_SCRUB;
+    else if (t == T_WATER && y > GRAND_LAKE_Y) { t = T_ROCK; wall = true; }
+    // the Kaibab caverns' mountain, and the edges of the country
+    if (x >= 398 && y >= 110 && y <= 330) wall = true;
+    if (e < 5 || (y >= 600 && x > 425) || (y < 640 && x > 441)) wall = true;
+    *solid = wall && t != T_WATER;
+    ter[y][x] = (unsigned char)(*solid ? T_ROCK : t);
+}
+
+// ---------------------------------------------------------------- 1.15.0: the dunes east of Runner's Rest
+// A little sea of sand behind the canyon's east wall: big dunes, rock islands, a few wells. Camps, mostly.
+static void dune_tile(int x, int y, unsigned char *solid) {
+    int ex = x - DUNE_X0, ey = y - DUNE_Y0;
+    int e = ex < ey ? ex : ey;
+    if (MAP_W - 1 - x < e) e = MAP_W - 1 - x;
+    if (DUNE_Y1 - 1 - y < e) e = DUNE_Y1 - 1 - y;
+    float n1 = fbm(x / 22.f, y / 22.f, 3501), n2 = fbm(x / 11.f, y / 11.f, 3511), n3 = vnoise(x / 5.f, y / 5.f, 3521);
+    float e2 = e + (fbm(x / 10.f, y / 10.f, 3541) - 0.5f) * 18;
+    float b = e2 < 14 ? (14 - e2) * 0.08f : 0;
+    *solid = e < 2 || e2 < 4 || fbm(x / 18.f, y / 18.f, 3531) + b > 0.68f;
+    int t = n1 > 0.44f ? T_DUNE : n2 > 0.62f ? T_HARD : T_SAND;
+    if (ell(x, y, 1190, 1600, 40, 26) + (n3 - 0.5f) * 0.3f < 1) t = T_SALT;
+    if (*solid) t = T_ROCK;
+    ter[y][x] = (unsigned char)t;
+}
+
 static void zone_terrain(int x, int y, unsigned char *solid) {
     int z = zone_of(x, y);
     tvar[y][x] = (unsigned char)(h2(x + 7777, y + 3333, 5) * 255);
     if (z == Z_NORTH) { north_tile(x, y, solid); return; }
     if (z == Z_BACK) { back_tile(x, y, solid); return; }
+    if (z == Z_GRAND) { grand_tile(x, y, solid); return; }
+    if (z == Z_DUNES) { dune_tile(x, y, solid); return; }
     *solid = 1;
     ter[y][x] = T_ROCK;
     float edge;
@@ -1529,7 +1692,8 @@ static void cave_tunnel(Vector2 a, Vector2 b, float w, unsigned seed) {
 }
 
 typedef struct { float x, y, rx, ry; unsigned char kind; } Chamber;   // kind: 0 plain, 1 lake, 2 hideout, 3 crystal hall, 4 treasure
-#define MAX_CH 64
+#define MAX_CH 96
+static void cave_dress(int i0, int i1);
 static Chamber cham[MAX_CH];
 static int ncham;
 
@@ -1581,8 +1745,12 @@ static void gen_caves(void) {
             if (hypotf(cham[o].x - x, cham[o].y - y) < 160) cave_tunnel((Vector2){cham[o].x, cham[o].y}, (Vector2){c.x, c.y}, 2.4f, 1800 + k);
         }
     }
-    // underground lakes, crystals, stalagmites and the odd chest
-    for (int i = 0; i < ncham; i++) {
+    cave_dress(0, ncham);
+}
+
+// underground lakes, crystals, stalagmites and the odd chest
+static void cave_dress(int i0, int i1) {
+    for (int i = i0; i < i1; i++) {
         Chamber *c = &cham[i];
         if (c->kind == 1)
             for (int y = (int)(c->y - c->ry); y <= (int)(c->y + c->ry); y++)
@@ -1677,6 +1845,44 @@ static void scatter_zone(int x, int y) {
         case T_HARD: case T_DIRT: if (r2 < 0.04f) d = 1 + DC_PEB1; else if (r2 < 0.06f) d = 1 + DC_TUFT1; break;
         case T_ROAD: if (r2 < 0.03f) d = 1 + DC_HOOF; break;
         }
+    } else if (z == Z_GRAND) {
+        // the canyon: hoodoos and boulders on the red rock, agave and barrel cactus on the terraces, cottonwood and
+        // tamarisk by the water, juniper and pinyon on the south rim, ponderosa pine on the north
+        bool hav = grand_havasu(x, y);
+        switch (t) {
+        case T_HARD: if (r < 0.008f) k = PR_ROCK1; else if (r < 0.016f) k = PR_ROCK3; else if (r < 0.022f) k = PR_ROCK2; else if (r < 0.026f) k = PR_YUCCA; else if (r < 0.029f) k = PR_BARRELCAC; else if (r < 0.033f) k = PR_PEAR; else if (r < 0.04f) k = PR_SHRUB2; else if (r < 0.042f) k = PR_DEADTREE; break;
+        case T_ROCK: if (r < 0.012f) k = PR_ROCK1; else if (r < 0.022f) k = PR_ROCK3; else if (r < 0.028f) k = PR_BIGROCK; else if (r < 0.034f) k = PR_SPIRE; else if (r < 0.038f) k = PR_YUCCA; else if (r < 0.041f) k = PR_PEAR; break;
+        case T_SAND: if (r < 0.012f) k = PR_SHRUB1; else if (r < 0.02f) k = PR_SHRUB3; else if (r < 0.024f) k = PR_ROCK2; break;
+        case T_SCRUB: if (r < 0.03f) k = PR_SHRUB1; else if (r < 0.048f) k = PR_SHRUB3; else if (r < 0.06f) k = PR_MESQUITE; else if (r < 0.066f) k = PR_SPRUCE; else if (r < 0.072f) k = PR_YUCCA; else if (r < 0.075f) k = PR_PEAR; break;
+        case T_DIRT: if (r < 0.006f) k = PR_ROCK2; else if (r < 0.012f) k = PR_SHRUB2; else if (r < 0.016f) k = PR_MESQUITE; break;
+        case T_GRASS:
+            if (hav) { if (r < 0.03f) k = PR_BUSH; else if (r < 0.045f) k = PR_MESQUITE; else if (r < 0.06f) k = PR_SHRUB3; }
+            else if (r < 0.014f) k = PR_PINE; else if (r < 0.02f) k = PR_SPRUCE; else if (r < 0.032f) k = PR_BUSH; else if (r < 0.036f) k = PR_ROCK2;
+            break;
+        case T_PINE: if (r < 0.08f) k = PR_PINE; else if (r < 0.12f) k = PR_SPRUCE; else if (r < 0.14f) k = PR_BUSH; else if (r < 0.145f) k = PR_DEADTREE; break;
+        }
+        switch (t) {
+        case T_HARD: case T_ROCK: if (r2 < 0.05f) d = 1 + DC_PEB2; else if (r2 < 0.07f) d = 1 + DC_CRACK; else if (r2 < 0.073f) d = 1 + DC_SKULL; break;
+        case T_SAND: if (r2 < 0.03f) d = 1 + DC_PEB1; else if (r2 < 0.05f) d = 1 + DC_TUFT1; break;
+        case T_SCRUB: case T_GRASS: if (r2 < 0.14f) d = 1 + DC_TUFT1; else if (r2 < 0.24f) d = 1 + DC_TUFT2; else if (r2 < 0.28f) d = 1 + DC_FLOWER; break;
+        case T_PINE: if (r2 < 0.05f) d = 1 + DC_TWIG; else if (r2 < 0.08f) d = 1 + DC_TUFT1; break;
+        case T_DIRT: if (r2 < 0.03f) d = 1 + DC_PEB1; break;
+        case T_ROAD: if (r2 < 0.03f) d = 1 + DC_HOOF; break;
+        }
+    } else if (z == Z_DUNES) {
+        // the dunes: next to nothing grows; bones and the odd dead tree
+        switch (t) {
+        case T_DUNE: if (r < 0.0015f) k = PR_DEADTREE; else if (r < 0.0025f) k = PR_ROCK2; break;
+        case T_SAND: if (r < 0.006f) k = PR_SHRUB1; else if (r < 0.009f) k = PR_YUCCA; else if (r < 0.011f) k = PR_CACTUS3; else if (r < 0.014f) k = PR_ROCK2; else if (r < 0.016f) k = PR_DEADTREE; break;
+        case T_HARD: if (r < 0.008f) k = PR_ROCK1; else if (r < 0.014f) k = PR_ROCK3; else if (r < 0.018f) k = PR_DEADTREE; else if (r < 0.022f) k = PR_SHRUB2; break;
+        case T_ROCK: if (r < 0.014f) k = PR_ROCK1; else if (r < 0.024f) k = PR_ROCK3; else if (r < 0.03f) k = PR_BIGROCK; else if (r < 0.036f) k = PR_SPIRE; break;
+        }
+        switch (t) {
+        case T_DUNE: if (r2 < 0.002f) d = 1 + DC_RIBS; else if (r2 < 0.004f) d = 1 + DC_SKULL; else if (r2 < 0.008f) d = 1 + DC_BONE; break;
+        case T_SAND: if (r2 < 0.015f) d = 1 + DC_TUFT1; else if (r2 < 0.03f) d = 1 + DC_PEB1; else if (r2 < 0.034f) d = 1 + DC_BONE; break;
+        case T_HARD: case T_ROCK: if (r2 < 0.04f) d = 1 + DC_PEB2; else if (r2 < 0.06f) d = 1 + DC_CRACK; break;
+        case T_ROAD: if (r2 < 0.03f) d = 1 + DC_HOOF; break;
+        }
     } else {
         // the Back Country: juniper, rock and yucca
         switch (t) {
@@ -1696,7 +1902,7 @@ static void scatter_zone(int x, int y) {
     }
     bool nearWater = false;
     for (int dy = -3; dy <= 3 && !nearWater; dy++) for (int dx = -3; dx <= 3; dx++) if (inb(x + dx, y + dy) && ter[y + dy][x + dx] == T_WATER) { nearWater = true; break; }
-    if (nearWater && t != T_ROAD) k = r < 0.05f ? PR_BUSH : r < 0.1f ? PR_SHRUB3 : r < 0.12f ? PR_SPRUCE : 0;
+    if (nearWater && t != T_ROAD) k = r < 0.05f ? PR_BUSH : r < 0.1f ? PR_SHRUB3 : r < 0.12f ? (z == Z_GRAND || z == Z_DUNES ? PR_MESQUITE : PR_SPRUCE) : 0;
     if (k == PR_BIGROCK && (!tile_free(x + 1, y) || !tile_free(x, y - 1) || !tile_free(x + 1, y - 1) || (tfl[y][x + 1] & (TF_ROAD | TF_KEEP)))) k = PR_ROCK1;
     if (t == T_ROAD || t == T_WATER || t == T_BOARD) k = 0;
     if (k) { put(x, y, k); return; }
@@ -1756,7 +1962,7 @@ static void open_pockets(void) {
         for (int x0 = 4; x0 < MAP_W - 4; x0++) {
             if (pkSeen[y0][x0] || !nav_pass(x0, y0)) continue;
             int z = zone_of(x0, y0);
-            if (z == Z_WEST || z == Z_WILD) continue;
+            if (z == Z_WEST) continue;
             // gather the pocket (marked 2)
             h = 0; t = 0; pkSeen[y0][x0] = 2; pkQ[t++] = y0 * MAP_W + x0;
             while (h < t) {
@@ -1896,6 +2102,259 @@ static void gen_gravel(void) {
     TraceLog(LOG_INFO, "GRAVEL: lanes %d%d%d%d, %d road segments in all", have[0], have[1], have[2], have[3], nRoadSeg);
 }
 
+// ---------------------------------------------------------------- 1.15.0: the Grand Canyon and the dunes, built
+// The canyon's ways in: Hermit's Trail and the Bat Cave from the Back Country, the Kaibab Caverns from the North.
+// The dunes' one way in is a gap in the canyon's east wall behind Runner's Rest.
+static void rock_mass(float cx, float cy, float rx, float ry, unsigned seed) {
+    for (int y = (int)(cy - ry - 3); y <= (int)(cy + ry + 3); y++)
+        for (int x = (int)(cx - rx - 3); x <= (int)(cx + rx + 3); x++) {
+            if (!inb(x, y) || x < 2 || y < 2 || x > MAP_W - 3 || y > MAP_H - 3) continue;
+            if (bldAt[y][x] || (tfl[y][x] & (TF_TOWN | TF_ROAD | TF_RAIL | TF_KEEP)) || ter[y][x] == T_WATER) continue;
+            if (ell(x, y, cx, cy, rx, ry) + (vnoise(x / 6.f, y / 6.f, seed) - 0.5f) * 0.45f > 1) continue;
+            wal[y][x] = W_CLIFF; ter[y][x] = T_ROCK; obj[y][x] = 0; dec[y][x] = 0;
+        }
+}
+// a spot on the canyon's steps, by the row and the side (east > 0): 0 by the river, 1 the terrace, 2 the upper
+// canyon, 3 out on the rim, 4 right at the rim's edge
+static Vector2 grand_spot(float y, int side, int band) {
+    float g1, r1, rim;
+    grand_steps(y, side > 0 ? 1 : 0, &g1, &r1, &rim);
+    float d = band == 0 ? 6 : band == 1 ? (g1 + 4 + r1) / 2 : band == 2 ? (r1 + 5 + rim) / 2 : band == 3 ? rim + 24 : rim + 12;
+    float x = grand_river_x(y) + (side > 0 ? d : -d);
+    return (Vector2){clampf(x, 14, (y >= 600 ? 420.f : 436.f)), y};
+}
+// a point down the middle of a side canyon, d tiles from the river
+static Vector2 side_pt(int k, float d) {
+    float cy = GSC[k][0] + 16 * sinf(d / 23.f + k) + 8 * sinf(d / 9.f + k * 2);
+    return (Vector2){grand_river_x(cy) + GSC[k][1] * d, cy};
+}
+static Vector2 open_near(Vector2 p, int r, int reach) {
+    int z = zone_of((int)p.x, (int)p.y);
+    for (int rr = 0; rr <= reach; rr += 2)
+        for (int k = 0; k < (rr ? 16 : 1); k++) {
+            float a = k * PI / 8;
+            int x = (int)p.x + (int)roundf(cosf(a) * rr), y = (int)p.y + (int)roundf(sinf(a) * rr);
+            if (zone_of(x, y) == z && spot_open(x, y, r)) return (Vector2){(float)x, (float)y};
+        }
+    return p;
+}
+static int new_poi(const char *name, Vector2 p, int kind, int tier, int story, int seed) {
+    if (npoi >= MAX_POI) return -1;
+    Poi *q = &pois[npoi];
+    *q = (Poi){name, (short)p.x, (short)p.y, (unsigned char)kind, (unsigned char)tier, (unsigned char)story, false, -100, (short)p.x, (short)p.y};
+    int pi = npoi++;
+    build_poi(q, pi, seed);
+    return pi;
+}
+static void trail(const Vector2 *pts, int n, int halfw, unsigned seed, bool record) {
+    for (int i = 0; i + 1 < n; i++) if (vdist(pts[i], pts[i + 1]) > 1) carve(pts[i], pts[i + 1], halfw, seed + (unsigned)i, record);
+}
+// the middle of a dry wash, as sand_canyon digs it
+static Vector2 wash_pt(Vector2 a, Vector2 b, unsigned seed, float t) {
+    float len = vdist(a, b), s = t * len;
+    Vector2 dir = {(b.x - a.x) / len, (b.y - a.y) / len}, nrm = {-dir.y, dir.x};
+    float wob = (vnoise(s / 21.f, seed * 0.29f, seed) - 0.5f) * 30.f * sinf(PI * t);
+    return (Vector2){a.x + dir.x * s + nrm.x * wob, a.y + dir.y * s + nrm.y * wob};
+}
+static int wash_pts(Vector2 *out, int n, Vector2 a, Vector2 b, unsigned seed) {
+    for (int k = 0; k <= 6; k++) out[n++] = wash_pt(a, b, seed, k / 6.f);
+    return n;
+}
+// along a terrace from one row to another, every so often
+static int terrace_pts(Vector2 *out, int n, float y0, float y1, int side, int max) {
+    float step = y1 < y0 ? -26.f : 26.f;
+    for (float y = y0; (step < 0 ? y >= y1 : y <= y1) && n < max; y += step) out[n++] = grand_spot(y, side, 1);
+    return n;
+}
+// a butte top with cliffs all round and one way up
+static void mesa_ring(int cx, int cy, float r, float gapAng, unsigned seed) {
+    for (int y = cy - (int)r - 5; y <= cy + (int)r + 5; y++)
+        for (int x = cx - (int)r - 5; x <= cx + (int)r + 5; x++) {
+            if (!inb(x, y) || bldAt[y][x]) continue;
+            float d = hypotf((float)(x - cx), (y - cy) * 1.15f) + (vnoise(x / 4.f, y / 4.f, seed) - 0.5f) * 3;
+            if (d < r || d > r + 4) continue;
+            if (fabsf(wrap_pi(atan2f((float)(y - cy), (float)(x - cx)) - gapAng)) < 0.2f) continue;
+            wal[y][x] = W_CLIFF; ter[y][x] = T_ROCK; obj[y][x] = 0; dec[y][x] = 0; tfl[y][x] &= ~TF_ROAD;
+        }
+}
+
+static void gen_grand(void) {
+    unsigned saved = ws;
+    ws = 0x6CA4D0E5u;
+    int c0 = ncham;
+    // ---- the doors
+    // Hermit's Trail: a dry wash out of the Lost Mission's back gate, up through the wall into the canyon
+    int mx = 290, my = WY(60);
+    for (int i = 0; i < NPOIDEF2; i++) if (!strcmp(POIDEF2[i].name, "Lost Mission")) { mx = POIDEF2[i].x; my = POIDEF2[i].y; }
+    Vector2 hermBot = {(float)mx, my - 15.f}, hermTop = {mx + 8.f, WEST_Y - 46.f};
+    sand_canyon(hermBot, hermTop, 3601);
+    // the Bat Cave: under a knob of rock in the Back Country's north-west corner and up onto the canyon's west rim
+    Vector2 batS = {70, WEST_Y + 84.f}, batN = {96, WEST_Y - 70.f};
+    rock_mass(80, WEST_Y + 6.f, 36, 72, 3621);
+    cave_pass(batS, batN, 3631);
+    // the Kaibab Caverns: halls under the north rim's mountain, and a long tunnel out into the North
+    static const float KC[6][5] = {{414, 292, 10, 7, 0}, {431, 262, 10, 8, 1}, {412, 232, 9, 7, 3}, {430, 198, 14, 9, 2}, {414, 160, 9, 7, 4}, {433, 131, 8, 6, 3}};
+    Vector2 kMouth = {384, 292}, kExit = {485, 214}, prevk = kMouth;
+    for (int k = 0; k < 6 && ncham < MAX_CH; k++) {
+        Chamber c = {KC[k][0], KC[k][1], KC[k][2], KC[k][3], (unsigned char)KC[k][4]};
+        cham[ncham++] = c;
+        cave_disc(c.x, c.y, c.rx, c.ry, 3700 + k);
+        cave_tunnel(prevk, (Vector2){c.x, c.y}, 2.7f, 3710 + k);
+        prevk = (Vector2){c.x, c.y};
+    }
+    cave_tunnel((Vector2){KC[3][0], KC[3][1]}, kExit, 2.8f, 3720);
+    cave_dress(c0, ncham);
+    // the gap behind Runner's Rest into the dunes
+    Town *rr = &towns[TN_RUNNERS];
+    Vector2 dgW = {rr->x + townHalf[TN_RUNNERS] + 16.f, rr->y + 1.f}, dgE = {DUNE_X0 + 32.f, rr->y + 14.f};
+    sand_canyon(dgW, dgE, 3641);
+    // ---- the towns
+    static const int VA[] = {BK_SHERIFF, BK_HOTEL, BK_SALOON, BK_STORE, BK_BANK}, VB[] = {BK_STABLE, BK_GUNSMITH, BK_DOCTOR, BK_TAILOR, BK_GARAGE};
+    static const int HA[] = {BK_STORE, BK_SALOON, BK_HOTEL}, HB[] = {BK_STABLE, BK_DOCTOR, BK_CABIN};
+    static const int KA[] = {BK_HOTEL, BK_STORE, BK_SALOON, BK_SHERIFF}, KB[] = {BK_STABLE, BK_DOCTOR, BK_GUNSMITH, BK_ARMORY};
+    static const int MA[] = {BK_CANTINA, BK_TIENDA, BK_SHERIFF, BK_HOTEL}, MB[] = {BK_STABLE, BK_GUNSMITH, BK_DOCTOR, BK_ARMERIA};
+    gen_town(TN_VERMILION, VA, 5, VB, 5, 2, 2);
+    gen_town(TN_HAVASU, HA, 3, HB, 3, 0, 3);
+    gen_town(TN_KAIBAB, KA, 4, KB, 4, 1, 2);
+    gen_town(TN_MIRAGE, MA, 4, MB, 4, 0, 2);
+    // Havasu's falls, down the red wall into the pools
+    for (int k = 0; k < 2; k++) {
+        int fx = HAV_X - 20 + k * 40, fy = HAV_Y - 30;
+        for (int y = fy - 1; y >= fy - 12 && inb(fx, y); y--) if (wal[y][fx]) { put(fx, y + 1, PR_FALLS); break; }
+    }
+    // ---- the landmarks
+    // down in the canyon
+    Vector2 ph = side_pt(12, 24);
+    new_poi("Phantom Ranch", open_near(ph, 8, 14), PO_RANCH, 4, 255, 400);
+    new_poi("Hermit's Rest", (Vector2){hermTop.x, hermTop.y - 5}, PO_REST, 4, 255, 401);
+    new_poi("Bright Angel Camp", open_near(grand_spot(1440, 1, 1), 6, 18), PO_CAMP, 4, 255, 402);
+    new_poi("Hance Camp", open_near(grand_spot(1650, -1, 1), 6, 18), PO_CAMP, 4, 255, 403);
+    new_poi("Deer Creek Camp", open_near(grand_spot(560, -1, 1), 6, 18), PO_CAMP, 5, 255, 404);
+    new_poi("Thunder River Camp", open_near(grand_spot(205, -1, 2), 8, 20), PO_BIGCAMP, 5, 255, 405);
+    new_poi("Horsethief Bench", open_near(grand_spot(1350, -1, 2), 8, 20), PO_BIGCAMP, 5, 255, 406);
+    new_poi("Cliff Palace", open_near(grand_spot(1560, -1, 2), 8, 20), PO_RUINS, 5, 101, 407);
+    new_poi("Kiva Ruins", open_near(grand_spot(1190, 1, 2), 8, 20), PO_RUINS, 4, 255, 408);
+    new_poi("Moon House", open_near(grand_spot(830, -1, 2), 8, 20), PO_RUINS, 5, 255, 409);
+    new_poi("Grandview", open_near(grand_spot(1010, 1, 3), 8, 20), PO_GHOST, 4, 255, 410);
+    // the Lost Dutchman: a mine with a seam of gold behind it, back in the rock
+    {
+        Vector2 dp = open_near(grand_spot(975, 1, 2), 7, 18);
+        rock_mass(dp.x, dp.y - 26, 17, 13, 3651);
+        new_poi("Lost Dutchman Mine", dp, PO_MINE, 5, 100, 411);
+        if (ncham < MAX_CH) {
+            Chamber c = {dp.x + 2, dp.y - 30, 8, 6, 4};
+            cham[ncham++] = c;
+            cave_disc(c.x, c.y, c.rx, c.ry, 3652);
+            cave_tunnel((Vector2){dp.x - 1, dp.y - 7}, (Vector2){c.x, c.y}, 2.2f, 3653);
+            for (int k = 0; k < 7; k++) { int x = (int)c.x + wri(-6, 6), y = (int)c.y + wri(-4, 4); if (inb(x, y) && ter[y][x] == T_CAVE && !obj[y][x] && !wal[y][x]) put(x, y, PR_ORE_GOLD); }
+            cave_dress(ncham - 1, ncham);
+        }
+    }
+    // Shiva Temple: a butte in the middle of the canyon with the Condor's camp on top
+    {
+        Vector2 sp = grand_spot(1250, -1, 2);
+        disc((int)sp.x, (int)sp.y, 17, T_HARD, TF_KEEP, 3661);
+        new_poi("Shiva Temple", sp, PO_BIGCAMP, 5, 102, 412);
+        float toRiver = grand_river_x(sp.y) > sp.x ? 0.f : PI;
+        mesa_ring((int)sp.x, (int)sp.y, 18, toRiver, 3662);
+    }
+    // the rim's lookouts
+    Vector2 mather = grand_spot(1690, 1, 4), desert = grand_spot(1795, 1, 4), toroweap = grand_spot(1300, -1, 4), cape = grand_spot(470, 1, 4);
+    new_poi("Mather Point", mather, PO_LOOKOUT, 4, 255, 413);
+    new_poi("Desert View", desert, PO_LOOKOUT, 4, 255, 414);
+    new_poi("Toroweap Point", toroweap, PO_LOOKOUT, 4, 255, 415);
+    new_poi("Cape Royal", cape, PO_LOOKOUT, 5, 255, 416);
+    // the caves' mouths, and the gang that sleeps in the Kaibab's biggest hall
+    cave_landmark("Bat Cave", (int)batS.x, (int)batS.y + 3, 4);
+    cave_landmark("Bat Cave (canyon end)", (int)batN.x, (int)batN.y - 10, 5);
+    cave_landmark("Kaibab Caverns", (int)kMouth.x - 4, (int)kMouth.y + 3, 5);
+    cave_landmark("Kaibab Caverns (north end)", (int)kExit.x + 4, (int)kExit.y + 4, 5);
+    new_poi("The Bat Roost", (Vector2){KC[3][0], KC[3][1]}, PO_HIDEOUT, 5, 255, 417);
+    // the dunes: camps, mostly
+    new_poi("Viper Wells", open_near((Vector2){1290, 1345}, 6, 20), PO_CAMP, 4, 103, 420);
+    new_poi("Bone Dunes", open_near((Vector2){1112, 1455}, 6, 20), PO_CAMP, 3, 255, 421);
+    new_poi("Glass Flats", open_near((Vector2){1282, 1765}, 8, 20), PO_SALT, 4, 255, 422);
+    new_poi("Sandstorm Camp", open_near((Vector2){1114, 1830}, 8, 20), PO_BIGCAMP, 4, 255, 423);
+    Vector2 nomad = open_near((Vector2){1176, 1690}, 8, 20), prosp = open_near((Vector2){1150, 1352}, 5, 20);
+    new_poi("Nomad Wells", nomad, PO_OASIS, 3, 255, 424);
+    new_poi("Dust Devil Camp", open_near((Vector2){1312, 1600}, 6, 20), PO_CAMP, 4, 104, 425);
+    new_poi("Prospectors' Rest", prosp, PO_REST, 3, 255, 426);
+    new_poi("Scorpion Camp", open_near((Vector2){1300, 1858}, 6, 20), PO_CAMP, 4, 255, 427);
+    // ---- the trails
+    Vector2 R[160];
+    int n;
+    // Hermit's Trail, out the mission's back gate and up the wash, then the South Rim road on to Vermilion
+    n = 0; R[n++] = (Vector2){(float)mx, my - 8.f}; n = wash_pts(R, n, hermBot, hermTop, 3601);
+    trail(R, n, 0, 3800, false);
+    Vector2 vW = town_door(TN_VERMILION, (Vector2){0, towns[TN_VERMILION].y});
+    Vector2 srMid = {(hermTop.x + vW.x) / 2 + 6, (hermTop.y + vW.y) / 2};
+    n = 0; R[n++] = hermTop; R[n++] = srMid; R[n++] = vW;
+    trail(R, n, 1, 3810, true);
+    // trails out to the lookouts on the rim
+    n = 0; R[n++] = vW; R[n++] = mather; trail(R, n, 0, 3815, false);
+    n = 0; R[n++] = srMid; R[n++] = desert; trail(R, n, 0, 3817, false);
+    // the Bright Angel Trail: from the end of Vermilion's street down the side canyon to Phantom Ranch
+    n = 0; R[n++] = vW;
+    for (float d = 150; d >= 30; d -= 12) {
+        Vector2 q = side_pt(12, d);
+        int qx = (int)q.x, qy = (int)q.y;
+        if (inb(qx, qy) && (tfl[qy][qx] & TF_TOWN)) continue;
+        if (n == 1 && hypotf(q.x - towns[TN_VERMILION].x, (q.y - towns[TN_VERMILION].y) * 1.3f) < towns[TN_VERMILION].r + 8) continue;
+        R[n++] = q;
+    }
+    for (int i = 0; i < npoi; i++) if (!strcmp(pois[i].name, "Phantom Ranch")) R[n++] = (Vector2){pois[i].x, pois[i].y + 9.f};
+    trail(R, n, 0, 3820, false);
+    Vector2 ranch = R[n - 1];
+    // the River Trail: up the terraces, over the fords, past the Havasu canyon's mouth, and up the side canyon to Kaibab
+    n = 0; R[n++] = ranch;
+    n = terrace_pts(R, n, ranch.y - 24, 1512, 1, 150);
+    R[n++] = (Vector2){grand_river_x(1500), 1500};
+    n = terrace_pts(R, n, 1488, 1076, -1, 150);
+    Vector2 havMouth = side_pt(7, 16);
+    R[n++] = havMouth;
+    n = terrace_pts(R, n, 1040, 712, -1, 150);
+    R[n++] = (Vector2){grand_river_x(700), 700};
+    n = terrace_pts(R, n, 688, 420, 1, 150);
+    for (float d = 16; d <= 136 && n < 158; d += 15) R[n++] = side_pt(2, d);
+    Vector2 kTop = R[n - 1];
+    Vector2 kE = town_door(TN_KAIBAB, (Vector2){WEST_X, towns[TN_KAIBAB].y});
+    R[n++] = kE;
+    trail(R, n, 0, 3830, false);
+    // into Havasu Springs up its own canyon
+    n = 0;
+    for (float d = 16; d <= 120 && n < 20; d += 14) {
+        Vector2 q = side_pt(7, d);
+        int qx = (int)q.x, qy = (int)q.y;
+        if (inb(qx, qy) && (tfl[qy][qx] & TF_TOWN)) break;
+        R[n++] = q;
+    }
+    R[n++] = town_door(TN_HAVASU, (Vector2){WEST_X, towns[TN_HAVASU].y});
+    trail(R, n, 0, 3900, false);
+    // Kaibab Lodge to the caverns, and a spur to Cape Royal
+    n = 0; R[n++] = kE; R[n++] = (Vector2){kMouth.x - 2, kMouth.y}; trail(R, n, 0, 3910, false);
+    n = 0; R[n++] = kTop; R[n++] = cape; trail(R, n, 0, 3912, false);
+    // out of the caverns' north end to Elk Creek
+    n = 0; R[n++] = (Vector2){kExit.x + 2, kExit.y + 1}; R[n++] = town_door(TN_ELK, kExit); trail(R, n, 0, 3914, false);
+    // the West Rim road: up out of the Bat Cave and north along the rim to Havasu Springs, with a spur to Toroweap
+    n = 0; R[n++] = (Vector2){batN.x, batN.y - 4};
+    for (float y = 1790; y >= 1130; y -= 60) R[n++] = grand_spot(y, -1, 3);
+    Vector2 hW = town_door(TN_HAVASU, (Vector2){0, towns[TN_HAVASU].y});
+    R[n++] = (Vector2){hW.x - 2, hW.y + 34}; R[n++] = hW;
+    trail(R, n, 1, 3920, true);
+    n = 0; R[n++] = grand_spot(1300, -1, 3); R[n++] = toroweap; trail(R, n, 0, 3940, false);
+    // the Back Country's side of the Bat Cave
+    n = 0; R[n++] = town_door(TN_RIMROCK, batS); R[n++] = (Vector2){batS.x + 4, batS.y + 12}; trail(R, n, 0, 3942, false);
+    // the dunes: Runner's Rest out through the gap to Mirage, and Mirage's trails to the wells and the rest camp
+    Vector2 rrE = town_door(TN_RUNNERS, dgE);
+    n = 0; R[n++] = rrE; n = wash_pts(R, n, dgW, dgE, 3641);
+    Vector2 mW = town_door(TN_MIRAGE, dgE);
+    R[n++] = mW;
+    trail(R, n, 1, 3950, true);
+    n = 0; R[n++] = town_door(TN_MIRAGE, nomad); R[n++] = (Vector2){nomad.x, nomad.y + 8}; trail(R, n, 0, 3970, false);
+    n = 0; R[n++] = mW; R[n++] = (Vector2){prosp.x + 4, prosp.y + 6}; trail(R, n, 0, 3972, false);
+    ws = saved;
+}
+
 static void gen_expansion(void) {
     unsigned saved = ws;
     ws = 0xB1A5E113u;
@@ -2010,6 +2469,7 @@ static void gen_expansion(void) {
         for (int i = 0; i < npoi; i++) if (pois[i].story == 8) have = true;
         for (int i = 0; i < npoi && !have; i++) if (!strcmp(pois[i].name, "Goldmine Pass")) { pois[i].story = 8; have = true; }
     }
+    gen_grand();
     gen_gravel();
     // the new country's plants and rocks
     scatter(0, 0, MAP_W, WEST_Y);
@@ -2146,9 +2606,16 @@ int nearest_town(Vector2 p, bool lawful) {
 }
 
 static int region_of(Vector2 p) {
+    static signed char rz[NREG];
+    static bool rzSet;
+    if (!rzSet) { for (int i = 0; i < NREG; i++) rz[i] = (signed char)zone_of(REG[i].x, REG[i].y); rzSet = true; }
+    int z = zone_of((int)(p.x / TILE), (int)(p.y / TILE));
+    bool newCountry = z == Z_GRAND || z == Z_DUNES;
     int best = 0;
     float bd = 1e9f;
     for (int i = 0; i < NREG; i++) {
+        bool rNew = rz[i] == Z_GRAND || rz[i] == Z_DUNES;
+        if (newCountry ? rz[i] != z : rNew) continue;
         float d = hypotf(p.x / TILE - REG[i].x, p.y / TILE - REG[i].y);
         if (d < bd) { bd = d; best = i; }
     }

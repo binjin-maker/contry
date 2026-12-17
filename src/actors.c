@@ -381,6 +381,7 @@ void horse_draw(Horse *h, int ch, bool unused) {
     // the rider sits up on the saddle: head and body above the horse's back, one leg down its side
     if (ch >= 0) spr_crop(CHSPR[ch], h->pos.x - h->face * 1, h->pos.y - 13 + bob, flip, 14, WHITE);
     spr(base, h->pos.x, h->pos.y, flip, WHITE);
+    freight_draw_on(FC_HORSE, (int)(h - horses), h->pos, h->face, -12);
     if (ch >= 0) {
         unsigned lc = ch == CH_PLAYER || ch == CH_PLAYERM ? WEAR[P.wear[WR_OUTFIT]].c[3] : CHLEG[ch];
         Color c = {(unsigned char)(lc >> 16), (unsigned char)(lc >> 8), (unsigned char)lc, 255};
@@ -472,6 +473,7 @@ void veh_draw(Vehicle *v) {
         Vector2 m = {v->pos.x, v->pos.y - 22};
         spr_rot(WSPR[WS_GATLING], m.x, m.y, P.aim, cosf(P.aim) < 0, WHITE);
     }
+    freight_draw_on(FC_VEH, (int)(v - veh), v->pos, v->face, -14);
 }
 
 static void coach_update(Vehicle *v, float dt) {
@@ -633,6 +635,31 @@ void vehs_update(float dt) {
                 move_circle(&P.pos, Vector2Scale(nrm, (1 - sqrtf(q)) * 10 + 0.4f), 4);
             }
         }
+        // folks on foot see it coming and step out of its way in good time, well before anybody has to dive
+        if (fabsf(v->spd) > 22) {
+            Vector2 fw = v->spd >= 0 ? v->dir : Vector2Negate(v->dir);
+            float sp0 = fabsf(v->spd), look = 40 + sp0 * 1.35f, half = (veh_wide(v->kind) ? 18 : 13) + 12;
+            for (int k = 0; k < MAX_ACT; k++) {
+                Actor *a = &act[k];
+                if (!a->on || !a->alive || k == v->driver || a->drive >= 0 || a->ride >= 0 || a->mount >= 0 || a->bld >= 0 || a->roped > 0) continue;
+                if (a->state != AS_IDLE && a->state != AS_WANDER && a->state != AS_RETURN && a->state != AS_SIT && a->state != AS_FLEE && a->state != AS_COWER) continue;
+                if (a->faction == FA_ANIMAL || a->type == AT_VULTURE || actor_hostile(a) || traffic_holds(k)) continue;
+                Vector2 rel = Vector2Subtract(a->pos, v->pos);
+                float along = rel.x * fw.x + rel.y * fw.y;
+                if (along < 2 || along > look) continue;
+                float lat = fw.x * rel.y - fw.y * rel.x;
+                if (fabsf(lat) > half) continue;
+                float side = lat > 1.5f ? 1.f : lat < -1.5f ? -1.f : ((a->seed & 1) ? 1.f : -1.f);
+                Vector2 out = {-fw.y * side, fw.x * side};
+                float sp = 50 + 80 * (1 - along / look);
+                Vector2 before = a->pos;
+                move_circle(&a->pos, Vector2Scale(out, sp * dt), 4.3f);
+                if (vdist(before, a->pos) < sp * dt * 0.3f) { out = Vector2Negate(out); move_circle(&a->pos, Vector2Scale(out, sp * dt), 4.3f); }
+                a->vel = Vector2Scale(out, sp);
+                a->animT += dt;
+                if (fabsf(out.x) > 0.3f) a->face = out.x > 0 ? 1 : -1;
+            }
+        }
         if (v->spd > 8) {
             v->animT += dt * v->spd * 0.12f;
             v->smokeT -= dt * (veh_horsed(v->kind) ? 0 : 1);
@@ -655,8 +682,9 @@ void vehs_update(float dt) {
                     Vector2 rel = Vector2Subtract(a->pos, v->pos);
                     float rd = Vector2Length(rel);
                     bool foe = actor_hostile(a) || a->faction == FA_ANIMAL;
-                    // bystanders see it coming and dive clear; only a dead-centre hit bowls them over
-                    if (!foe && rd < 30 && rd > 9 && rel.x * v->dir.x + rel.y * v->dir.y > 0 && a->state != AS_DOWN && a->state != AS_TIED) {
+                    // a bystander still in the way at the last moment dives clear; only a dead-centre hit bowls them over
+                    float inPath = fabsf(v->dir.x * rel.y - v->dir.y * rel.x);
+                    if (!foe && rd < 30 && rd > 9 && rel.x * v->dir.x + rel.y * v->dir.y > 0 && inPath < (veh_wide(v->kind) ? 18 : 13) + 3 && a->state != AS_DOWN && a->state != AS_TIED) {
                         float side = v->dir.x * rel.y - v->dir.y * rel.x >= 0 ? 1.f : -1.f;
                         a->knock = Vector2Scale((Vector2){-v->dir.y * side, v->dir.x * side}, 150);
                         if (a->barkT <= 0) actor_say(a, "Watch it!");

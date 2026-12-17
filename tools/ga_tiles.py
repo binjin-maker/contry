@@ -243,6 +243,8 @@ WALLS = [
     dict(key="stone", cap="8e8a92", face="a09ca6", mortar="5e5a66"),
     dict(key="log", cap="6a4a30", face="805a38", mortar="4a321e"),
     dict(key="granite", cap="9a96a2", face="7e7a88", mortar="4a4654"),
+    # 1.15.0: the Grand Canyon's walls, every layer of them
+    dict(key="strata", cap="cf9a68", face="b5603f", mortar="6a3a2c"),
 ]
 
 def wall_cap(b, mask):
@@ -252,11 +254,15 @@ def wall_cap(b, mask):
     noise_fill(im, cap, f"capn{b['key']}{mask}", 0.1, 0.18, 6)
     hi = lift(cap, 26); lo = shade(cap, 0.72)
     key = b["key"]
-    if key in ("cliff", "granite"):
+    if key in ("cliff", "granite", "strata"):
         for _ in range(3):
             x, y, n = r.randint(1, 10), r.randint(2, 13), r.randint(2, 5)
             c = lift(cap, r.choice([-14, 12]))
             for k in range(n): p[x + k, y] = c
+    if key == "strata" and mask == 15 and r.random() < 0.45:
+        # a juniper clinging to the rim
+        x, y = r.randint(3, 11), r.randint(4, 11)
+        for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1), (-1, 1), (0, -1)): p[x + dx, y + dy] = hx("5e7040") if (dx + dy) % 2 else hx("4a5a32")
     if key == "granite" and mask == 15 and r.random() < 0.5:
         x, y = r.randint(3, 11), r.randint(3, 11)
         p[x, y] = hx("e8ecf0"); p[x + 1, y] = hx("c8ccd4")
@@ -271,7 +277,7 @@ def wall_cap(b, mask):
         for y in range(16): p[0, y] = OUTLINE; p[1, y] = hi if y > 0 else p[1, y]
     if not mask & 2:
         for y in range(16): p[15, y] = OUTLINE; p[14, y] = lo if y > 1 else p[14, y]
-    if key in ("cliff", "granite"):
+    if key in ("cliff", "granite", "strata"):
         if not mask & 1 and not mask & 8: p[0, 0] = CLEAR; p[1, 0] = CLEAR; p[0, 1] = CLEAR; p[1, 1] = OUTLINE
         if not mask & 1 and not mask & 2: p[15, 0] = CLEAR; p[14, 0] = CLEAR; p[15, 1] = CLEAR; p[14, 1] = OUTLINE
     if key == "log" and not mask & 1:
@@ -283,11 +289,14 @@ def wall_face(b, var):
     r = rng_for(f"face{b['key']}{var}")
     face = hx(b["face"]); mortar = hx(b["mortar"])
     key = b["key"]
-    if key in ("cliff", "granite"):
+    if key in ("cliff", "granite", "strata"):
         im = new(16, 24); p = im.load()
         bands = [("e39a68", 1), ("c9774f", 2), ("b5603f", 4), ("a2523a", 3), ("bd6b48", 4), ("94483a", 3), ("a85a3c", 3), ("7f3d30", 3), ("5e2c26", 1)]
         if key == "granite":
             bands = [("c4c2cc", 1), ("a8a4b2", 2), ("8e8a9a", 4), ("7a7686", 3), ("888494", 4), ("6c6878", 3), ("76727f", 3), ("585464", 3), ("3a3644", 1)]
+        if key == "strata":
+            # cream limestone at the lip, a white sandstone band, then red and orange shale, the deep red wall, brown at the foot
+            bands = [("ecd8ac", 2), ("d4a874", 2), ("f2e6cc", 3), ("c0663f", 3), ("d0784a", 3), ("a8452f", 5), ("8e3a2a", 2), ("8a6a56", 2), ("5e3e30", 2)]
         y = 0
         for col, h in bands:
             c = hx(col)
@@ -299,7 +308,7 @@ def wall_face(b, var):
         for _ in range(1 + var % 2):
             x = r.randint(2, 13)
             for yy in range(r.randint(2, 6), r.randint(14, 22)):
-                p[x, yy] = hx("5e2c26" if key == "cliff" else "3a3644"); x = max(1, min(14, x + r.choice([-1, 0, 0, 0, 1])))
+                p[x, yy] = hx("3a3644" if key == "granite" else "5e2c26"); x = max(1, min(14, x + r.choice([-1, 0, 0, 0, 1])))
         return im
     im = new(16, 8); p = im.load()
     for y in range(8):

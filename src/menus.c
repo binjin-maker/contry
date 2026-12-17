@@ -8,7 +8,7 @@ static const Color UI_GOLD = {255, 214, 90, 255};
 
 enum { IK_LEAVE, IK_AMMO_P, IK_AMMO_R, IK_AMMO_S, IK_TONIC, IK_KNIVES, IK_DYN, IK_VIGOR, IK_EYE, IK_WEAPON, IK_HORSE, IK_HORSE_GET, IK_VEH, IK_VEH_GET, IK_REPAIR,
        IK_TRAVEL, IK_ROOM, IK_DRINK, IK_HEAL, IK_DEPOSIT, IK_WITHDRAW, IK_TURNIN, IK_PAYBOUNTY, IK_BOARD, IK_NEXT, IK_SELLGOLD, IK_REST_MORN, IK_REST_NIGHT, IK_DUEL, IK_BRIBE,
-       IK_GUNS, IK_BACK, IK_TOOL, IK_SACK, IK_SELL, IK_SELLALL, IK_COOK, IK_WEAR, IK_ARMOR, IK_MEND, IK_CLOTHES, IK_CART, IK_CART_GET, IK_HITCH, IK_UNHITCH, IK_UNLOAD, IK_CARGO, IK_PARDON, IK_AMMO_X, IK_SELLHORSE, IK_SELLVEH, IK_SIGHT, IK_LAMP, IK_DONATE };
+       IK_GUNS, IK_BACK, IK_TOOL, IK_SACK, IK_SELL, IK_SELLALL, IK_COOK, IK_WEAR, IK_ARMOR, IK_MEND, IK_CLOTHES, IK_CART, IK_CART_GET, IK_HITCH, IK_UNHITCH, IK_UNLOAD, IK_CARGO, IK_PARDON, IK_AMMO_X, IK_SELLHORSE, IK_SELLVEH, IK_SIGHT, IK_LAMP, IK_DONATE, IK_FREIGHT, IK_FREIGHTX, IK_CONTRACT };
 typedef struct { char name[44], desc[100]; int price, kind, arg, spr; bool ok; } Item;
 #define MAX_ITEMS 64
 #define SHOP_VIS 11
@@ -65,6 +65,10 @@ static unsigned town_stock(int t) {
     case TN_BONANZA: case TN_ELK: case TN_TIMBER: return ST_N | ST_C | ST_L | ST_F;
     case TN_HELLGATE: return ST_X | ST_N | ST_P;
     case TN_RIMROCK: case TN_COLDWATER: return ST_B | ST_G;
+    case TN_VERMILION: return ST_N | ST_B | ST_L;
+    case TN_HAVASU: return ST_G | ST_C;
+    case TN_KAIBAB: return ST_N | ST_F | ST_L;
+    case TN_MIRAGE: return ST_C | ST_L | ST_P;
     }
     return 1u << t;
 }
@@ -125,6 +129,14 @@ static void build(void) {
         if (!inv_count(IT_AXE)) { Item *it = add(IK_TOOL, IT_AXE, pr(32), "Axe", "Hold E at a tree or cactus out of town to cut it. Wood sells anywhere.", true); it->spr = SP_ITEM + IT_AXE - 1; }
         if (!P.satchel) { Item *it = add(IK_SACK, 0, pr(60), "Satchel", "Three more places in your pack (press I).", true); it->spr = SP_ITEM + IT_SATCHEL - 1; }
         if (!P.backpack) { Item *it = add(IK_SACK, 1, pr(220), "Backpack", "Five more places in your pack (press I).", true); it->spr = SP_ITEM + IT_BACKPACK - 1; }
+        // goods going out to other towns' stores, for anybody willing to haul them
+        if (freight_active()) add(IK_FREIGHTX, 0, 0, "Give up the freight job", "The crates go back on the shelf and nobody pays you.", true);
+        else if (t >= 0 && t != TN_FORT) {
+            int fd[3], fn[3], fg[3], fp[3], k = freight_offers(t, fd, fn, fg, fp, 3);
+            for (int i = 0; i < k; i++)
+                add(IK_FREIGHT, i, 0, TextFormat("Haul %d crate%s to %s ($%d)", fn[i], fn[i] > 1 ? "s" : "", towns[fd[i]].name, fp[i]),
+                    TextFormat("%s, sealed. Drop one, wreck the ride, or leave them behind, and you're paid nothing.%s", freight_goods_name(fg[i]), fg[i] == 7 ? " Powder: it goes off if dropped." : ""), true);
+        }
         {
             // what you have to sell: hides, meat, ore, wood
             int total = 0, kinds = 0, first = nitems;
@@ -266,6 +278,15 @@ static void build(void) {
         if (G.bounty >= 1) add(IK_PAYBOUNTY, 0, (int)ceilf(G.bounty), "Pay off the price on my head", "Wipe the slate clean.", true);
         add(IK_BOARD, 0, 0, "Bounty board", "See who's wanted.", G.bounty < 1);
         {
+            // Vermilion's marshal and Mirage's sheriff each have a gang they want broken, a name at a time
+            int c = contract_chain(t);
+            const char *cn, *cd; int cr;
+            if (c >= 0 && contract_step(c, &cn, &cd, &cr) >= 0) {
+                if (contract_live(c)) add(IK_CONTRACT, c, 0, TextFormat("Contract: %s (taken)", cn), cd, false);
+                else add(IK_CONTRACT, c, 0, TextFormat("Contract: %s ($%d)", cn, cr), G.bounty < 1 ? cd : "\"Not for a man with a price on his head.\"", G.bounty < 1);
+            }
+        }
+        {
             // money for the town buys a better name with the law, but only from a man the law isn't after
             bool clean = G.heat <= 0 && G.bounty < 1 && !notorious();
             const char *st = G.honor >= 35 ? "respected" : G.honor <= -30 ? "unfriendly" : "neutral";
@@ -405,6 +426,15 @@ static void buy(int idx) {
     case IK_DYN: P.dynamite++; break;
     case IK_VIGOR: P.hpUp++; P.hpMax += 12; P.hp += 12; break;
     case IK_EYE: P.eyeUp++; P.eyeMax += 20; P.eye = P.eyeMax; break;
+    case IK_FREIGHT: {
+        int fd[3], fn[3], fg[3], fp[3], k = freight_offers(t, fd, fn, fg, fp, 3), i = it->arg;
+        Vector2 at = G.uiBld >= 0 ? (Vector2){bld[G.uiBld].doorX * TILE + 8.f, (bld[G.uiBld].y + bld[G.uiBld].h + 2) * TILE + 8.f} : P.pos;
+        if (i < k) freight_accept(t, fd[i], fn[i], fg[i], fp[i], at);
+        ui_close();
+        return;
+    }
+    case IK_FREIGHTX: freight_abandon(); ui_close(); return;
+    case IK_CONTRACT: contract_take(it->arg); ui_close(); return;
     case IK_SIGHT: P.sightUp++; P.viewLvl = P.sightUp; ui_hint(31, "Z switches between the views your glasses give you."); break;
     case IK_LAMP: P.lampUp++; break;
     case IK_DONATE: {

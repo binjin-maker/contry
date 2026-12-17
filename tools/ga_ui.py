@@ -298,6 +298,8 @@ MI = [
     ("ARMOR", ["mmmmm", "mmMmm", "mmMmm", ".mmm.", "..m.."], dict(m="a8b4d0", M="f0f4ff")),
     ("CART", ["wwww.", "wwwww", "wwww.", ".k.k."], dict(w="d8a868", k="f0e8d0")),
     ("CAVE", [".sss.", "ssdss", "sddds", "sddds"], dict(s="b8b0a0", d="2a2030")),
+    ("VIEW", ["..w..", ".wkw.", "wkkkw", ".wkw.", "..w.."], dict(w="f0e8d0", k="3a6aa0")),
+    ("RUIN", ["s.s.s", "sssss", "s.d.s", "s.d.s"], dict(s="e0b080", d="3a2a20")),
 ]
 group("MINI", [outline(ascii_img(r, P(p))) for _, r, p in MI])
 defines.append("enum { " + ", ".join(f"MI_{k}" for k, _, _ in MI) + ", MI_COUNT };")

@@ -456,6 +456,13 @@ static void riders_drop(int ti, int how) {   // how: 0 gone with the train, 1 ou
 }
 static float goldT[8];
 static int goldLap;
+#define MAX_RAID 7
+static short raider[MAX_RAID];
+static bool raidHeld[MAX_RAID], raidWill, raidOn, raidDone;
+static int nraid, raidKills;
+static float raidRollT, guardCd[4];
+static void raid_reset(void);
+static void raid_end(bool trainGone);
 static float backT[NTRAIN], posseCd = 90;
 static bool expressHeldByPosse;
 
@@ -888,6 +895,8 @@ static void gold_start(void) {
     for (int k = 0; k < NCARS[2]; k++) goldLeft[k] = CARS[2][k] == CK_GOLD ? 6 : 0;
     memset(goldT, 0, sizeof goldT);
     goldLap = 0;
+    raid_reset();
+    raidWill = rand() % 100 < 60;
     g->hp = g->hpMax = HPMAX[2];
     vaultDone = false;
     // the line is cleared for her: the local waits in the yard, the express up in the hills
@@ -903,6 +912,7 @@ static void gold_finish(bool wrecked) {
     if (P.train == 2) { if (wrecked) train_drop_rider(); else train_alight(); }
     trains[2].on = false; trains[2].wrecked = false; trains[2].driven = false;
     riders_drop(2, 0);
+    raid_end(true);
     if (trackTok == 2) trackTok = -1;
     if (localHeld) { trains[0].on = true; trains[0].spd = 0; trains[0].wait = 4; trains[0].atStop = -1; trains[0].wrecked = false; trains[0].hp = trains[0].hpMax; localHeld = false; }
     trains[1].offT = 20 + (float)(rand() % 40);
@@ -938,6 +948,138 @@ void gold_force_start(void) {
     if (trains[1].on && trains[1].offT <= 0) { trains[1].u = -train_len(1) - 40; trains[1].spd = 0; }
     goldRanDay = (int)G.day;
     gold_start();
+}
+
+
+// ---------------------------------------------------------------- 1.15.0: raiders after the gold
+// Now and then a gang rides down on the Gold Rush Special. They gallop alongside and shoot into the cars, and the
+// guards inside shoot back. Lend the guards a hand and the law hears of it: unless you're wanted, or already
+// fighting the law, every raider you drop counts for you, and the railroad pays when it's over.
+static void raid_reset(void) { nraid = 0; raidOn = raidDone = false; raidKills = 0; raidRollT = 0; memset(guardCd, 0, sizeof guardCd); }
+bool train_raid_holds(int ai) {
+    if (!raidOn) return false;
+    for (int k = 0; k < nraid; k++) if (raider[k] == ai && raidHeld[k]) return true;
+    return false;
+}
+static bool clean_hand(void) { return G.heat <= 0 && G.bounty < 1 && !notorious(); }
+void train_raid_kill(Actor *a) {
+    if (!(a->flags & AF_RAIDER)) return;
+    raidKills++;
+    if (clean_hand()) { honor_add(3); law_goodwill(60); }
+}
+static void raid_spawn(void) {
+    Train *g = &trains[2];
+    if (!g->on || g->wrecked) return;
+    CarPos last = car_pos(2, NCARS[2] - 1);
+    static const short TY[] = {AT_BANDIT, AT_RIFLEMAN, AT_SHOTGUNNER, AT_SHARP, AT_BRUTE, AT_RIFLEMAN, AT_BANDIT};
+    int n = 4 + rand() % 3;
+    nraid = 0; raidKills = 0;
+    for (int k = 0; k < n && nraid < MAX_RAID; k++) {
+        float side = (k & 1) ? 1.f : -1.f;
+        Vector2 p = Vector2Add(Vector2Add(last.c, Vector2Scale(last.dir, -240 - k * 26.f)), Vector2Scale(last.perp, side * (40 + (k >> 1) * 16.f)));
+        p = find_free(p, 80);
+        int ai = actor_spawn(TY[k % 7], p);
+        if (ai < 0) break;
+        Actor *a = &act[ai];
+        a->flags |= AF_RAIDER | AF_AMBUSH | AF_NOFLEE;
+        a->chaseH = 0;
+        int h = horse_spawn(1 + rand() % 4, p, HO_NPC);
+        if (h >= 0) { a->mount = (short)h; horses[h].rider = ai; }
+        raider[nraid] = (short)ai; raidHeld[nraid] = true; nraid++;
+    }
+    if (!nraid) return;
+    raidOn = true; raidDone = true;
+    ui_banner("RAIDERS!", "A gang is riding down on the Gold Rush Special");
+    ui_hint(33, clean_hand() ? "Raiders after the gold train. The guards will shoot with you: every raider you drop is good for your name, and the railroad pays." : "Raiders after the gold train. The law won't thank a wanted man for helping, but the gold is still the gold.");
+    sfx(SFX_alarm, 0.4f, 0.9f);
+}
+static void raid_end(bool trainGone) {
+    if (!raidOn) return;
+    for (int k = 0; k < nraid; k++) {
+        Actor *a = &act[raider[k]];
+        if (!a->on || !a->alive) continue;
+        if (raidHeld[k]) { a->state = AS_RETURN; a->home = find_free(Vector2Add(a->pos, (Vector2){frange(-300, 300), frange(-200, 200)}), 80); }
+    }
+    raidOn = false;
+    if (raidKills > 0 && clean_hand()) {
+        int pay = 60 * raidKills;
+        P.money += pay;
+        honor_add(4);
+        ui_banner("THE RAILROAD THANKS YOU", TextFormat("%d raider%s down. +$%d and the law's good word", raidKills, raidKills > 1 ? "s" : "", pay));
+        sfx(SFX_coins, 0.7f, 1);
+    } else if (!trainGone) ui_msg("The raiders are beaten off.");
+    nraid = 0;
+}
+static void raid_update(float dt) {
+    Train *g = &trains[2];
+    if (!g->on || g->wrecked) { raid_end(true); return; }
+    // whether, and when, a gang comes for her this run
+    if (!raidOn && !raidDone && raidWill && P.train != 2 && !P.dead) {
+        float best = 1e9f;
+        for (int k = 0; k < NCARS[2]; k++) { CarPos cp = car_pos(2, k); float d = vdist(cp.c, P.pos); if (d < best) best = d; }
+        if (best < 650 && (raidRollT += dt) > 6 && rand() % 600 < 6) raid_spawn();
+        return;
+    }
+    if (!raidOn) return;
+    int alive = 0;
+    for (int k = 0; k < nraid; k++) {
+        Actor *a = &act[raider[k]];
+        if (!a->on || !a->alive || !(a->flags & AF_RAIDER)) { raidHeld[k] = false; continue; }
+        alive++;
+        if (!raidHeld[k]) continue;
+        // ride alongside the nearest car and shoot into it, until you come close or shoot at them
+        bool hostile = actor_hostile(a);
+        if ((hostile && vdist(a->pos, P.pos) < 210 && line_clear((Vector2){a->pos.x, a->pos.y - 10}, (Vector2){P.pos.x, P.pos.y - 6})) || a->hp < a->hpMax) {
+            raidHeld[k] = false;
+            if (hostile) { a->state = AS_FIGHT; actor_alert(a, P.pos); }
+            continue;
+        }
+        int best = 0; float bd = 1e9f;
+        for (int c = 0; c < NCARS[2]; c++) { CarPos cp = car_pos(2, c); float d = vdist(cp.c, a->pos); if (d < bd) { bd = d; best = c; } }
+        CarPos cp = car_pos(2, best);
+        float side = (k & 1) ? 1.f : -1.f;
+        Vector2 want = Vector2Add(Vector2Add(cp.c, Vector2Scale(cp.perp, side * (34 + (k >> 1) * 14.f))), Vector2Scale(cp.dir, g->spd * 0.5f));
+        float spd = a->mount >= 0 ? BREED[horses[a->mount].breed].gallop * 0.9f : ADEF[a->type].speed;
+        ai_ride_to(a, want, spd, dt);
+        a->aim = angle_to(a->pos, cp.c);
+        a->face = cosf(a->aim) >= 0 ? 1 : -1;
+        a->fireCd -= dt;
+        if (a->fireCd <= 0 && bd < 260 && on_screen(a->pos, 120)) {
+            int wp = ADEF[a->type].wpn;
+            if (wpn_is_gun(wp)) fire_weapon(wp, actor_hand(a), a->aim + frange(-0.12f, 0.12f), raider[k], false, 0.12f);
+            a->fireCd = frange(1.0f, 2.2f);
+            if (a->barkT <= 0 && rand() % 4 == 0) { static const char *RB[] = {"Get that gold!", "Shoot the guards!", "Keep up, boys!", "She's ours!"}; actor_say(a, RB[rand() % 4]); }
+        }
+    }
+    // the guards fire back out of the windows at anything riding with her
+    int gi = 0;
+    for (int i = 0; i < ntg && gi < 4; i++) {
+        if (tg[i].ti != 2 || tg[i].role != 0) continue;
+        int ga = tg[i].a;
+        if (ga < 0 || !act[ga].on || !act[ga].alive) continue;
+        if ((guardCd[gi] -= dt) > 0) { gi++; continue; }
+        CarPos cp = car_pos(2, tg[i].car);
+        int tgt = -1; float td = 250;
+        for (int k = 0; k < MAX_ACT; k++) {
+            Actor *b = &act[k];
+            if (!b->on || !b->alive || b->faction != FA_OUTLAW || b->state == AS_DEAD || b->state == AS_TIED || b->state == AS_DOWN || !(b->flags & AF_RAIDER)) continue;
+            float d = vdist(b->pos, cp.c);
+            if (d < td) { td = d; tgt = k; }
+        }
+        if (tgt >= 0) {
+            float ang = angle_to(cp.c, act[tgt].pos) + frange(-0.1f, 0.1f);
+            Vector2 m = Vector2Add((Vector2){cp.c.x, cp.c.y - 12}, vpolar(ang, cp.hw + 4));
+            fire_weapon(WP_REPEATER, m, ang, ga, false, 0.9f);
+            guardCd[gi] = frange(0.9f, 1.8f);
+        }
+        gi++;
+    }
+    if (!alive) raid_end(false);
+}
+void train_raid_force(void) { if (trains[2].on && !raidOn) { raidDone = false; raidWill = true; raid_spawn(); } }
+void train_raid_debug(void) {
+    fprintf(stderr, "RAID on %d will %d done %d n %d kills %d\n", raidOn, raidWill, raidDone, nraid, raidKills);
+    for (int k = 0; k < nraid; k++) { Actor *a = &act[raider[k]]; fprintf(stderr, "  raider %d act %d on %d alive %d held %d hp %.0f state %d at %.0f,%.0f d %.0f\n", k, raider[k], a->on, a->alive, raidHeld[k], a->hp, a->state, a->pos.x, a->pos.y, vdist(a->pos, P.pos)); }
 }
 
 // the guards ride inside: they move about their car, and the car carries them
@@ -1389,6 +1531,7 @@ void trains_update(float dt) {
         if (lap != goldLap) { goldLap = lap; vaultDone = false; }
     }
     passengers_think(dt);
+    if (trains[2].on || raidOn) raid_update(dt);
     guards_before();
     for (int i = 0; i < NTRAIN; i++) if (trains[i].on) { step(i, dt); if (trains[i].on) { hit_things(i, dt); effects(i, dt); } }
     guards_after();

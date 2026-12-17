@@ -60,6 +60,7 @@ void draw_entity(int kind, int idx) {
     case DK_DYN: dyn_draw(idx); break;
     case DK_TRAILER: trailer_draw(); break;
     case DK_TRAIN: train_car_draw(idx); break;
+    case DK_FREIGHT: freight_draw_ground(idx); break;
     }
 }
 
@@ -84,6 +85,7 @@ static void reset_state(void) {
     trains_reset();
     traffic_reset();
     taxi_reset();
+    freight_reset();
     world_gen();
     quests_init();
     trailer_reset();
@@ -247,6 +249,7 @@ int main(void) {
                     caravans_update(wdt);
                     traffic_update(wdt);
                     taxi_update(wdt);
+                    freight_update(wdt);
                     trains_update(wdt);
                     bullets_update(wdt);
                     pickups_update(wdt);
@@ -296,6 +299,7 @@ int main(void) {
             if (TRL.on && on_screen(TRL.pos, 60)) dq_add(DK_TRAILER, 0, TRL.pos.y - 1);
             trains_queue();
             dyn_queue();
+            freight_queue();
             dq_add(DK_PLAYER, 0, P.train >= 0 ? train_rider_key() : P.pos.y);
             world_draw();
             // anyone standing behind a mesa shows through as a faint silhouette

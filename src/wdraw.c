@@ -354,7 +354,7 @@ bool in_cave(Vector2 p) {
     for (int dy = -2; dy <= 2; dy++)
         for (int dx = -2; dx <= 2; dx++) {
             int x = tx + dx, y = ty + dy;
-            if (inb(x, y) && (ter[y][x] == T_CAVE || (wal[y][x] && y < WEST_Y && zone_of(x, y) == Z_BAND))) n++;
+            if (inb(x, y) && (ter[y][x] == T_CAVE || (wal[y][x] && y < WEST_Y && (zone_of(x, y) == Z_BAND || zone_of(x, y) == Z_GRAND)))) n++;
         }
     return inb(tx, ty) && (ter[ty][tx] == T_CAVE || (ter[ty][tx] == T_WATER && n >= 12)) && n >= 10;
 }
@@ -510,12 +510,14 @@ void world_draw(void) {
             if (k) {
                 bool open = y + 1 < MAP_H && wal[y + 1][x] != k;
                 if (k == W_CLIFF) {
-                    bool gr = y < WEST_Y;
-                    spr((gr ? SP_CAP5 : CAPS[0]) + cap_mask(x, y), x * TILE, y * TILE - 24, false, WHITE);
+                    int zz = zone_of(x, y);
+                    bool gr = y < WEST_Y && zz != Z_GRAND && zz != Z_DUNES;
+                    int capS = zz == Z_GRAND ? SP_CAP6 : gr ? SP_CAP5 : CAPS[0], faceS = zz == Z_GRAND ? SP_FACE6 : gr ? SP_FACE5 : FACES[0];
+                    spr(capS + cap_mask(x, y), x * TILE, y * TILE - 24, false, WHITE);
                     int pt = open ? rail_portal_at(x, y) : -1;
                     if (pt >= 0 && abs(x - rportal[pt].x) <= 1) continue;
                     if (open) {
-                        spr((gr ? SP_FACE5 : FACES[0]) + (tvar[y][x] & 3), x * TILE, y * TILE - 8, false, WHITE);
+                        spr(faceS + (tvar[y][x] & 3), x * TILE, y * TILE - 8, false, WHITE);
                         if (x > 0 && wal[y][x - 1] != k) DrawRectangle((int)(x * TILE - icam.x), (int)(y * TILE - 8 - icam.y), 1, 24, rgba(27, 20, 36, 255));
                         if (x < MAP_W - 1 && wal[y][x + 1] != k) DrawRectangle((int)(x * TILE + 15 - icam.x), (int)(y * TILE - 8 - icam.y), 1, 24, rgba(27, 20, 36, 255));
                         if (pt >= 0 && x == rportal[pt].x + 2) rail_draw_portal(pt);

@@ -151,6 +151,7 @@ void trailer_draw(void) {
         men++;
     }
     spr(SP_TRAILER + TRL.kind * 2 + fr, TRL.pos.x, TRL.pos.y, flip, WHITE);
+    freight_draw_on(FC_CART, 0, TRL.pos, TRL.face, bed + 1);
     int shown = 0;
     for (int i = 0; i < d->slots && shown < (TRL.kind ? 4 : 3); i++) {
         if (TRL.inv[i].item == IT_NONE) continue;

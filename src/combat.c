@@ -86,8 +86,13 @@ const WeaponDef WDEF[WP_COUNT] = {
     [WP_CORLISS] = {"Corliss Special", "The best gunsmith in the mountains built it for himself.", WC_RIFLE, AM_RIFLE, 6, 1, 5, WS_CORLISS, SFX_shot_sniper, 1, 130, 0, 1.4f, 2.0f, 0.002f, 740, 980, WF_UNIQUE | WF_PIERCE, 0},
     [WP_HAMMER] = {"Hellgate Hammer", "Big Jim's fifty-caliber revolver. One hit, one man.", WC_PISTOL, AM_PISTOL, 5, 1, 4, WS_HAMMER, SFX_shot_handcannon, 0, 95, 0, 2.2f, 1.4f, 0.03f, 300, 660, WF_UNIQUE | WF_PIERCE, 0},
     [WP_BARON] = {"The Baron", "Cornelius Ashby's gold-chased Winchester. Never fired in anger, until you.", WC_RIFLE, AM_RIFLE, 16, 1, 5, WS_BARON, SFX_shot_lever, 1, 66, 0, 4.6f, 1.8f, 0.012f, 560, 860, WF_UNIQUE, 0},
+    [WP_DUTCHMAN] = {"The Dutchman", "Dutch Haskell's ten-gauge, cut down for close work in a mine.", WC_SHOTGUN, AM_SHELL, 2, 10, 5, WS_SAWED, SFX_shotgun_dbl, 0, 15, 0, 2.3f, 1.3f, 0.26f, 170, 480, WF_UNIQUE, 0},
+    [WP_HUSH] = {"Hush", "Silent Mary Kettle's carbine. Nobody ever heard it go off.", WC_RIFLE, AM_RIFLE, 10, 1, 5, WS_CARBINE, SFX_shot_carbine, 1, 62, 0, 2.8f, 1.6f, 0.01f, 560, 820, WF_UNIQUE | WF_QUIET, 0},
+    [WP_CONDOR] = {"The Condor", "Ezra Vane's scoped Sharps. From Shiva Temple he could reach either rim.", WC_RIFLE, AM_RIFLE, 2, 1, 5, WS_SCOPED, SFX_shot_sniper, 1, 150, 0, 1.1f, 1.7f, 0.002f, 740, 980, WF_UNIQUE | WF_PIERCE, 0},
+    [WP_VIPER] = {"Viper's Kiss", "Sand Viper Lou's pepperbox. Six barrels, and she filed every one true.", WC_PISTOL, AM_PISTOL, 6, 1, 4, WS_PEPPERBOX, SFX_shot_light2, 0, 32, 0, 5.8f, 1.6f, 0.06f, 250, 560, WF_UNIQUE, 0},
+    [WP_MIRAGE] = {"Mirage Twins", "The Mirage Kid's pearl-handled pair, quicker than the eye.", WC_PISTOL, AM_PISTOL, 14, 1, 5, WS_TWIN, SFX_shot_twin, 0, 31, 0, 7.8f, 1.6f, 0.08f, 290, 600, WF_DUAL | WF_UNIQUE, 0},
 };
-const short GUN_ORDER[] = {WP_RUSTY, WP_PIPEREV, WP_DERRINGER, WP_DUCKFOOT, WP_PEPPERBOX, WP_CATTLEMAN, WP_NAVY, WP_SCHOFIELD, WP_VOLCANIC, WP_DRAGOON, WP_MARESLEG, WP_LEMAT, WP_PEACEMAKER, WP_OFFICER, WP_HOWDAH, WP_HANDCANNON, WP_MAUSER, WP_GATPISTOL, WP_SCHNELL, WP_TWIN, WP_LUGER, WP_HAMMER, WP_GEMELAS, WP_WEASEL, WP_TORMENTA, WP_GOLDEN, WP_SAWED, WP_LAMPLIGHTER, WP_HOWLER, WP_SQUIRREL, WP_VARMINT, WP_TRAPDOOR, WP_CARBINE, WP_REPEATER, WP_HENRY, WP_SIDEWINDER, WP_M95, WP_KENTUCKY, WP_CROSSBOW, WP_SHARPS, WP_BOLT, WP_EVANS, WP_BUFFALO, WP_EXPRESSRIF, WP_LONGTOM, WP_HUNTER, WP_CORLISS, WP_AUTOLOADER, WP_ELEPHANT, WP_PIPERIFLE, WP_MG, WP_GARDNER, WP_BERGMANN, WP_MADSEN, WP_PEROSA, WP_TYPEWRITER, WP_LEWIS, WP_MAXIM, WP_CAMEL, WP_MINIGUN, WP_BRIMSTONE, WP_COLONEL, WP_BARON, WP_GOODWORD, WP_BLUNDERBUSS, WP_DOUBLE, WP_PUMP, WP_TRENCH, WP_LEVERSG, WP_GOOSE, WP_PUNT, WP_HUMPBACK, WP_DRUMSG, WP_SWEEPER};
+const short GUN_ORDER[] = {WP_RUSTY, WP_PIPEREV, WP_DERRINGER, WP_DUCKFOOT, WP_PEPPERBOX, WP_CATTLEMAN, WP_NAVY, WP_SCHOFIELD, WP_VOLCANIC, WP_DRAGOON, WP_MARESLEG, WP_LEMAT, WP_PEACEMAKER, WP_OFFICER, WP_HOWDAH, WP_HANDCANNON, WP_MAUSER, WP_GATPISTOL, WP_SCHNELL, WP_TWIN, WP_LUGER, WP_HAMMER, WP_GEMELAS, WP_WEASEL, WP_TORMENTA, WP_GOLDEN, WP_SAWED, WP_LAMPLIGHTER, WP_HOWLER, WP_SQUIRREL, WP_VARMINT, WP_TRAPDOOR, WP_CARBINE, WP_REPEATER, WP_HENRY, WP_SIDEWINDER, WP_M95, WP_KENTUCKY, WP_CROSSBOW, WP_SHARPS, WP_BOLT, WP_EVANS, WP_BUFFALO, WP_EXPRESSRIF, WP_LONGTOM, WP_HUNTER, WP_CORLISS, WP_AUTOLOADER, WP_ELEPHANT, WP_PIPERIFLE, WP_MG, WP_GARDNER, WP_BERGMANN, WP_MADSEN, WP_PEROSA, WP_TYPEWRITER, WP_LEWIS, WP_MAXIM, WP_CAMEL, WP_MINIGUN, WP_BRIMSTONE, WP_COLONEL, WP_BARON, WP_CONDOR, WP_HUSH, WP_VIPER, WP_MIRAGE, WP_DUTCHMAN, WP_GOODWORD, WP_BLUNDERBUSS, WP_DOUBLE, WP_PUMP, WP_TRENCH, WP_LEVERSG, WP_GOOSE, WP_PUNT, WP_HUMPBACK, WP_DRUMSG, WP_SWEEPER};
 const int GUN_ORDER_N = (int)(sizeof GUN_ORDER / sizeof GUN_ORDER[0]);
 Bullet *bullet_add(int owner, int wpn, Vector2 p, float ang, bool enemy) {
     static int next;
@@ -156,6 +161,7 @@ void damage_player(float dmg, Vector2 from) {
         if (dmg <= 0) return;
     }
     if (P.horse >= 0 && rand() % 100 < 30) horses[P.horse].hp -= dmg * 0.6f;
+    freight_jolt();   // hit with a crate in your arms: down it goes
     if (P.masked && WEAR[P.wear[WR_MASK]].a == MK_GAS) dmg *= 0.95f;
     dmg = armor_absorb(dmg);
     if (dmg <= 0) {   // the armour took all of it

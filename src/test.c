@@ -121,7 +121,7 @@ void test_cmd(const char *c) {
         // the North should only be reachable up the canyon or through Goldmine Pass, the Back Country only through its passes
         static unsigned char seen[MAP_H][MAP_W];
         static int qx[MAP_W * MAP_H], qy[MAP_W * MAP_H];
-        for (int mode = 0; mode < 5; mode++) {
+        for (int mode = 0; mode < 8; mode++) {
             memset(seen, 0, sizeof seen);
             int qh = 0, qt = 0, sx = towns[0].x, sy = towns[0].y + 1;
             seen[sy][sx] = 1; qx[qt] = sx; qy[qt++] = sy;
@@ -136,10 +136,14 @@ void test_cmd(const char *c) {
                     if ((mode == 1 || mode == 3) && cave) continue;
                     if ((mode == 2 || mode == 3) && z == Z_BAND && !cave && fabsf(nx - canyon_cx(ny)) < 200) continue;
                     if (mode == 4 && nx >= WEST_X - 12 && nx <= WEST_X + 12) continue;
+                    // the canyon from the North only through the Kaibab Caverns; from the West only through the Back Country
+                    if ((mode == 5 || mode == 6) && z == Z_BACK) continue;
+                    if (mode == 6 && cave) continue;
+                    if (mode == 7 && nx >= 1000 && nx <= 1062 && ny >= 1290 && ny <= 1370) continue;
                     seen[ny][nx] = 1; qx[qt] = nx; qy[qt++] = ny;
                 }
             }
-            static const char *MN[5] = {"all open", "no caves", "no canyon", "neither", "BC seam"};
+            static const char *MN[8] = {"all open", "no caves", "no canyon", "neither", "BC seam", "no BC", "no BC/cave", "no dune gap"};
             fprintf(stderr, "GATES %-9s:", MN[mode]);
             for (int i = 0; i < NTOWN; i++) fprintf(stderr, " %s=%d", towns[i].name, seen[towns[i].y + 1][towns[i].x]);
             fprintf(stderr, "\n");
@@ -345,6 +349,23 @@ void test_cmd(const char *c) {
     else if (!strcmp(c, "knock")) P.dodgeT = 0.25f;
     else if (!strcmp(c, "towns")) { for (int k = 0; k < NTOWN; k++) fprintf(stderr, "TOWN %d %s at %d,%d r %d tier %d lawless %d\n", k, towns[k].name, towns[k].x, towns[k].y, towns[k].r, towns[k].tier, towns[k].lawless); }
     else if (!strcmp(c, "taxi")) taxi_debug();
+    else if (!strcmp(c, "rideask")) {
+        int best = -1; float bd = 1e9f;
+        for (int i = 0; i < MAX_ACT; i++) if (act[i].on && taxi_can_offer(i) && taxi_offer_dest(i) >= 0 && vdist(act[i].pos, P.pos) < bd) { bd = vdist(act[i].pos, P.pos); best = i; }
+        fprintf(stderr, "RIDEASK actor %d dist %.0f dest %d\n", best, bd, best >= 0 ? taxi_offer_dest(best) : -1);
+        if (best >= 0) { talk_start(best); talk_test(-1); }
+    }
+    else if (!strcmp(c, "freight")) freight_debug();
+    else if (!strcmp(c, "raid")) train_raid_force();
+    else if (!strcmp(c, "cinfo")) for (int k = 0; k < NCHAIN; k++) { Bounty *b = &bounties[CSLOT(k)]; fprintf(stderr, "CONTRACT %d step %d state %d name '%s' poi %d '%s' reward %d actor %d hp %.0f\n", k, G.contract[k], b->state, b->name, b->poi, b->poi < npoi ? pois[b->poi].name : "-", b->reward, b->actor, b->actor >= 0 ? act[b->actor].hp : -1.f); }
+    else if (!strcmp(c, "tpproof")) { for (int i = 0; i < MAX_PICK; i++) if (pick[i].on && pick[i].kind == PK_PROOF) { P.pos = pick[i].pos; update_camera(0, true); break; } }
+    else if (sscanf(c, "ckill:%d", &n) == 1) { Bounty *b = &bounties[CSLOT(n)]; if (b->actor >= 0) { act[b->actor].hp = 1; actor_die(&act[b->actor], true); } }
+    else if (!strcmp(c, "raidinfo")) train_raid_debug();
+    else if (sscanf(c, "tpcrate:%d", &n) == 1) { freight_test_tp(n); update_camera(0, true); }
+    else if (!strcmp(c, "vehhere")) { if (P.myVeh >= 0) { veh[P.myVeh].pos = (Vector2){P.pos.x + 22, P.pos.y}; veh[P.myVeh].spd = 0; } }
+    else if (!strcmp(c, "horsehere")) { if (P.myHorse >= 0) { horses[P.myHorse].pos = (Vector2){P.pos.x + 16, P.pos.y}; horses[P.myHorse].vel = (Vector2){0, 0}; } }
+    else if (!strcmp(c, "irondbg")) iron_debug();
+    else if (!strcmp(c, "ironout")) fprintf(stderr, "IRON out %d holster %d heat %d bounty %.0f money %d\n", iron_out(), P.holster, G.heat, G.bounty, P.money);
     else if (!strcmp(c, "taxiforce")) taxi_force();
     else if (!strcmp(c, "taxiboard")) { int h = taxi_hailer(); if (h >= 0 && P.veh >= 0) { act[h].pos = (Vector2){veh[P.veh].pos.x + 20, veh[P.veh].pos.y}; taxi_board(); } }
     else if (sscanf(c, "lanedbg:%d", &n) == 1) {

@@ -203,7 +203,7 @@ void bigmap_draw(void) {
     for (int i = 0; i < npoi; i++) {
         Poi *p = &pois[i];
         if (!p->found) continue;
-        map_icon(p->kind == PO_CAVE ? MI_CAVE : p->kind == PO_REST || p->kind == PO_OASIS || p->kind == PO_RANCH || p->kind == PO_HORSES ? MI_CAMP : MI_LOOT, TXX(p->x), TYY(p->y));
+        map_icon(p->kind == PO_CAVE ? MI_CAVE : p->kind == PO_LOOKOUT ? MI_VIEW : p->kind == PO_RUINS ? MI_RUIN : p->kind == PO_REST || p->kind == PO_OASIS || p->kind == PO_RANCH || p->kind == PO_HORSES ? MI_CAMP : MI_LOOT, TXX(p->x), TYY(p->y));
         if (lab && bs >= 1.6f) { int w = text_w(p->name, 10); text_sh(p->name, TXX(p->x) - w / 2, TYY(p->y) + 5, 10, rgba(200, 190, 170, 255)); }
     }
     for (int i = 0; i < NTOWN; i++) {
@@ -218,6 +218,7 @@ void bigmap_draw(void) {
         Vector2 fp;
         char fb[8];
         if (taxi_objective(fb, sizeof fb, &fp)) map_icon(MI_TARGET, MX(fp.x), MY(fp.y));
+        if (freight_objective(fb, sizeof fb, &fp)) map_icon(MI_TARGET, MX(fp.x), MY(fp.y));
     }
     for (int i = 0; i < MAX_BOUNTY; i++) {
         Bounty *b = &bounties[i];

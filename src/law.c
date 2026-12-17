@@ -4,7 +4,7 @@ static const struct { int heat, fine; const char *name; } CR[] = {
     [CR_ASSAULT] = {1, 10, "Assault"}, [CR_MURDER] = {2, 60, "Murder"}, [CR_LAWKILL] = {3, 150, "Killing a lawman"}, [CR_ROB] = {1, 15, "Robbery"},
     [CR_STORE] = {2, 40, "Armed robbery"}, [CR_BANK] = {3, 200, "Bank robbery"}, [CR_HORSE] = {1, 20, "Horse theft"}, [CR_COACH] = {3, 120, "Stage robbery"},
     [CR_VANDAL] = {1, 5, "Disturbing the peace"}, [CR_BURGLE] = {1, 10, "Burglary"}, [CR_SUSPECT] = {1, 0, "Suspicious character"}, [CR_MOTOR] = {2, 120, "Motor theft"},
-    [CR_TRAIN] = {4, 300, "Train robbery"},
+    [CR_TRAIN] = {4, 300, "Train robbery"}, [CR_MENACE] = {1, 10, "Pointing a gun at folks"},
 };
 static float crimeCd[16];
 static const int LAWT[] = {0, 300, 1200, 3500, 8000}, OUTT[] = {0, 200, 1000, 3500, 9000, 20000};
@@ -320,8 +320,117 @@ static void events(float dt) {
     }
 }
 
+// ---------------------------------------------------------------- 1.15.0: an iron in your hand where there's law
+// Folks won't deal with somebody holding a gun. A lawman who sees one out tells you to put it away; a neutral sort who
+// doesn't is fined and locked up a while. And a gun held on anybody for a second is a crime all by itself.
+bool iron_out(void) {
+    if (P.holster || P.dead || P.train >= 0 || (P.veh >= 0 && veh[P.veh].kind == VK_WAR)) return false;
+    int c = WDEF[cur_wpn()].cls;
+    return c == WC_PISTOL || c == WC_RIFLE || c == WC_SHOTGUN || c == WC_GATLING;
+}
+// a townsman or keeper who won't talk business with a gun in your hand (the Hole, Perdition and the gangs don't mind)
+bool iron_refuse(Actor *a) {
+    if (!iron_out() || a->faction == FA_OUTLAW || outlaw_town(a->town)) return false;
+    if (a->town < NTOWN && towns[a->town].lawless) return false;
+    static const char *NO[] = {"Put that iron away and we'll talk.", "Not with that gun in your hand, mister.", "Holster it first. I've seen how these things go.", "I don't talk to a drawn gun."};
+    static const char *LAW[] = {"Holster that iron before you talk to me.", "Put it away. Then we talk."};
+    actor_say(a, a->faction == FA_LAW || a->role == RO_SHERIFF ? LAW[rand() % 2] : NO[rand() % 4]);
+    ui_msg("Holster your gun first (X).");
+    return true;
+}
+static float ironCopT, aimHeldT;
+static int ironCop = -1, aimWho = -1;
+static bool ironWarned;
+static bool law_can_see(const Actor *a, float r) {
+    if (!a->on || !a->alive || a->state == AS_DOWN || a->state == AS_TIED || a->state == AS_CARRIED || a->state == AS_JAILED || a->state == AS_DEAD) return false;
+    return vdist(a->pos, P.pos) < r && line_clear((Vector2){a->pos.x, a->pos.y - 6}, (Vector2){P.pos.x, P.pos.y - 6});
+}
+static void iron_update(float dt) {
+    if (G.state != ST_PLAY || P.dead) { ironCopT = aimHeldT = 0; ironCop = aimWho = -1; return; }
+    bool out = iron_out();
+    int t = town_at(P.pos);
+    bool lawful = t >= 0 && !towns[t].lawless;
+    bool clean = G.heat <= 0 && G.bounty < 1 && !notorious();
+    // holding it on somebody
+    int who = -1;
+    if (out && G.heat <= 0 && G.combatT <= 0 && P.holdupTgt < 0 && G.duel == 0 && G.ui == UI_NONE) {
+        float best = 1e9f;
+        Vector2 eye = {P.pos.x, P.pos.y - 6}, dir = {cosf(P.aim), sinf(P.aim)};
+        for (int i = 0; i < MAX_ACT; i++) {
+            Actor *a = &act[i];
+            if (!a->on || !a->alive || ADEF[a->type].ch < 0 || (a->faction != FA_CIV && a->faction != FA_LAW) || actor_hostile(a)) continue;
+            if (a->state == AS_DEAD || a->state == AS_DOWN || a->state == AS_TIED || a->state == AS_CARRIED || a->state == AS_JAILED || a->ride >= 0 || a->drive >= 0) continue;
+            Vector2 rel = {a->pos.x - eye.x, a->pos.y - 6 - eye.y};
+            float along = rel.x * dir.x + rel.y * dir.y, off = fabsf(rel.x * dir.y - rel.y * dir.x);
+            if (along < 8 || along > 240 || off > 8 + along * 0.03f || along > best) continue;
+            if (!line_clear(eye, (Vector2){a->pos.x, a->pos.y - 6})) continue;
+            best = along; who = i;
+        }
+    }
+    if (who >= 0 && who == aimWho) aimHeldT += dt;
+    else { aimWho = who; aimHeldT = 0; }
+    if (who >= 0 && aimHeldT >= 1.0f) {
+        Actor *a = &act[who];
+        bool lawless = a->town < NTOWN && towns[a->town].lawless;
+        if (!lawless) {
+            actor_say(a, a->faction == FA_LAW ? "You pointing that at me?!" : "Don't point that thing at me!");
+            crime(CR_MENACE, a->pos);
+            if (a->faction == FA_CIV && a->role == RO_NONE) { a->state = AS_FLEE; a->stT = 4; }
+        }
+        aimHeldT = -2.5f;   // a beat before it counts again
+    }
+    // out in a lawful town, where a lawman can see it
+    if (!out || !lawful || G.heat > 0 || G.graceT > 0 || G.combatT > 0 || !clean) {
+        ironCopT = fmaxf(0, ironCopT - dt * 2);
+        if (!out) ironWarned = false;
+        return;
+    }
+    if (ironCop < 0 || !act[ironCop].on || act[ironCop].faction != FA_LAW || !law_can_see(&act[ironCop], 220)) {
+        ironCop = -1;
+        float bd = 1e9f;
+        for (int i = 0; i < MAX_ACT; i++) {
+            Actor *a = &act[i];
+            if (a->faction != FA_LAW || !law_can_see(a, 220)) continue;
+            float d = vdist(a->pos, P.pos);
+            if (d < bd) { bd = d; ironCop = i; }
+        }
+    }
+    if (ironCop < 0) { ironCopT = fmaxf(0, ironCopT - dt * 0.5f); return; }
+    Actor *c = &act[ironCop];
+    c->face = P.pos.x >= c->pos.x ? 1 : -1;
+    bool respected = G.honor >= 35;
+    if (!ironWarned) {
+        ironWarned = true; ironCopT = 0;
+        actor_say(c, respected ? "Put that away, friend. You're scaring folks." : P.masked ? "Mask and a drawn gun. Holster it, now." : "Holster that iron, mister.");
+        ui_msg(respected ? "The law asks you to holster your gun (X)." : "A lawman wants your gun holstered (X). Keep it out and he'll run you in.");
+        sfx(SFX_swap, 0.35f, 0.8f);
+        return;
+    }
+    ironCopT += dt;
+    // he keeps an eye on you: stops his rounds and comes over
+    if (c->state == AS_IDLE || c->state == AS_WANDER || c->state == AS_RETURN) {
+        c->state = AS_IDLE; c->stT = fmaxf(c->stT, 2);
+        if (vdist(c->pos, P.pos) > 64) actor_walk_to(c, P.pos, dt);
+    }
+    float limit = G.honor <= -30 ? 6 : 10;
+    if (!respected && ironCopT > limit * 0.6f && ironCopT - dt <= limit * 0.6f) actor_say(c, "I said holster it. Last time.");
+    if (respected && ironCopT > 14 && ironCopT - dt <= 14) { actor_say(c, "Have it your way. Just don't point it at anybody."); }
+    if (!respected && ironCopT > limit) {
+        ironCopT = 0; ironWarned = false; ironCop = -1;
+        actor_say(c, "That's it. You're coming with me.");
+        player_arrest_petty(10, "for waving a gun around town");
+    }
+}
+
+void iron_debug(void) {
+    int t = town_at(P.pos), nl = 0, ns = 0;
+    for (int i = 0; i < MAX_ACT; i++) if (act[i].on && act[i].faction == FA_LAW && act[i].alive) { nl++; if (law_can_see(&act[i], 220)) ns++; }
+    fprintf(stderr, "IRONDBG out %d town %d lawful %d cop %d copT %.1f warned %d aimWho %d aimT %.1f law %d seeing %d combat %.1f grace %.1f honor %d\n", iron_out(), t, t >= 0 && !towns[t].lawless, ironCop, ironCopT, ironWarned, aimWho, aimHeldT, nl, ns, G.combatT, G.graceT, G.honor);
+}
+
 void law_update(float dt) {
-    for (int i = 0; i < 12; i++) if (crimeCd[i] > 0) crimeCd[i] -= dt;
+    for (int i = 0; i < 16; i++) if (crimeCd[i] > 0) crimeCd[i] -= dt;
+    iron_update(dt);
     bool lawlessHere = G.curTown >= 0 && towns[G.curTown].lawless;
     if (G.curTown == TN_HOLE && G.heat > 0) {
         law_clear();

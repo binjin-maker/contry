@@ -89,6 +89,7 @@ void actor_die(Actor *a, bool byPlayer) {
         if (a->faction != FA_ANIMAL) G.kills++;   // the tally in the journal is men, not game
         P.eye = fminf(P.eyeMax, P.eye + (a->faction != FA_ANIMAL ? 12 : animal_prey(a->type) ? 3 : 8));
         if (a->faction == FA_OUTLAW && a->town != TN_PERDITION) honor_add(1);
+        if (a->flags & AF_RAIDER) train_raid_kill(a);
     }
     if (wasTarget) bounty_target_down(a, true);
 }
@@ -187,6 +188,16 @@ bool ai_walk_to(Actor *a, Vector2 dst, float spd, float dt) {
     return false;
 }
 
+// ride or run somewhere that keeps moving: straight at it while the way is clear, round by a planned route when not
+void ai_ride_to(Actor *a, Vector2 dst, float spd, float dt) {
+    float r = a->mount >= 0 ? 6.3f : 4.3f, d = vdist(a->pos, dst);
+    if (d < 4) { a->vel = (Vector2){0, 0}; return; }
+    if (walk_clear_r(a->pos, dst, r)) { a->pathState = 0; move_actor(a, (Vector2){(dst.x - a->pos.x) / d, (dst.y - a->pos.y) / d}, fminf(spd, d * 3), dt); return; }
+    Vector2 q = a->pathState ? a->pathDst : dst;
+    if (vdist(q, dst) > 40) q = dst;   // only plan again once the target has moved off a fair way
+    ai_walk_to(a, q, spd, dt);
+}
+
 void ai_debug(Actor *a, char *out, int n) {
     extern int flow_dist_at(int tx, int ty);
     Vector2 d = {0, 0};
@@ -205,6 +216,8 @@ static void ai_civ(Actor *a, float dt) {
         a->vel = (Vector2){0, 0};
         a->stT -= dt;
         float dp = vdist(a->pos, P.pos);
+        // somebody sitting in a vehicle (yours or anyone's) isn't out on the street saying howdy
+        if (a->ride >= 0 || a->drive >= 0) dp = 1e9f;
         if (a->role != RO_NONE && dp < 60) a->face = P.pos.x >= a->pos.x ? 1 : -1;
         if (dp < 40 && a->barkT <= 0 && a->faction == FA_OUTLAW && a->town == TN_HOLE && frand() < dt * 0.3f) {
             static const char *HOLE[] = {"Keep that iron holstered, friend.", "Nobody draws inside the wall.", "Law can't touch you in here. Remember that's true of everybody.", "Welcome to the Hole.", "Running from something? Everybody here is.", "Drinks are on whoever's richest. Looks like you."};
@@ -225,6 +238,7 @@ static void ai_civ(Actor *a, float dt) {
             else actor_say(a, HOWDY[rand() % 8]);
             a->barkT = 9;
         }
+        if (taxi_holds((int)(a - act))) break;   // waiting on a ride, or walking over to one
         if (town_stroller(a)) { town_routine(a, dt); break; }
         if (a->stT <= 0) {
             if (stay) {
@@ -369,6 +383,37 @@ static void ai_gun(Actor *a, float dt) {
         if (dist < 16) { player_arrest(); return; }
         move_actor(a, path_to(a, P.pos, true), (a->drive >= 0 ? drive_speed(a) * 0.4f : a->mount >= 0 ? BREED[horses[a->mount].breed].speed : d->speed) * 0.7f, dt);
         return;
+    }
+    // an outlaw after somebody on a horse or in a motor: some of them run for a horse and give chase
+    if (a->faction == FA_OUTLAW && !mounted && (a->state == AS_FIGHT || a->state == AS_HUNT) && (P.horse >= 0 || P.veh >= 0) && actor_hostile(a) && !(d->flags & AF_STATIC) && a->bld < 0 && a->roped <= 0 && a->stun <= 0) {
+        int idx = (int)(a - act);
+        if (!(a->flags & AF_CHASER) && dist > 110) {
+            a->flags |= AF_CHASER;
+            if (rand() % 100 < 45) {
+                int hb = -1; float hd = 230;
+                for (int h = 0; h < MAX_HORSE; h++) {
+                    Horse *q = &horses[h];
+                    if (!q->on || q->rider != -1 || q->hp <= 0 || q->owner == HO_PLAYER || q->owner == HO_SALE) continue;
+                    float dh = vdist(q->pos, a->pos);
+                    if (dh < hd) { hd = dh; hb = h; }
+                }
+                if (hb < 0) {   // his own, tied up out of sight
+                    Vector2 away = Vector2Normalize(Vector2Subtract(a->pos, P.pos));
+                    hb = horse_spawn(1 + rand() % 4, find_free(Vector2Add(a->pos, Vector2Scale(away, 46)), 60), HO_NPC);
+                }
+                if (hb >= 0) { a->chaseH = (short)(hb + 1); if (a->barkT <= 0) { actor_say(a, rand() % 2 ? "Get the horses!" : "He's getting away! Mount up!"); a->barkT = 5; } }
+            }
+        }
+        if (a->chaseH > 0) {
+            Horse *q = &horses[a->chaseH - 1];
+            if (!q->on || q->rider != -1 || q->hp <= 0) a->chaseH = 0;
+            else if (vdist(a->pos, q->pos) < 15) { a->mount = (short)(a->chaseH - 1); q->rider = idx; q->owner = HO_NPC; a->chaseH = 0; sfx_at(SFX_swing, a->pos, 0.3f, 0.8f); }
+            else {
+                move_actor(a, path_to(a, q->pos, false), d->speed * a->speedMul * 1.1f, dt);
+                if (fabsf(a->vel.x) > 4) a->face = a->vel.x > 0 ? 1 : -1;
+                return;
+            }
+        }
     }
     bool dark = G.clock < 5.5f || G.clock > 19.5f;
     float sight = (dark ? 190 : 270) + (a->state == AS_FIGHT ? 90 : 0) + (d->wpn == WP_BOLT ? 60 : 0);
@@ -697,6 +742,7 @@ void actors_update(float dt) {
         Actor *a = &act[i];
         if (!a->on || train_actor_hidden(i) || caravan_holds(i) || traffic_holds(i)) continue;
         if (a->flash > 0) a->flash -= dt;
+        if (train_raid_holds(i)) { if (a->barkT > 0) a->barkT -= dt; continue; }
         if (a->stun > 0) a->stun -= dt;
         if (a->barkT > 0) a->barkT -= dt;
         if (a->recoil > 0) a->recoil -= dt * 6;
@@ -848,6 +894,8 @@ void spawns_update(void) {
                 snprintf(a->name, sizeof a->name, "%s", b->name);
                 b->actor = (short)ai;
                 if (b->story == 255) { a->hp = a->hpMax = 90 + b->tier * 70.f; a->tint = 1 + b->tier % 4; a->tier = b->tier; }
+                // a contract man is tougher than any poster, and the further down the chain the tougher
+                if (s->bounty >= CSLOT(0)) { int c = s->bounty - CSLOT(0); a->hp = a->hpMax = 560 + 160 * G.contract[c] + (c == 0 ? 80 : 0); a->tint = 2 + G.contract[c]; a->speedMul = fmaxf(a->speedMul, 1.1f); }
             }
         }
         if (s->mounted) {
@@ -866,8 +914,19 @@ void spawns_update(void) {
         float d = hypotf(P.pos.x / TILE - p->x, P.pos.y / TILE - p->y);
         if (d < 14 && !p->found && p->kind != PO_HORSES) {
             p->found = true;
-            if (p->kind == PO_REST || p->kind == PO_OASIS || p->kind == PO_RANCH) ui_msg(TextFormat("Discovered %s", p->name));
-            else ui_banner(p->name, p->kind == PO_ROOST ? "Colonel Crane's fortress" : "Outlaw territory");
+            if (p->kind == PO_LOOKOUT) {
+                // from the rim you can see every camp and ruin for miles: they go on the map
+                int seen = 0;
+                for (int k = 0; k < npoi; k++) {
+                    Poi *q = &pois[k];
+                    if (q->found || q->kind == PO_HORSES || zone_of(q->x, q->y) != zone_of(p->x, p->y) || hypotf((float)(q->x - p->x), (float)(q->y - p->y)) > 300) continue;
+                    q->found = true; seen++;
+                }
+                ui_banner(p->name, seen ? TextFormat("You can see for miles. %d places marked on your map.", seen) : "You can see for miles.");
+                sfx(SFX_fanfare, 0.3f, 1.2f);
+            }
+            else if (p->kind == PO_REST || p->kind == PO_OASIS || p->kind == PO_RANCH) ui_msg(TextFormat("Discovered %s", p->name));
+            else ui_banner(p->name, p->kind == PO_ROOST ? "Colonel Crane's fortress" : p->kind == PO_RUINS ? "Old cliff houses. Outlaws sleep in them now" : p->kind == PO_CAVE ? "Dark the whole way through. Bring a light" : "Outlaw territory");
         }
         if (!poiOn[i] && d < 44) {
             poiOn[i] = true;

@@ -72,6 +72,8 @@ static int car_kind(Vector2 p, bool gravelRoad) {
         int k;
         if (z == Z_NORTH) { static const unsigned char K[] = {VK_TOURING, VK_LANDAU, VK_MOTOR, VK_CARRIAGE, VK_SPEEDSTER, VK_CARRIAGE}; k = K[rand() % 6]; }
         else if (z == Z_BACK) k = rand() % 2 ? VK_BUGGY : VK_CARRIAGE;
+        else if (z == Z_GRAND) { static const unsigned char K[] = {VK_CARRIAGE, VK_BUGGY, VK_CARRIAGE, VK_MOTOR}; k = K[rand() % 4]; }
+        else if (z == Z_DUNES) { static const unsigned char K[] = {VK_DUNE, VK_BUGGY, VK_DUNE, VK_CARRIAGE}; k = K[rand() % 4]; }
         else { static const unsigned char K[] = {VK_MOTOR, VK_BUGGY, VK_MOTOR, VK_RUNABOUT, VK_BUGGY, VK_CARRIAGE}; k = K[rand() % 6]; }
         if (gravelRoad && veh_horsed(k)) continue;
         if (city && !veh_horsed(k)) continue;

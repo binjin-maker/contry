@@ -793,6 +793,80 @@ def cave_mouth():
     return outline(im)
 prop("CAVEMOUTH", cave_mouth(), 4, 0, 2)
 
+
+def freight(kind):
+    # a sealed freight crate: planks, iron straps, nailed lid, a shipping mark (red for blasting powder)
+    im = new(12, 11)
+    wd, wdd, wdl, iron = hx("a87848"), hx("6e4a2a"), hx("c89a64"), hx("4a4650")
+    rect(im, 0, 1, 11, 10, wd); rect(im, 0, 1, 11, 1, wdl)
+    for y in (4, 7): rect(im, 0, y, 11, y, wdd)
+    rect(im, 1, 1, 1, 10, iron); rect(im, 10, 1, 10, 10, iron)
+    mark = hx("c03028") if kind else hx("2a2028")
+    rect(im, 4, 5, 7, 6, mark)
+    if kind: im.putpixel((5, 3), mark); im.putpixel((6, 3), mark)
+    rect(im, 0, 10, 11, 10, wdd)
+    return outline(im)
+group("FREIGHT", [freight(0), freight(1)], "bc")
+
+
+# ---- 1.15.0: the Grand Canyon's things
+def olla(v):
+    # a painted clay pot from the cliff houses: white slip, black bands, red at the neck
+    im = new(10, 11); p = im.load()
+    body, sh, blk, red = hx("e8dcc4"), hx("b8a88c"), hx("2a2028"), hx("b8503a")
+    ell(im, 0, 3, 9, 10, body)
+    for x in range(1, 9): p[x, 9] = sh
+    rect(im, 3, 0, 6, 3, body); rect(im, 3, 0, 6, 0, red)
+    for x in range(1, 9):
+        if (x + v) % 2: p[x, 6] = blk
+    rect(im, 2, 4, 7, 4, blk)
+    if v: rect(im, 4, 7, 5, 8, red)
+    return outline(im)
+prop("POT", [olla(0), olla(1)], 1, 3, 1, "LOOT")
+
+def ladder():
+    im = new(9, 26); p = im.load()
+    rail, rung = hx("8a5e3a"), hx("b08458")
+    rect(im, 1, 0, 2, 25, rail); rect(im, 6, 0, 7, 25, rail)
+    for y in range(2, 25, 4): rect(im, 1, y, 7, y, rung)
+    return outline(im)
+prop("LADDER", ladder())
+
+def scope():
+    # a brass telescope on a tripod, pointed out over the canyon
+    im = new(16, 20)
+    brass, bd, leg = hx("d8a830"), hx("9a7420"), hx("5e3c24")
+    line(im, [(8, 9), (3, 19)], leg); line(im, [(8, 9), (13, 19)], leg); line(im, [(8, 9), (8, 19)], leg)
+    rect(im, 2, 5, 13, 7, brass); rect(im, 2, 7, 13, 7, bd); rect(im, 12, 4, 15, 8, brass); rect(im, 15, 5, 15, 7, bd)
+    rect(im, 0, 5, 1, 7, hx("3a3640"))
+    return outline(im)
+prop("SCOPE", scope(), 1, 3)
+
+def falls(f):
+    # a ribbon of white water off the lip of the rock, spray at the foot
+    im = new(18, 40); p = im.load()
+    r = rng_for(f"falls{f}")
+    w1, w2, w3 = hx("f4fcff"), hx("a8e4f0"), hx("62c4d8")
+    for y in range(0, 34):
+        for x in range(4, 14):
+            n = r.random()
+            p[x, y] = w1 if (x + y * 2 + f * 3) % 7 < 2 else w2 if n < 0.6 else w3
+    for k in range(14):
+        x, y = r.randint(0, 17), r.randint(30, 39)
+        p[x, y] = w1
+    for x in range(2, 16):
+        p[x, 34 + (x % 3)] = w1
+    return im
+prop("FALLS", [falls(0), falls(1)], 0, 0, 1, "FLAT")
+
+def cairn():
+    im = new(12, 13)
+    s1, s2, s3 = hx("a8a090"), hx("c8c0b0"), hx("7a7468")
+    ell(im, 0, 7, 11, 12, s1); ell(im, 2, 3, 9, 8, s2); ell(im, 4, 0, 8, 4, s1)
+    for x, y in ((3, 10), (7, 6), (5, 2)): im.putpixel((x, y), s3)
+    return outline(im)
+prop("CAIRN", cairn(), 1, 3)
+
 defines.append("enum { PR_NONE, " + ", ".join(f"PR_{p[0]}" for p in PROPS) + ", PR_COUNT };")
 for k, v in PF.items(): defines.append(f"#define PF_{k} {v}")
 extra_h.append("typedef struct { short spr; unsigned char frames, wt, col, rad, flags; } PropDef;")

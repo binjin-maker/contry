@@ -287,12 +287,12 @@ void town_on_spawn(Actor *a, int si) {
 }
 
 // ---------------------------------------------------------------- talk
-enum { TO_NEWS, TO_WHERE, TO_SELF, TO_BYE, TO_PLACE, TO_BACK, TO_MORE, TO_WORK, TO_REP, TO_LORE, TO_LORET, TO_FAVOR, TO_GIVE, TO_SELFT, TO_TRADE };
+enum { TO_NEWS, TO_WHERE, TO_SELF, TO_BYE, TO_PLACE, TO_BACK, TO_MORE, TO_WORK, TO_REP, TO_LORE, TO_LORET, TO_FAVOR, TO_GIVE, TO_SELFT, TO_TRADE, TO_RIDE, TO_RIDEOK };
 static struct {
     int actor, ch, nopt, sel, page, asked;
     char who[40], sub[40], line[260], note[60];
-    char opt[8][34];
-    int kind[8], arg[8];
+    char opt[10][34];
+    int kind[10], arg[10];
     float chars, t;
 } TK;
 
@@ -313,7 +313,7 @@ bool talk_ok(const Actor *a) {
 }
 
 static void set_line(const char *s) { snprintf(TK.line, sizeof TK.line, "%s", s); TK.chars = 0; TK.note[0] = 0; }
-static void add_opt(int kind, int arg, const char *s) { if (TK.nopt < 8) { TK.kind[TK.nopt] = kind; TK.arg[TK.nopt] = arg; snprintf(TK.opt[TK.nopt], sizeof TK.opt[0], "%s", s); TK.nopt++; } }
+static void add_opt(int kind, int arg, const char *s) { if (TK.nopt < 10) { TK.kind[TK.nopt] = kind; TK.arg[TK.nopt] = arg; snprintf(TK.opt[TK.nopt], sizeof TK.opt[0], "%s", s); TK.nopt++; } }
 
 static void main_opts(bool full) {
     TK.nopt = 0; TK.sel = 0; TK.page = 0;
@@ -327,6 +327,7 @@ static void main_opts(bool full) {
         add_opt(TO_REP, 0, "What do folks say of me?");
         add_opt(TO_LORE, 0, "Tell me about the land.");
         if (a->faction == FA_CIV) add_opt(TO_FAVOR, 0, "Need a hand with aught?");
+        if (taxi_can_offer(TK.actor)) add_opt(TO_RIDE, 0, "Need a ride somewhere?");
     }
     add_opt(TO_BYE, 0, "So long.");
 }
@@ -420,6 +421,8 @@ static void say_news(void) {
             case PO_HORSES: snprintf(b, sizeof b, "Wild horses run in %s, %s, %s. There's a black stallion with them nobody has ever broke.", p->name, dw, fw); break;
             case PO_CAVE: snprintf(b, sizeof b, "%s is %s of here, %s. Take a lantern and mark your turns. The mountain eats people who don't.", p->name, dw, fw); break;
             case PO_HIDEOUT: snprintf(b, sizeof b, "There's a gang laid up underground %s of here, %s. %s, they call it. Cold, dark, and full of stolen money.", dw, fw, p->name); break;
+            case PO_RUINS: snprintf(b, sizeof b, "%s is %s of here, %s: houses built into the cliff by people gone a thousand years. Outlaws sleep in them now, and the old pots still hold things.", p->name, dw, fw); break;
+            case PO_LOOKOUT: snprintf(b, sizeof b, "Ride out to %s, %s of here, %s. You can see half the canyon from the rim there, and every camp in it.", p->name, dw, fw); break;
             default: snprintf(b, sizeof b, "There's a good place to make camp %s of here, %s. %s. Travelers leave a fire laid.", dw, fw, p->name); break;
             }
             p->found = true;
@@ -494,6 +497,10 @@ static void say_news(void) {
         {"Hellgate's what's left of a gold strike. The gold left. The men stayed.", "Nobody here has the same name two years running.", "The law came up the road once. We buried them by the gate, so the next ones would see.", "Anything sold in Hellgate fell off a wagon somewhere."},
         {"We look after our own in Rimrock. Strangers, we look at.", "My grandfather built the church with his own hands, and the gallows too.", "The gunsmith here makes pieces you won't see anywhere else. Ask him nice.", "A caravan comes in maybe twice a year. It's a holiday when it does."},
         {"Coldwater's spring never fails. That's the whole reason we're here.", "Everybody in Coldwater's a cousin of somebody. Mind what you say.", "We don't have a sheriff. We have Mrs. Haskell, and she's worse.", "The dry wash is the only way in that doesn't go underground."},
+        {"Folks come to Vermilion to look at the canyon. Most of them stay to look at it some more.", "The marshal's been after the Condor Gang three years. They live in the canyon like it was a house.", "Don't ride the rim at night. The edge doesn't care who you are.", "Mule trains go down the side canyon to the river every morning, if nobody's shooting."},
+        {"Havasu's at the bottom of everything. The water's the color of a jay's wing.", "People ride two days down the canyon to bathe under the falls. I don't blame them.", "The river ranch at Phantom grows the only peaches for a hundred miles.", "There's ruins in the cliffs older than anybody's grandfather's grandfather. Leave them be."},
+        {"Kaibab Lodge is pine and snow and good coffee. Mostly snow.", "The caverns east of here go clear through to the North. Bring a lantern and a friend.", "The deer up here are big as horses and twice as smart.", "The rim on this side's higher. You see the whole world from Cape Royal."},
+        {"Mirage is a well and some walls. The rest is sand.", "Every camp out in the dunes thinks it owns the place.", "The Sand Viper takes what she wants off the canyon freight. The rest of us just watch.", "Wind takes the tracks by morning. That's why the gangs like it out here."},
     };
     if (bad && kind < 85) set_line(PICK(OUTLAW_TIPS, h >> 5));
     else if (kind < 82) set_line(PICK(TIPS, h >> 5));
@@ -597,6 +604,10 @@ static void say_self_topic(int k) {
             {"Hellgate's for folks the rest of the North doesn't want.", "You can live a long time here if you never ask a question.", "Not a town so much as a hiding place with a saloon."},
             {"Rimrock's the best town in the world. Ask anybody from Rimrock.", "We all know each other's business, and we all keep it.", "Folks here would give you the shirt off their backs. Once they know you."},
             {"Coldwater's small and that's how we like it.", "Good water, good neighbors, long winters.", "Nothing happens here, thank the Lord."},
+            {"Vermilion sits on the edge of the world and charges admission.", "Red rock, thin air, and a view that makes grown men cry.", "Half this town guides tourists. The other half robs them."},
+            {"Havasu Springs is the prettiest place in the territory. Don't tell anybody.", "Blue water, green trees, and a wall of red all around.", "We get by on peaches, mules and visitors."},
+            {"Kaibab Lodge is a lodge, a store and a lot of trees.", "Hunters, loggers and the odd lost tourist.", "Quiet up here. The canyon does all the talking."},
+            {"Mirage looks like it shouldn't be here. Some mornings it isn't.", "Sand in your bread, sand in your boots, sand in your bed.", "Everybody out here is either running from something or selling it."},
         };
         if (a->town < NTOWN) set_line(TOWNSAY[a->town][h % 3]);
         else set_line("I don't rightly live anywhere. The road's my town.");
@@ -773,6 +784,24 @@ static void say_favor(void) {
     add_opt(TO_BACK, 0, "I'll keep an eye out.");
 }
 
+static void say_ride(void) {
+    Actor *a = &act[TK.actor];
+    TK.nopt = 0; TK.sel = 0; TK.page = 0;
+    int dest = taxi_offer_dest(TK.actor);
+    if (dest < 0) {
+        static const char *NO[] = {"Kind of you, but I'm right where I need to be.", "In that thing? No thank you.", "Not today. Maybe some other time.", "I've got business here. Thanks all the same."};
+        set_line(PICK(NO, hash32(a->seed + 41)));
+        main_opts(true);
+        return;
+    }
+    char b[200];
+    static const char *YES[] = {"Now that you mention it, I've been meaning to get to %s. $%d suit you?", "%s, if you're going that way. I can pay $%d.", "Lord, yes. %s. I'll give you $%d to get me there."};
+    snprintf(b, sizeof b, PICK(YES, hash32(a->seed + 43)), towns[dest].name, taxi_offer_price(TK.actor, dest));
+    set_line(b);
+    add_opt(TO_RIDEOK, dest, "Hop in.");
+    add_opt(TO_BACK, 0, "Some other time.");
+}
+
 static void give_favor(void) {
     Actor *a = &act[TK.actor];
     int item, n, pay;
@@ -872,6 +901,8 @@ static void choose(int i) {
     case TO_MORE: set_line("Where, then?"); where_opts(1); break;
     case TO_BACK: set_line("Anything else?"); main_opts(true); TK.sel = 1; break;
     case TO_TRADE: ui_close(); ui_open(-6, -1); break;
+    case TO_RIDE: say_ride(); break;
+    case TO_RIDEOK: { int ai = TK.actor, d = TK.arg[i]; ui_close(); taxi_offer_accept(ai, d); } break;
     default: ui_close(); break;
     }
 }
@@ -892,15 +923,16 @@ void talk_test(int i) {
 static float talk_h(void) {
     float pw = fminf(TALK_W, VW - 12);
     int th = text_wrap(TK.line, 0, 0, (int)(pw - 72), 10, WHITE, false);   // in pixels, two to a line's spacing
-    int rows = TK.nopt > 4 ? 4 : TK.nopt;
+    int rows = TK.nopt > 8 ? (TK.nopt + 1) / 2 : TK.nopt > 4 ? 4 : TK.nopt;
     float h = 17 + th + 4 + (TK.note[0] ? 12 : 0) + rows * 11 + 6;
     return fminf(fmaxf(TALK_H, h), VH - 16);
 }
 static void talk_layout(float *px, float *py, float *ox, float *oy) {
     float h = talk_h();
     *px = VW / 2.f - fminf(TALK_W, VW - 12) / 2; *py = VH - h - 8;
-    *ox = *px + 64; *oy = *py + h - 6 - 11.f * (TK.nopt > 4 ? 4 : TK.nopt);
+    *ox = *px + 64; *oy = *py + h - 6 - 11.f * (TK.nopt > 8 ? (TK.nopt + 1) / 2 : TK.nopt > 4 ? 4 : TK.nopt);
 }
+static int talk_rows(void) { return TK.nopt > 8 ? (TK.nopt + 1) / 2 : 4; }
 
 void talk_update(void) {
     if (TK.actor < 0 || !act[TK.actor].on || !act[TK.actor].alive) { ui_close(); return; }
@@ -915,11 +947,12 @@ void talk_update(void) {
     if (kpress(KEY_W) || kpress(KEY_UP)) { TK.sel = (TK.sel + TK.nopt - 1) % TK.nopt; sfx(SFX_menu_move, 0.3f, 1); }
     if (kpress(KEY_S) || kpress(KEY_DOWN)) { TK.sel = (TK.sel + 1) % TK.nopt; sfx(SFX_menu_move, 0.3f, 1); }
     for (int i = 0; i < TK.nopt && i < 9; i++) if (kpress(KEY_ONE + i)) { choose(i); return; }
+    if (TK.nopt >= 10 && kpress(KEY_ZERO)) { choose(9); return; }
     float px, py, ox, oy;
     talk_layout(&px, &py, &ox, &oy);
-    int cols = TK.nopt > 4 ? 2 : 1;
+    int cols = TK.nopt > 4 ? 2 : 1, rw = talk_rows();
     for (int i = 0; i < TK.nopt; i++) {
-        float x = ox + (cols == 2 ? (i / 4) * 150.f : 0), y = oy + (cols == 2 ? i % 4 : i) * 11.f;
+        float x = ox + (cols == 2 ? (i / rw) * 150.f : 0), y = oy + (cols == 2 ? i % rw : i) * 11.f;
         if (mouseV.x >= x && mouseV.x < x + (cols == 2 ? 148 : 290) && mouseV.y >= y - 1 && mouseV.y < y + 10 && (GetMouseDelta().x != 0 || GetMouseDelta().y != 0 || click)) { TK.sel = i; if (click) { choose(i); return; } }
     }
     if (ok) choose(TK.sel);
@@ -940,9 +973,9 @@ void talk_draw(void) {
     text_wrap(buf, px + 64, py + 17, (int)(pw - 72), 10, UI_TXT, true);
     if (n < len) return;
     if (TK.note[0]) text(TK.note, px + pw - 8 - text_w(TK.note, 10), oy - 13, 10, rgba(140, 240, 140, 255));
-    int cols = TK.nopt > 4 ? 2 : 1;
+    int cols = TK.nopt > 4 ? 2 : 1, rw = talk_rows();
     for (int i = 0; i < TK.nopt; i++) {
-        float x = ox + (cols == 2 ? (i / 4) * 150.f : 0), y = oy + (cols == 2 ? i % 4 : i) * 11.f;
+        float x = ox + (cols == 2 ? (i / rw) * 150.f : 0), y = oy + (cols == 2 ? i % rw : i) * 11.f;
         bool sel = i == TK.sel;
         if (sel) DrawRectangle((int)x - 3, (int)y - 1, cols == 2 ? 148 : 296, 11, rgba(134, 98, 62, 110));
         text(TextFormat("%d. %s", i + 1, TK.opt[i]), x, y, 10, sel ? WHITE : UI_TXT);

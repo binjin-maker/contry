@@ -2,7 +2,7 @@
 
 Player P;
 extern Vector2 testMove;
-enum { IN_NONE, IN_TALK, IN_MOUNT, IN_VEH, IN_TIE, IN_PICKUP, IN_DROP, IN_LOOT, IN_BOARD, IN_REST, IN_EXIT, IN_COACH, IN_CHAT, IN_HARVEST, IN_CART, IN_CARTLOAD, IN_TRAIN, IN_TRAINOFF, IN_EXPRESS, IN_GOLDGRAB, IN_VAULT, IN_TRAINDRIVE, IN_FARE };
+enum { IN_NONE, IN_TALK, IN_MOUNT, IN_VEH, IN_TIE, IN_PICKUP, IN_DROP, IN_LOOT, IN_BOARD, IN_REST, IN_EXIT, IN_COACH, IN_CHAT, IN_HARVEST, IN_CART, IN_CARTLOAD, IN_TRAIN, IN_TRAINOFF, IN_EXPRESS, IN_GOLDGRAB, IN_VAULT, IN_TRAINDRIVE, IN_FARE, IN_FREIGHT };
 void coach_loot(Vehicle *v);
 static void minigun_think(float dt);
 static struct { int kind, idx, tx, ty, sub; char text[48]; } IT;
@@ -54,6 +54,7 @@ void player_new(void) {
     P.horse = P.veh = P.myVeh = P.carry = -1;
     P.holdupTgt = P.tieTgt = -1;
     P.curBld = -1;
+    P.holster = true;   // the law doesn't care for a man who walks into town with his gun in his hand
     wardrobe_new();
     wardrobe_apply();
     P.pos = (Vector2){(towns[TN_GULCH].x - 40) * TILE, (towns[TN_GULCH].y + 1) * TILE + 8};
@@ -69,6 +70,7 @@ Vector2 player_hand(void) {
 float player_speed(void) {
     float s = P.sprint ? 106 : 76;
     if (P.carry >= 0) s *= 0.68f;
+    if (freight_carrying()) s *= 0.75f;
     if (WDEF[cur_wpn()].flags & WF_HEAVY) s *= 0.78f;
     s *= 1 - armor_slow();
     return s * terrain_speed(P.pos, 0);
@@ -209,7 +211,7 @@ static void fire(float dt) {
     bool down = mdown(MOUSE_BUTTON_LEFT) || testFire || P.lmbBuf > 0, press = mpress(MOUSE_BUTTON_LEFT) || testFire || P.lmbBuf > 0;
     if (inputLock && !testFire) return;
     bool boom = d->flags & WF_BOOM, motor = boom || w == WP_MINIGUN;
-    if (P.holster) { if (down && mpress(MOUSE_BUTTON_LEFT)) { P.holster = false; P.lmbBuf = 0; P.fireCd = fmaxf(P.fireCd, 0.2f); sfx(SFX_cock, 0.35f, 1.25f); } if (!motor) P.spin = 0; return; }
+    if (P.holster) { if (down && (mpress(MOUSE_BUTTON_LEFT) || testFire) && !freight_carrying()) { P.holster = false; P.lmbBuf = 0; P.fireCd = fmaxf(P.fireCd, 0.2f); sfx(SFX_cock, 0.35f, 1.25f); } if (!motor) P.spin = 0; return; }
     // the miniguns' motors run on their own (see minigun_think); a hand crank turns while the trigger is held
     if ((d->flags & WF_CRANK) && !motor) P.spin = down ? fminf(1, P.spin + dt / 0.6f) : fmaxf(0, P.spin - dt * 1.5f);
     else if (!motor) P.spin = 0;
@@ -320,6 +322,7 @@ static void find_interact(void) {
             return;
         }
     }
+    if (freight_prompt(IT.text, sizeof IT.text)) { IT.kind = IN_FREIGHT; return; }
     if (P.horse >= 0) { IT.kind = IN_EXIT; snprintf(IT.text, sizeof IT.text, "[E] Dismount"); return; }
     if (P.veh >= 0 && taxi_prompt(IT.text, sizeof IT.text)) { IT.kind = IN_FARE; return; }
     if (P.veh >= 0) { IT.kind = IN_EXIT; snprintf(IT.text, sizeof IT.text, "[E] Get out"); return; }
@@ -521,6 +524,7 @@ static void interact(float dt) {
     case IN_EXIT: if (press) { if (P.horse >= 0) player_dismount(); else player_exit_veh(); } break;
     case IN_TRAIN: if (press) train_board(IT.idx, IT.sub); break;
     case IN_FARE: if (press) taxi_board(); break;
+    case IN_FREIGHT: if (press) freight_use(); break;
     case IN_TRAINOFF: if (press && !train_riding_moving()) train_alight(); break;
     case IN_TRAINDRIVE: if (press) { if (train_controls() == 2) train_release_controls(); else train_take_controls(); } break;
     case IN_GOLDGRAB:
@@ -573,10 +577,11 @@ static void interact(float dt) {
         if (press) {
             Actor *a = &act[IT.idx];
             if (a->faction == FA_LAW && notorious() && !masked_safe() && !(G.curTown >= 0 && towns[G.curTown].lawless)) { G.recogT = 2; actor_say(a, "I know that face!"); break; }
+            if (iron_refuse(a)) break;
             ui_open(a->role, a->bld);
         }
         break;
-    case IN_CHAT: if (press) talk_start(IT.idx); break;
+    case IN_CHAT: if (press && !iron_refuse(&act[IT.idx])) talk_start(IT.idx); break;
     case IN_MOUNT: if (press) player_mount(IT.idx); break;
     case IN_VEH: if (press) player_enter_veh(IT.idx); break;
     case IN_BOARD: if (press) { int t = town_at(P.pos); if (t >= 0) { G.uiTown = t; ui_open(-1, -1); } } break;
@@ -851,6 +856,33 @@ void player_arrest(void) {
     save_write();
 }
 
+// a small matter: a fine, a couple of hours in the lockup to think it over, and your gun back in its holster
+void player_arrest_petty(int fine, const char *why) {
+    if (fine > P.money) fine = P.money;
+    P.money -= fine;
+    law_clear();
+    G.graceT = 90;
+    G.combatT = 0;
+    P.holster = true; P.reloadT = 0; P.lassoOut = false;
+    if (P.carry >= 0) { Actor *c = &act[P.carry]; c->state = AS_TIED; c->pos = P.pos; P.carry = -1; }
+    P.holdupTgt = -1;
+    if (P.horse >= 0) player_dismount();
+    if (P.veh >= 0) player_exit_veh();
+    int t = nearest_town(P.pos, true);
+    Vector2 p = {towns[t].docX * TILE + 8.f, towns[t].docY * TILE + 8.f};
+    if (towns[t].sheriff >= 0) { Building *b = &bld[towns[t].sheriff]; p = (Vector2){b->doorX * TILE + 8.f, (b->y + b->h) * TILE + 12.f}; }
+    P.pos = find_free(p, 60);
+    P.vel = (Vector2){0, 0};
+    G.day += 0.08f;
+    G.fade = 1; G.fadeDir = -1;
+    spawnNow = true;
+    update_camera(0, true);
+    ui_banner("ARRESTED", fine > 0 ? TextFormat("Fined $%d %s", fine, why) : TextFormat("Locked up a while %s", why));
+    ui_msg(TextFormat("A couple of hours in the %s lockup. Keep it holstered in town.", towns[t].name));
+    sfx(SFX_door, 0.6f, 0.7f);
+    save_write();
+}
+
 void player_update(float dt) {
     if (P.dead) {
         P.deadT += dt;
@@ -879,11 +911,13 @@ void player_update(float dt) {
 
     // weapons
     int prev = P.wcur;
-    if (kpress(KEY_X)) { P.holster = !P.holster; sfx(SFX_cock, 0.35f, P.holster ? 0.8f : 1.25f); if (P.holster) { P.reloadT = 0; P.lassoOut = false; } }
-    for (int k = 0; k < 5; k++) if (kpress(KEY_ONE + k) && slot_ok(k)) { P.wcur = k; P.holster = false; }
+    bool full = freight_carrying();   // a crate in your arms: no hand free for a gun
+    if (full && (kpress(KEY_X) || kpress(KEY_Q) || kpress(KEY_ONE) || kpress(KEY_TWO) || kpress(KEY_THREE) || kpress(KEY_FOUR) || kpress(KEY_FIVE))) ui_msg("Your arms are full. Set the crate down first (E).");
+    if (kpress(KEY_X) && !full) { P.holster = !P.holster; sfx(SFX_cock, 0.35f, P.holster ? 0.8f : 1.25f); if (P.holster) { P.reloadT = 0; P.lassoOut = false; } }
+    for (int k = 0; k < 5; k++) if (kpress(KEY_ONE + k) && slot_ok(k) && !full) { P.wcur = k; P.holster = false; }
     float wh = GetMouseWheelMove();
     if (wh != 0) { int s = P.wcur; for (int k = 0; k < 5; k++) { s = (s + (wh < 0 ? 1 : 4)) % 5; if (slot_ok(s)) break; } P.wcur = s; }
-    if (kpress(KEY_Q) && slot_ok(P.wlast)) { P.wcur = P.wlast; P.holster = false; }
+    if (kpress(KEY_Q) && slot_ok(P.wlast) && !full) { P.wcur = P.wlast; P.holster = false; }
     if (!slot_ok(P.wcur)) P.wcur = 0;
     if (P.wcur != prev) { P.wlast = prev; P.reloadT = 0; P.fireCd = fmaxf(P.fireCd, 0.18f); P.lassoOut = false; sfx(SFX_cock, 0.4f, 1.25f); }
     int w = cur_wpn();
@@ -970,7 +1004,7 @@ void player_update(float dt) {
                 P.stepT -= dt * Vector2Length(P.vel);
                 if (P.stepT <= 0) { P.stepT = 26; if (!P.inside) dust_puff(P.pos, 1, 8); }
             }
-            if (kpress(KEY_SPACE) && (in.x || in.y) && P.stam > 15 && P.carry < 0) {
+            if (kpress(KEY_SPACE) && (in.x || in.y) && P.stam > 15 && P.carry < 0 && !freight_carrying()) {
                 P.dodgeT = 0.3f; P.dodgeDir = in; P.invT = fmaxf(P.invT, 0.3f); P.stam -= 22;
                 sfx(SFX_dodge, 0.4f, 1);
                 dust_puff(P.pos, 4, 30);
@@ -1113,6 +1147,7 @@ void player_draw(void) {
     spr(base + frame, P.pos.x, P.pos.y, flip, WHITE);
     if (P.hurtFlash > 0) spr_solid(base + frame, P.pos.x, P.pos.y, flip, rgba(255, 60, 60, (int)(200 * P.hurtFlash / 0.35f)));
     if (P.carry >= 0) spr_rot_piv(CHSPR[ADEF[act[P.carry].type].ch], P.pos.x - P.face * 2, P.pos.y - 16, 8, 8, 1.5708f, false, rgba(230, 230, 230, 255));
+    freight_draw_held();
     if (!behind) player_weapon_draw();
     if (P.useT > (IT.kind == IN_PICKUP ? 0.3f : 0) && !ghostOn) {
         int wd = (int)(16 * clampf(P.useT / fmaxf(P.useNeed, 0.1f), 0, 1));

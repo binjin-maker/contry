@@ -199,7 +199,7 @@ static void gen_bounty(int bi, int town) {
     int cand[MAX_POI], n = 0;
     for (int i = 0; i < npoi; i++) {
         Poi *p = &pois[i];
-        if (p->story != 255 || (p->kind != PO_CAMP && p->kind != PO_BIGCAMP && p->kind != PO_GHOST && p->kind != PO_HIDEOUT && p->kind != PO_MINE)) continue;
+        if (p->story != 255 || (p->kind != PO_CAMP && p->kind != PO_BIGCAMP && p->kind != PO_GHOST && p->kind != PO_HIDEOUT && p->kind != PO_MINE && p->kind != PO_RUINS)) continue;
         int zp = zone_of(p->x, p->y);
         if (zp != zt && !((zt == Z_NORTH || zt == Z_BAND) && (zp == Z_NORTH || zp == Z_BAND))) continue;
         if (p->tier > tier || p->tier < tier - 1) continue;
@@ -241,11 +241,67 @@ void board_refresh(int town, bool force) {
     }
 }
 
+// ---------------------------------------------------------------- 1.15.0: contracts
+// The marshal in Vermilion wants the Condor Gang broken, one name at a time; the sheriff in Mirage the two who run
+// the dunes. Each pays better than any poster, and each of them carries a gun nobody else has.
+typedef struct { const char *name, *crime, *desc; short type, reward, story, gun; } ContractStep;
+static const ContractStep CSTEP[NCHAIN][3] = {
+    {{"Dutch Haskell", "Claim jumping and murder", "The Condor Gang's money man. Dug in at the Lost Dutchman Mine, east of the river, sitting on a seam he killed for.", AT_BRUTE, 900, 100, WP_DUTCHMAN},
+     {"Silent Mary Kettle", "Robbing the mule trains", "The gang's eyes. Lives in Cliff Palace, the old cliff houses west of the river, and never says a word.", AT_SHARP, 1300, 101, WP_HUSH},
+     {"Ezra Vane, the Condor", "Running the Condor Gang", "The Condor himself. Keeps his camp on top of Shiva Temple, the butte west of the river. One way up.", AT_BHUNTER, 2200, 102, WP_CONDOR}},
+    {{"Sand Viper Lou", "Poisoning the wells", "Runs the dunes from Viper Wells, north-east of town, and charges a dollar a cup for clean water.", AT_SHOTGUNNER, 700, 103, WP_VIPER},
+     {"The Mirage Kid", "Thirteen men, most of them in fair fights", "Fastest gun in the dunes. Rides with the Dust Devil camp, east of town.", AT_SHARP, 1200, 104, WP_MIRAGE},
+     {NULL, NULL, NULL, 0, 0, 0, 0}},
+};
+static const int CSTEPS[NCHAIN] = {3, 2};
+int contract_chain(int town) { return town == TN_VERMILION ? 0 : town == TN_MIRAGE ? 1 : -1; }
+bool contract_live(int c) { Bounty *b = &bounties[CSLOT(c)]; return b->state == BS_ACTIVE || b->state == BS_ALIVE || b->state == BS_DEAD; }
+// the next name on a chain, or -1 when the chain is done
+int contract_step(int c, const char **name, const char **desc, int *reward) {
+    if (c < 0 || c >= NCHAIN || G.contract[c] >= CSTEPS[c]) return -1;
+    const ContractStep *s = &CSTEP[c][G.contract[c]];
+    if (name) *name = s->name;
+    if (desc) *desc = s->desc;
+    if (reward) *reward = s->reward;
+    return G.contract[c];
+}
+void contract_take(int c) {
+    if (c < 0 || c >= NCHAIN || G.contract[c] >= CSTEPS[c] || contract_live(c)) return;
+    const ContractStep *s = &CSTEP[c][G.contract[c]];
+    int poi = -1;
+    for (int i = 0; i < npoi; i++) if (pois[i].story == s->story) poi = i;
+    if (poi < 0) return;
+    Bounty *b = &bounties[CSLOT(c)];
+    memset(b, 0, sizeof *b);
+    b->state = BS_ACTIVE; b->tier = 5; b->town = (unsigned char)(c == 0 ? TN_VERMILION : TN_MIRAGE); b->poi = (unsigned char)poi; b->story = 255;
+    b->sprType = (unsigned char)s->type; b->reward = s->reward; b->crime = s->crime; b->postedDay = G.day;
+    snprintf(b->name, sizeof b->name, "%s", s->name);
+    bounty_place(CSLOT(c));
+    pois[poi].found = true;
+    sfx(SFX_pickup, 0.6f, 0.8f);
+    ui_banner("CONTRACT", TextFormat("%s - %s", s->name, pois[poi].name));
+}
+// a contract name brought in: their gun is yours, and the next name is waiting
+static void contract_done(int c) {
+    if (c < 0 || c >= NCHAIN || G.contract[c] >= CSTEPS[c]) return;
+    const ContractStep *s = &CSTEP[c][G.contract[c]];
+    G.contract[c]++;
+    if (!P.owned[s->gun]) { give_gun(s->gun, false); ui_msg(TextFormat("You keep %s. Swap guns at a gunsmith or at your camp.", WDEF[s->gun].name)); }
+    if (G.contract[c] >= CSTEPS[c]) {
+        honor_add(15);
+        ui_banner(c == 0 ? "THE CONDOR GANG IS BROKEN" : "THE DUNES ARE QUIET", c == 0 ? "The canyon trails are safe again" : "Mirage drinks clean water tonight");
+        sfx(SFX_fanfare, 0.6f, 1);
+    } else {
+        honor_add(5);
+        ui_banner("CONTRACT FILLED", TextFormat("Next: %s. Ask at the %s.", CSTEP[c][G.contract[c]].name, c == 0 ? "marshal's in Vermilion" : "sheriff's in Mirage"));
+    }
+}
+
 void bounty_accept(int i) {
     Bounty *b = &bounties[i];
     if (b->state != BS_POSTED) return;
     int n = 0;
-    for (int k = 1; k < MAX_BOUNTY; k++) n += bounties[k].state == BS_ACTIVE || bounties[k].state == BS_ALIVE || bounties[k].state == BS_DEAD;
+    for (int k = 1; k < CSLOT(0); k++) n += bounties[k].state == BS_ACTIVE || bounties[k].state == BS_ALIVE || bounties[k].state == BS_DEAD;
     if (n >= 3) { ui_msg("Three posters is plenty. Bring one in first."); sfx(SFX_error, 0.5f, 1); return; }
     b->state = BS_ACTIVE;
     bounty_place(i);
@@ -326,6 +382,7 @@ void bounty_turn_in(int town) {
             if (b->spawn0 >= 0) spawns[b->spawn0].deadUntil = 2e9f;
             b->state = b->story != 255 ? BS_NONE : BS_DONE;
             b->actor = -1;
+            if (bi >= CSLOT(0)) { b->state = BS_NONE; contract_done(bi - CSLOT(0)); }
         } else { pay((int)(14 * a->tier * mul), "Outlaw delivered."); honor_add(4); law_goodwill(60 * a->tier); G.captures++; }
         a->state = AS_JAILED;
         a->spawn = -1; a->bounty = -1;
@@ -342,6 +399,7 @@ void bounty_turn_in(int town) {
         law_goodwill(b->reward / 2);
         if (b->story != 255) story = b->story;
         b->state = b->story != 255 ? BS_NONE : BS_DONE;
+        if (i >= CSLOT(0)) { b->state = BS_NONE; contract_done(i - CSLOT(0)); }
     }
     if (story >= 0) {
         storyDone = story;
@@ -394,6 +452,7 @@ static bool proof_at(int bi, Vector2 *out) {
 const char *objective_text(void) {
     static char buf[120];
     if (taxi_objective(buf, sizeof buf, NULL)) return buf;
+    if (freight_objective(buf, sizeof buf, NULL)) return buf;
     Bounty *b = &bounties[0];
     if (G.chapter >= NCHAPTER) {
         for (int i = 1; i < MAX_BOUNTY; i++) {
@@ -412,7 +471,7 @@ const char *objective_text(void) {
 }
 
 bool objective_pos(Vector2 *out) {
-    { char tb[8]; if (taxi_objective(tb, sizeof tb, out)) return true; }
+    { char tb[8]; if (taxi_objective(tb, sizeof tb, out)) return true; if (freight_objective(tb, sizeof tb, out)) return true; }
     Bounty *b = &bounties[0];
     int pick = -1;
     if (G.chapter < NCHAPTER && b->state != BS_NONE) pick = 0;

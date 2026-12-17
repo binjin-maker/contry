@@ -9,7 +9,7 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.14.5"
+#define GAME_VERSION "1.15.0"
 #define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
@@ -58,14 +58,21 @@
 #define MAX_DMG 80
 #define MAX_BLD 400
 #define MAX_SPAWN 2400
-#define MAX_POI 96
+#define MAX_POI 128
 #define BOARD_N 4   // posters on a town's board
-#define MAX_BOUNTY (1 + BOARD_N * NTOWN)
+#define MAX_BOUNTY (1 + BOARD_N * NTOWN + NCHAIN)
+#define CSLOT(c) (1 + BOARD_N * NTOWN + (c))   // a contract's own slot
 #define MAX_RP 4000
 #define MAX_CP 420
-#define NTOWN 14
-static inline int bslot(int t, int k) { return k < 3 ? 1 + t * 3 + k : 1 + 3 * NTOWN + t * (BOARD_N - 3) + (k - 3); }   // the first three keep their old numbers in saves
-#define NREG 23
+#define NTOWN 18
+#define NTOWN_OLD 14   // the towns before 1.15.0: their bounty slots keep their numbers in old saves
+#define NCHAIN 2        // the contract chains: the Grand Canyon's (Vermilion) and the dunes' (Mirage)
+static inline int bslot(int t, int k) {
+    // the first three posters of the old towns keep their old numbers in saves, then their fourth, then the new towns'
+    if (t >= NTOWN_OLD) return 1 + BOARD_N * NTOWN_OLD + (t - NTOWN_OLD) * BOARD_N + k;
+    return k < 3 ? 1 + t * 3 + k : 1 + 3 * NTOWN_OLD + t * (BOARD_N - 3) + (k - 3);
+}
+#define NREG 34
 #define NCHAPTER 12
 #define CRANE_DONE 7   // the chapter you're on once Crane is finished: the North's story starts here
 #define NHEIST 6
@@ -89,9 +96,15 @@ enum { TF_RAIL = 1, TF_TOWN = 2, TF_INSIDE = 4, TF_ROAD = 8, TF_KEEP = 16, TF_DO
 enum { ST_TITLE, ST_PLAY, ST_DEAD, ST_END };
 enum { PA_DOT, PA_SPARK, PA_SMOKE, PA_RING, PA_FLASH, PA_SQUARE, PA_EMBER, PA_SHARD, PA_DUST };
 enum { FA_CIV, FA_LAW, FA_OUTLAW, FA_ANIMAL };
-enum { TN_GULCH, TN_COPPER, TN_LAZARO, TN_PERDITION, TN_FORT, TN_HOLE, TN_CALAVERA, TN_RUNNERS, TN_BONANZA, TN_ELK, TN_TIMBER, TN_HELLGATE, TN_RIMROCK, TN_COLDWATER };
+enum { TN_GULCH, TN_COPPER, TN_LAZARO, TN_PERDITION, TN_FORT, TN_HOLE, TN_CALAVERA, TN_RUNNERS, TN_BONANZA, TN_ELK, TN_TIMBER, TN_HELLGATE, TN_RIMROCK, TN_COLDWATER,
+       TN_VERMILION, TN_HAVASU, TN_KAIBAB, TN_MIRAGE };   // 1.15.0: the Grand Canyon's three towns and the dunes' one
 #define NWEST_TOWN 7
-enum { Z_WEST, Z_BACK, Z_BAND, Z_NORTH, Z_WILD };
+enum { Z_WEST, Z_BACK, Z_BAND, Z_NORTH, Z_WILD, Z_DUNES };   // Z_WILD is the Grand Canyon
+#define Z_GRAND Z_WILD
+#define DUNE_X0 1050        // the dune country east of Runner's Canyon
+#define DUNE_Y0 1280
+#define DUNE_Y1 1900
+float grand_river_x(float y);
 int zone_of(int x, int y);
 #define outlaw_town(t) ((t) >= 0 && (t) < NTOWN && towns[t].lawless)
 float canyon_cx(float y);
@@ -101,7 +114,7 @@ extern Vector2 carRoute[2][MAX_CROUTE];
 extern int carRouteN[2];
 void caravans_init(void);
 // the roads, as runs of road points, for the traffic to drive
-#define MAX_SEG 96
+#define MAX_SEG 160
 #define MAX_ROADPT 6000
 typedef struct { short a, b, ca, cb; unsigned char gravel; } RoadSeg;   // gravel: a motor road, no walkers, carriages or caravans   // a..b: raw road points; ca..cb: the cleaned, drivable route in roadPts
 extern Vector2 roadPts[MAX_ROADPT];
@@ -120,6 +133,32 @@ void taxi_board(void);
 bool taxi_objective(char *buf, int n, Vector2 *pos);
 void taxi_debug(void);
 void taxi_force(void);
+bool taxi_holds(int ai);
+// freight.c
+enum { FC_GROUND, FC_HANDS, FC_VEH, FC_HORSE, FC_CART };
+void freight_reset(void);
+bool freight_active(void);
+bool freight_carrying(void);
+void freight_fail(const char *why);
+void freight_jolt(void);
+int freight_offers(int town, int *dest, int *n, int *goods, int *pay, int max);
+const char *freight_goods_name(int g);
+bool freight_accept(int town, int dest, int n, int goods, int pay, Vector2 at);
+void freight_abandon(void);
+bool freight_prompt(char *buf, int n);
+void freight_use(void);
+void freight_update(float dt);
+bool freight_objective(char *buf, int n, Vector2 *pos);
+void freight_queue(void);
+void freight_draw_ground(int i);
+void freight_draw_on(int where, int idx, Vector2 p, int face, float bed);
+void freight_draw_held(void);
+void freight_debug(void);
+void freight_test_tp(int i);
+bool taxi_can_offer(int ai);
+int taxi_offer_dest(int ai);
+int taxi_offer_price(int ai, int dest);
+void taxi_offer_accept(int ai, int dest);
 void traffic_noise(Vector2 p, float r);
 void traffic_update(float dt);
 void traffic_debug(void);
@@ -147,7 +186,8 @@ enum {
     AT_SAL, AT_LANTERN, AT_CORLISS, AT_HOLLISTER, AT_ASHBY, AT_COUNT
 };
 enum { AF_KEEPER = 1, AF_ARMED = 2, AF_BOSS = 4, AF_TARGET = 8, AF_PURSUER = 16, AF_ANGRY = 32, AF_ROBBED = 64, AF_STATIC = 128,
-       AF_HEAVY = 256, AF_NOFLEE = 512, AF_AMBUSH = 1024, AF_TRAVELER = 2048, AF_NOLOOT = 4096, AF_ESCORT = 8192, AF_STORY = 16384, AF_CONVOY = 32768 };
+       AF_HEAVY = 256, AF_NOFLEE = 512, AF_AMBUSH = 1024, AF_TRAVELER = 2048, AF_NOLOOT = 4096, AF_ESCORT = 8192, AF_STORY = 16384, AF_CONVOY = 32768,
+       AF_RAIDER = 65536, AF_CHASER = 131072 };   // 1.15.0: after the gold train; has decided whether to fetch a horse
 // ai states
 enum { AS_IDLE, AS_WANDER, AS_FLEE, AS_COWER, AS_FIGHT, AS_HUNT, AS_SURRENDER, AS_DOWN, AS_TIED, AS_CARRIED, AS_DEAD, AS_SIT, AS_RETURN, AS_JAILED, AS_RIDE };
 // roles of keepers (what E does)
@@ -171,6 +211,8 @@ enum {
     WP_MINIGUN, WP_PIPEREV, WP_PIPERIFLE,
     WP_OFFICER, WP_M95, WP_EXPRESSRIF, WP_TRENCH, WP_HUNTER, WP_KENTUCKY, WP_PUNT, WP_CROSSBOW, WP_DUCKFOOT, WP_HOWDAH,
     WP_SIDEWINDER, WP_LAMPLIGHTER, WP_CORLISS, WP_HAMMER, WP_BARON,
+    // 1.15.0: carried by the canyon's and the dunes' contract men
+    WP_DUTCHMAN, WP_HUSH, WP_CONDOR, WP_VIPER, WP_MIRAGE,
     WP_COUNT
 };
 // WF_PIERCE: carries on through a body it drops. WF_PUNCH: goes through bodies regardless. WF_DUAL: one in each hand.
@@ -240,6 +282,7 @@ typedef struct {
     unsigned char hitBy, skinned, wild;   // what last hit it (1 ball, 2 buckshot, 3 blast), carcass already skinned, came with the wild herds
     char name[28];
     char bark[40];
+    short chaseH;   // the horse an outlaw is running to, +1
 } Actor;
 
 typedef struct {
@@ -322,7 +365,7 @@ typedef struct {
     float alarmT;
 } Town;
 
-enum { PO_CAMP, PO_BIGCAMP, PO_RANCH, PO_GHOST, PO_MISSION, PO_DEPOT, PO_MINE, PO_SALT, PO_OASIS, PO_ROOST, PO_REST, PO_HORSES, PO_CAVE, PO_HIDEOUT };
+enum { PO_CAMP, PO_BIGCAMP, PO_RANCH, PO_GHOST, PO_MISSION, PO_DEPOT, PO_MINE, PO_SALT, PO_OASIS, PO_ROOST, PO_REST, PO_HORSES, PO_CAVE, PO_HIDEOUT, PO_RUINS, PO_LOOKOUT };
 typedef struct {
     const char *name;
     short x, y;
@@ -415,6 +458,7 @@ typedef struct {
     float surrT, graceT;   // standing still with your hands empty; after an arrest the law lets you be a while
     bool shotLaw;   // you have fired on the law since they came for you: no surrender
     bool heistDone[NHEIST];
+    unsigned char contract[NCHAIN];   // 1.15.0: how far along each contract chain is
     int heat;
     float bounty, lostT, seenT, recogT, lawSpawnT, hunterT, eventT;
     float shake, hitStop, flashT, fade, fadeDir;
@@ -653,6 +697,7 @@ void talk_draw(void);
 void talk_test(int i);
 const char *actor_job(const Actor *a);
 bool ai_walk_to(Actor *a, Vector2 dst, float spd, float dt);
+void ai_ride_to(Actor *a, Vector2 dst, float spd, float dt);
 bool flow_dir_r(Vector2 from, float r, Vector2 *out);
 int town_at(Vector2 p);
 int nearest_town(Vector2 p, bool lawful);
@@ -684,7 +729,7 @@ bool roost_gate_open(void);
 void roost_gate_blast(Vector2 p, float r, float dmg);
 void world_map_refresh(void);
 int road_point_near(Vector2 p, float mind, float maxd);
-enum { DK_ACTOR, DK_HORSE, DK_VEH, DK_PLAYER, DK_ROOF, DK_TRAILER, DK_TRAIN, DK_DYN };
+enum { DK_ACTOR, DK_HORSE, DK_VEH, DK_PLAYER, DK_ROOF, DK_TRAILER, DK_TRAIN, DK_DYN, DK_FREIGHT };
 void dq_add(int kind, int idx, float y);
 void draw_entity(int kind, int idx);
 void roof_draw(int i);
@@ -762,7 +807,7 @@ const char *interact_prompt(void);
 int cur_wpn(void);
 
 // law.c
-enum { CR_ASSAULT, CR_MURDER, CR_LAWKILL, CR_ROB, CR_STORE, CR_BANK, CR_HORSE, CR_COACH, CR_VANDAL, CR_BURGLE, CR_SUSPECT, CR_MOTOR, CR_TRAIN };
+enum { CR_ASSAULT, CR_MURDER, CR_LAWKILL, CR_ROB, CR_STORE, CR_BANK, CR_HORSE, CR_COACH, CR_VANDAL, CR_BURGLE, CR_SUSPECT, CR_MOTOR, CR_TRAIN, CR_MENACE };
 void crime(int kind, Vector2 at);
 void law_update(float dt);
 void law_clear(void);
@@ -784,6 +829,10 @@ int pardon_price(void);
 float law_escape_time(void);
 bool surrendering(void);
 void player_arrest(void);
+void player_arrest_petty(int fine, const char *why);
+bool iron_out(void);
+bool iron_refuse(Actor *a);
+void iron_debug(void);
 void outlaws_rally(Vector2 p, float r);
 void hole_breach(void);
 float price_mul(int town);
@@ -792,6 +841,10 @@ float price_mul(int town);
 void quests_init(void);
 void quests_update(float dt);
 void board_refresh(int town, bool force);
+int contract_chain(int town);
+int contract_step(int c, const char **name, const char **desc, int *reward);
+void contract_take(int c);
+bool contract_live(int c);
 void bounty_accept(int i);
 void bounty_target_down(Actor *a, bool dead);
 void bounty_turn_in(int town);
@@ -975,6 +1028,10 @@ void train_crack_vault(void);
 float train_actor_key(int ai, float def);
 const char *gold_hud(void);
 void gold_force_start(void);
+bool train_raid_holds(int ai);
+void train_raid_kill(Actor *a);
+void train_raid_force(void);
+void train_raid_debug(void);
 void gold_debug(void);
 void gold_tp(int car);
 
