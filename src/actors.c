@@ -129,7 +129,7 @@ float veh_grip(int kind, Vector2 p) {
     return kind == VK_SNOWBUG ? 6.f : kind == VK_SNOWMO ? 2.6f : kind == VK_SLED ? 2.2f : 1.25f;
 }
 // a closed body: whoever is aboard rides inside, and only a gun barrel shows at the window
-bool veh_closed(int kind) { return kind == VK_ARMORED || kind == VK_LANDAU; }
+bool veh_closed(int kind) { return kind == VK_ARMORED || kind == VK_LANDAU || kind == VK_SNOWBUG; }   // whoever's in it is behind the canvas
 static bool veh_wide(int kind) { return kind == VK_WAR || kind == VK_COACH || kind == VK_ARMORED || kind == VK_LANDAU || kind == VK_CARRIAGE || kind == VK_WAGON; }
 
 void actors_clear(void) {
@@ -496,8 +496,11 @@ void veh_draw(Vehicle *v) {
     spr_snow(VEHSPR[v->kind] + fr, v->pos.x, v->pos.y, flip, v->snow, 255);
     if (v->pass >= 0 && v->kind != VK_WAR && v->kind != VK_COACH && !veh_closed(v->kind)) {
         Actor *pa = &act[v->pass];
-        float sx = v->pos.x + (VEHSEAT[v->kind][0] - 9) * v->face, sy = v->pos.y + VEHSEAT[v->kind][1] + 3;
-        spr_crop(CHSPR[ADEF[pa->type].ch], sx, sy, flip, 12, WHITE);
+        // on the bench behind the driver; on a sled, down in the basket in front of the musher
+        bool sled = v->kind == VK_SLED;
+        float sx = v->pos.x + (VEHSEAT[v->kind][0] + (sled ? 13 : -9)) * v->face, sy = v->pos.y + VEHSEAT[v->kind][1] + 3 + (sled ? 2 : 0);
+        spr_crop(CHSPR[ADEF[pa->type].ch], sx, sy, flip, sled ? 10 : 12, WHITE);
+        spr_snow(CHSPR[ADEF[pa->type].ch], sx, sy, flip, v->snow, 255);
         int pw = ADEF[pa->type].wpn;
         if (wpn_is_gun(pw) && (pa->state == AS_FIGHT || pa->state == AS_HUNT)) {
             Vector2 hnd = {sx + cosf(pa->aim) * 4, sy - 13 + sinf(pa->aim) * 3};

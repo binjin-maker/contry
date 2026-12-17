@@ -568,6 +568,8 @@ void test_cmd(const char *c) {
     }
     else if (!strcmp(c, "snowstat")) fprintf(stderr, "SNOWSTAT player %.2f vel %.0f fall %.2f\n", P.snow, Vector2Length(P.vel), weather_amount());
     else if (!strncmp(c, "updfake:", 8)) upd_fake((float)atof(c + 8));
+    else if (!strncmp(c, "northwx:", 8)) weather_north(atoi(c + 8));
+    else if (!strcmp(c, "pass") && P.veh >= 0) { int ai = actor_spawn(AT_WOMAN2, P.pos); if (ai >= 0) passenger_seat(ai, P.veh); }
     else if (!strcmp(c, "terstats")) {
         static const char *TN[T_COUNT] = {"sand", "dune", "hard", "salt", "rock", "scrub", "dirt", "road", "water", "wood", "board", "stone", "tile", "grass", "pine", "cave", "gravel", "snow", "deep", "ice", "packed", "granite"};
         long cnt[T_COUNT] = {0}, tot = 0;

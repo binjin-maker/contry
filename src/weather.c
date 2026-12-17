@@ -6,6 +6,10 @@
 enum { WX_CLEAR, WX_LIGHT, WX_HEAVY, WX_STORM };
 static int wk = WX_CLEAR, forced = -1;
 static float wT, wAmt, wStorm, thunderT, boomT, boomVol, locK = 1, locStorm;
+// the far north keeps its own weather: it snows hard up there whatever the rest of the country is doing, and the
+// blizzards come one after another with only a short lull between
+static float nT, nLvl, locFar;
+static bool nOn;
 
 #define NFLAKE 1500
 typedef struct { float x, y, z, ph; } Flake;
@@ -32,6 +36,14 @@ void weather_reset(void) {
     thunderT = frange(6, 14);
     boomT = 0;
     forced = -1;
+    nOn = false; nT = frange(20, 60); nLvl = 0;
+}
+
+// how far into the far north a spot lies: nothing short of the icefields, all of it at the top of the country
+static float far_north(int tx, int ty) {
+    if (!worldCountry || forced >= 0) return 0;
+    float t = clampf((ov_snow(tx, ty) - 0.86f) / 0.12f, 0, 1);
+    return t * t * (3 - 2 * t);
 }
 
 static void pick_next(void) {
@@ -54,7 +66,9 @@ static void local_k(void) {
         float s = ov_snow(tx, ty);
         locK = clampf(0.45f + s * 1.2f, 0.45f, 1);
         locStorm = clampf((s - 0.32f) / 0.3f, 0, 1);
+        locFar = far_north(tx, ty);
     } else {
+        locFar = 0;
         int z = zone_of(tx, ty);
         locK = z == Z_DUNES ? 0.35f : z == Z_WEST || z == Z_GRAND ? 0.75f : 1;
         locStorm = locK;
@@ -62,8 +76,8 @@ static void local_k(void) {
 }
 
 bool weather_snow(void) { return worldCountry != 0; }
-float weather_amount(void) { return wAmt * locK; }
-float weather_storm(void) { return wStorm * locStorm; }
+float weather_amount(void) { return fmaxf(wAmt * locK, locFar * (0.8f + 0.2f * nLvl)); }
+float weather_storm(void) { return fmaxf(wStorm * locStorm, locFar * nLvl); }
 // how far you can see through it, in world pixels (a long way, unless a blizzard is on)
 float weather_vis(void) {
     float s = weather_storm();
@@ -89,10 +103,15 @@ const char *weather_name(void) {
     return s > 0.5f ? "Thunderstorm" : a > 0.5f ? "Rain" : a > 0.12f ? "Showers" : "Clear";
 }
 void weather_force(int k) { forced = k; wk = k; wT = 600; }
+void weather_north(int on) { nOn = on; nT = on ? 150 : 60; nLvl = on ? 1 : 0; }   // tests
 
 void weather_update(float dt) {
     if (G.state != ST_PLAY) return;
     if (forced < 0 && (wT -= dt) <= 0) pick_next();
+    if (worldCountry) {
+        if ((nT -= dt) <= 0) { nOn = !nOn; nT = nOn ? frange(80, 170) : frange(25, 70); }
+        nLvl += ((nOn ? 1.f : 0.f) - nLvl) * clampf(dt * 0.1f, 0, 1);
+    }
     float tgt = wk == WX_CLEAR ? 0 : wk == WX_LIGHT ? 0.4f : wk == WX_HEAVY ? 0.75f : 1;
     wAmt += (tgt - wAmt) * clampf(dt * (forced >= 0 ? 2 : 0.12f), 0, 1);
     wStorm += ((wk == WX_STORM ? 1.f : 0.f) - wStorm) * clampf(dt * (forced >= 0 ? 2 : 0.09f), 0, 1);
@@ -291,9 +310,11 @@ static bool snow_inside(Vector2 p) {
 }
 
 static float fall_at(Vector2 p) {
-    if (!weather_snow() || wAmt <= 0) return 0;
-    float s = ov_snow((int)(p.x / TILE), (int)(p.y / TILE));
-    return wAmt * clampf(0.45f + s * 1.2f, 0.45f, 1) + wStorm * clampf((s - 0.32f) / 0.3f, 0, 1) * 0.4f;
+    if (!weather_snow()) return 0;
+    int tx = (int)(p.x / TILE), ty = (int)(p.y / TILE);
+    float s = ov_snow(tx, ty), fn = far_north(tx, ty);
+    float here = wAmt * clampf(0.45f + s * 1.2f, 0.45f, 1) + wStorm * clampf((s - 0.32f) / 0.3f, 0, 1) * 0.4f;
+    return fmaxf(here, fn * (0.8f + 0.2f * nLvl) + fn * nLvl * 0.4f);
 }
 
 static void settle(float *acc, Vector2 pos, float spd, float dt, float top, float hw) {
