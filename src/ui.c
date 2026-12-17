@@ -26,6 +26,20 @@ void ui_hint(int id, const char *m) {
     G.hintT = 9;
 }
 
+// a line cut down to fit a width, with dots where it was cut
+static const char *fit_line(const char *s, int w) {
+    static char buf[200];
+    if (text_w(s, 10) <= w) return s;
+    int n = (int)strlen(s);
+    if (n > (int)sizeof buf - 4) n = (int)sizeof buf - 4;
+    while (n > 0) {
+        snprintf(buf, sizeof buf, "%.*s...", n, s);
+        if (text_w(buf, 10) <= w) return buf;
+        n--;
+    }
+    return "";
+}
+
 static bool hover(float x, float y, float w, float h) { return mouseV.x >= x && mouseV.x < x + w && mouseV.y >= y && mouseV.y < y + h; }
 static bool clicked(float x, float y, float w, float h) { return hover(x, y, w, h) && mpress(MOUSE_BUTTON_LEFT); }
 
@@ -160,9 +174,9 @@ static Vector2 bmDragM, bmDragC;
 static void bigmap_frame(float *mx, float *my, float *pw, float *ph, bool *side) {
     *side = VW >= 420;
     *pw = *side ? VW - 150.f : VW - 16.f;
-    *ph = *side ? VH - 34.f : VH - 120.f;
+    *ph = *side ? VH - 50.f : VH - 120.f;
     *mx = *side ? 8 : (VW - *pw) / 2;
-    *my = (VH - *ph) / 2 + 4;
+    *my = *side ? 22 : (VH - *ph) / 2 + 4;
 }
 
 static float bigmap_fit(float pw, float ph) { return fminf(pw / MAP_W, ph / MAP_H); }
@@ -296,33 +310,46 @@ void bigmap_draw(void) {
     float tx = jx + 5;
     int ww = (int)jw - 10;
     text(TextFormat("Day %d  %s", (int)G.day + 1, clock_text()), tx, y, 10, UI_DIM); y += 12;
-    text(region_name(P.pos), tx, y, 10, UI_TXT); y += 14;
+    text(fit_line(region_name(P.pos), ww), tx, y, 10, UI_TXT); y += 14;
     if (!side) return;
     text("BOUNTY HUNTER", tx, y, 10, UI_GOLD); y += 11;
-    text(TextFormat("%s  $%d", law_rank(), G.lawEarned), tx, y, 10, UI_TXT); y += 11;
-    if (G.chapter < NCHAPTER) { text(TextFormat("Ch.%d %s", G.chapter + 1, CHAPTER_NAME[G.chapter]), tx, y, 10, UI_TXT); y += 11; }
+    y += text_wrap(TextFormat("%s  $%d", law_rank(), G.lawEarned), tx, y, ww, 10, UI_TXT, true) - 1;
+    if (G.chapter < NCHAPTER) y += text_wrap(TextFormat("Ch.%d %s", G.chapter + 1, CHAPTER_NAME[G.chapter]), tx, y, ww, 10, UI_TXT, true) - 1;
     else { text("The Vultures are finished.", tx, y, 10, rgba(160, 255, 160, 255)); y += 11; }
     // the jobs, each with a box: uncheck one and it keeps out of the way (no line on the screen, no marker on the maps)
+    // everything below keeps above the honor line at the bottom: the jobs come first (those that don't fit say how
+    // many more there are), then your outlaw standing, then its note and the heists if there's room left
+    float bottom = jy + mh - 12;
+    const char *note = notorious() ? "Notorious: gangs let you be, the law shoots on sight." : G.pardonLoot > 0 ? "Pardoned." : NULL;
+    char orank[80];
+    snprintf(orank, sizeof orank, "%s  $%d", outlaw_rank(), G.loot);
+    float outH = 4 + 11 + text_wrap(orank, 0, 0, ww, 10, WHITE, false) - 1;
     njrow = 0;
     {
         char jb[120];
+        int total = 0, shown = 0;
+        float limit = bottom - outH;
+        for (int i = 1; i < MAX_BOUNTY; i++) total += bounty_live(i);
         if (taxi_objective(jb, sizeof jb, NULL)) y += job_row(-2, jb, NULL, tx, y, ww);
         if (freight_objective(jb, sizeof jb, NULL)) y += job_row(-3, jb, NULL, tx, y, ww);
         if (G.chapter < NCHAPTER) y += job_row(0, objective_line(0), NULL, tx, y, ww);
-        for (int i = 1; i < MAX_BOUNTY && y < jy + mh - 80; i++) {
+        for (int i = 1; i < MAX_BOUNTY; i++) {
             Bounty *b = &bounties[i];
             if (!bounty_live(i)) continue;
+            // a row needs its own height and room for the "more" line under it
+            if (y + 25 + 11 > limit) break;
             y += job_row(i, TextFormat("$%d %s", b->reward, b->name), b->state == BS_ACTIVE ? pois[b->poi].name : "Deliver to a sheriff", tx, y, ww);
+            shown++;
         }
-        if (njrow && y < jy + mh - 70) { text("Click a box to hide a job", tx, y, 10, rgba(150, 132, 120, 255)); y += 11; }
+        if (shown < total) { text(fit_line(TextFormat("+%d more job%s", total - shown, total - shown > 1 ? "s" : ""), ww), tx, y, 10, UI_DIM); y += 11; }
+        else if (njrow && y + 11 <= limit) { text(fit_line("Click a box to hide", ww), tx, y, 10, rgba(150, 132, 120, 255)); y += 11; }
     }
     y += 4;
     text("OUTLAW", tx, y, 10, rgba(255, 120, 100, 255)); y += 11;
-    text(TextFormat("%s  $%d", outlaw_rank(), G.loot), tx, y, 10, UI_TXT); y += 11;
-    if (notorious()) { text("Notorious: gangs let you be,", tx, y, 10, rgba(255, 150, 120, 255)); y += 10; text("the law shoots on sight.", tx, y, 10, rgba(255, 150, 120, 255)); y += 11; }
-    else if (G.pardonLoot > 0) { text("Pardoned.", tx, y, 10, UI_DIM); y += 11; }
-    for (int i = 0; i < NHEIST && y < jy + mh - 22; i++) {
-        text(TextFormat("%s %s", G.heistDone[i] ? "[x]" : "[ ]", HEIST_NAME[i]), tx, y, 10, G.heistDone[i] ? rgba(160, 255, 160, 255) : UI_DIM); y += 11;
+    y += text_wrap(orank, tx, y, ww, 10, UI_TXT, true) - 1;
+    if (note && y + text_wrap(note, 0, 0, ww, 10, WHITE, false) <= bottom) y += text_wrap(note, tx, y, ww, 10, notorious() ? rgba(255, 150, 120, 255) : UI_DIM, true);
+    for (int i = 0; i < NHEIST && y + 11 <= bottom; i++) {
+        text(fit_line(TextFormat("%s %s", G.heistDone[i] ? "[x]" : "[ ]", HEIST_NAME[i]), ww), tx, y, 10, G.heistDone[i] ? rgba(160, 255, 160, 255) : UI_DIM); y += 11;
     }
     const char *hn = G.honor >= 60 ? "Honor: Legend" : G.honor >= 25 ? "Honor: Respected" : G.honor > -25 ? "Honor: Drifter" : G.honor > -60 ? "Honor: Feared" : "Honor: Notorious";
     text(hn, tx, jy + mh - 9, 10, G.honor >= 25 ? rgba(160, 255, 160, 255) : G.honor > -25 ? UI_DIM : rgba(255, 120, 100, 255));
@@ -344,7 +371,7 @@ void bigmap_draw(void) {
 }
 
 void ui_hud(void) {
-    if (G.state != ST_PLAY) return;
+    if (G.state != ST_PLAY || G.ui == UI_MAP) return;
     bool mounted = P.horse >= 0;
     if (G.duel) {
         int bh = VH / 6;
@@ -815,37 +842,71 @@ void ui_title(float dt) {
     else if (act_ == 3) quitReq = true;
 }
 
+
 void ui_pause(void) {
     DrawRectangle(0, 0, VW, VH, rgba(10, 6, 12, 170));
     if (G.devOpen) return;
-    float px = VW / 2.f - 168, py = VH / 2.f - 103;
-    panel(px, py, 336, 206, UI_BG, UI_BD);
+    // the controls: two to a line where the panel has room, one to a line where it hasn't
+    static const char *K[][2] = {{"WASD  move / ride / steer", NULL}, {"SHIFT  sprint / gallop", NULL}, {"SPACE  dodge roll", NULL}, {"LMB  shoot", "RMB  Dead Eye"},
+                                 {"R  reload", "X  holster"}, {"1-5 / Q  weapons", NULL}, {"E  talk / mount / hogtie", NULL}, {"F  stick 'em up", NULL}, {"G  dynamite", "T  tonic"},
+                                 {"H  whistle", "B  bandana"}, {"C (hold)  make camp", NULL}, {"M  map and journal", "I  pack"}};
+    const int NK = (int)(sizeof K / sizeof K[0]), GAP = 14;
+    static const char *O[4] = {"Resume", "Settings", "Save and quit to title", "Save and quit game"};
+    char r1[80], r2[80], s1[80], s2[80];
+    snprintf(r1, sizeof r1, "Lawman: %s", law_rank());
+    snprintf(r2, sizeof r2, "Outlaw: %s", outlaw_rank());
+    snprintf(s1, sizeof s1, "Bank $%d   Gold bars %d", G.bank, P.gold);
+    snprintf(s2, sizeof s2, "Kills %d   Captures %d", G.kills, G.captures);
+    int lw = 0;
+    for (int i = 0; i < 4; i++) lw = imax(lw, text_w(O[i], 10));
+    lw = imax(lw, imax(imax(text_w(r1, 10), text_w(r2, 10)), imax(text_w(s1, 10), text_w(s2, 10))));
+    int rwPair = 0, rwOne = 0;
+    for (int i = 0; i < NK; i++) {
+        int a = text_w(K[i][0], 10), b = K[i][1] ? text_w(K[i][1], 10) : 0;
+        rwOne = imax(rwOne, imax(a, b));
+        rwPair = imax(rwPair, K[i][1] ? a + GAP + b : a);
+    }
+    float maxW = VW - 12.f;
+    bool split = 14 + lw + 20 + rwPair + 14 > maxW;
+    int rw = split ? rwOne : rwPair, rows = 0;
+    for (int i = 0; i < NK; i++) rows += split && K[i][1] ? 2 : 1;
+    float pw = fminf(maxW, fmaxf(336, 14 + lw + 20 + rw + 14));
+    float body = fmaxf(4 * 14 + 10 + 4 * 12, rows * 12.f);
+    float ph = fminf(VH - 8.f, fmaxf(206, 36 + body + 44));
+    float px = roundf(VW / 2.f - pw / 2), py = roundf(VH / 2.f - ph / 2);
+    panel(px, py, pw, ph, UI_BG, UI_BD);
     text_sh("PAUSED", px + 10, py + 8, 20, UI_GOLD);
     const char *mar = NULL, *mti = music_now(&mar);
-    if (mti) text(TextFormat("Playing: %s - %s", mti, mar), px + 14, py + 176, 10, UI_DIM);
+    if (mti) text(fit_line(TextFormat("Playing: %s - %s", mti, mar), (int)pw - 28), px + 14, py + ph - 30, 10, UI_DIM);
     if (G.menuPage == 1) {
         ui_settings_draw(px + 14, py + 40, G.menuSel);
         int r = ui_settings_input(px + 14, py + 40, G.menuSel);
         if (r < 0) { G.menuPage = 0; G.menuSel = 0; } else G.menuSel = r;
         return;
     }
-    static const char *O[4] = {"Resume", "Settings", "Save and quit to title", "Save and quit game"};
     if (kpress(KEY_W) || kpress(KEY_UP)) G.menuSel = (G.menuSel + 3) % 4;
     if (kpress(KEY_S) || kpress(KEY_DOWN)) G.menuSel = (G.menuSel + 1) % 4;
     int go = -1;
     for (int i = 0; i < 4; i++) {
         float y = py + 36 + i * 14;
-        if (hover(px + 8, y - 2, 140, 13)) { G.menuSel = i; if (mpress(MOUSE_BUTTON_LEFT)) go = i; }
+        if (hover(px + 8, y - 2, lw + 12, 13)) { G.menuSel = i; if (mpress(MOUSE_BUTTON_LEFT)) go = i; }
         text_sh(O[i], px + 14, y, 10, i == G.menuSel ? UI_GOLD : UI_TXT);
     }
     if (kpress(KEY_ENTER) || kpress(KEY_SPACE)) go = G.menuSel;
-    static const char *K[] = {"WASD  move / ride / steer", "SHIFT  sprint / gallop", "SPACE  dodge roll", "LMB  shoot    RMB  Dead Eye", "R  reload    1-5 / Q  weapons    X  holster",
-                              "E  talk / mount / hogtie", "F  stick 'em up", "G  dynamite    T  tonic", "H  whistle    B  bandana", "C (hold)  make camp", "M  map and journal    I  pack"};
-    for (int i = 0; i < 11; i++) text(K[i], px + 158, py + 36 + i * 12, 10, UI_DIM);
-    text(TextFormat("%s / %s", law_rank(), outlaw_rank()), px + 14, py + 104, 10, UI_TXT);
-    text(TextFormat("Bank $%d   Gold bars %d", G.bank, P.gold), px + 14, py + 116, 10, UI_DIM);
-    text(TextFormat("Kills %d   Captures %d", G.kills, G.captures), px + 14, py + 128, 10, UI_DIM);
-    text("Type " DEV_CODE " for the dev menu", px + 14, py + 190, 10, rgba(110, 96, 90, 255));
+    float kx = px + pw - 14 - rw, ky = py + 36;
+    for (int i = 0; i < NK; i++) {
+        if (!K[i][1]) { text(K[i][0], kx, ky, 10, UI_DIM); ky += 12; continue; }
+        if (split) { text(K[i][0], kx, ky, 10, UI_DIM); text(K[i][1], kx, ky + 12, 10, UI_DIM); ky += 24; continue; }
+        text(K[i][0], kx, ky, 10, UI_DIM);
+        text(K[i][1], kx + text_w(K[i][0], 10) + GAP, ky, 10, UI_DIM);
+        ky += 12;
+    }
+    float sy = py + 36 + 4 * 14 + 10;
+    text(r1, px + 14, sy, 10, UI_TXT);
+    text(r2, px + 14, sy + 12, 10, UI_TXT);
+    text(s1, px + 14, sy + 24, 10, UI_DIM);
+    text(s2, px + 14, sy + 36, 10, UI_DIM);
+    text("Type " DEV_CODE " for the dev menu", px + 14, py + ph - 16, 10, rgba(110, 96, 90, 255));
     if (go == 0) G.paused = false;
     else if (go == 1) { G.menuPage = 1; G.menuSel = 0; }
     else if (go == 2) { save_write(); G.paused = false; G.state = ST_TITLE; G.menuSel = 0; G.fade = 1; G.fadeDir = -1; }

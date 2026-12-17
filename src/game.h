@@ -9,7 +9,7 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.15.2"
+#define GAME_VERSION "1.15.3"
 #define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
@@ -81,6 +81,7 @@ static inline float clampf(float v, float a, float b) { return v < a ? a : v > b
 static inline float frand(void) { return (float)rand() / (float)RAND_MAX; }
 static inline float frange(float a, float b) { return a + (b - a) * frand(); }
 static inline int irange(int a, int b) { return a + rand() % (b - a + 1); }
+static inline int imax(int a, int b) { return a > b ? a : b; }
 static inline float angle_to(Vector2 a, Vector2 b) { return atan2f(b.y - a.y, b.x - a.x); }
 static inline Vector2 vpolar(float ang, float len) { return (Vector2){cosf(ang) * len, sinf(ang) * len}; }
 static inline float vdist(Vector2 a, Vector2 b) { return hypotf(a.x - b.x, a.y - b.y); }
