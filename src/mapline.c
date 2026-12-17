@@ -4,7 +4,7 @@
 
 #define ML_MAX 64
 #define ML_PTS 400
-typedef struct { int n; short x[ML_PTS], y[ML_PTS]; } MLine;   // in half tiles
+typedef struct { int n; unsigned char c; short x[ML_PTS], y[ML_PTS]; } MLine;   // in half tiles; c: the country it's drawn on
 static MLine ml[ML_MAX];
 static int nml, drawing = -1, hoverL = -1;
 
@@ -30,7 +30,7 @@ void mapline_input(Vector2 mouseT, bool inside, float bs) {
     hoverL = -1;
     float best = 6 / fmaxf(bs, 0.01f);
     for (int k = 0; k < nml && drawing < 0; k++)
-        for (int i = 0; i + 1 < ml[k].n; i++) { float d = seg_d(mouseT, mp(&ml[k], i), mp(&ml[k], i + 1)); if (d < best) { best = d; hoverL = k; } }
+        for (int i = 0; i + 1 < ml[k].n && ml[k].c == worldCountry; i++) { float d = seg_d(mouseT, mp(&ml[k], i), mp(&ml[k], i + 1)); if (d < best) { best = d; hoverL = k; } }
     if (hoverL >= 0 && kpress(KEY_X)) {
         ml[hoverL] = ml[nml - 1];
         nml--;
@@ -41,7 +41,7 @@ void mapline_input(Vector2 mouseT, bool inside, float bs) {
     if (mpress(MOUSE_BUTTON_RIGHT) && inside) {
         if (nml >= ML_MAX) { ui_msg("That's as many lines as the map will hold. Rub one out with X."); sfx(SFX_error, 0.4f, 1); return; }
         drawing = nml++;
-        ml[drawing].n = 0;
+        ml[drawing].n = 0; ml[drawing].c = (unsigned char)worldCountry;
         add_pt(&ml[drawing], mouseT);
     }
     if (drawing >= 0) {
@@ -52,7 +52,7 @@ void mapline_input(Vector2 mouseT, bool inside, float bs) {
             if (vdist(last, mouseT) >= step) {
                 if (l->n >= ML_PTS && nml < ML_MAX) {   // a very long line carries on as a new one
                     int nx = nml++;
-                    ml[nx].n = 0; add_pt(&ml[nx], last);
+                    ml[nx].n = 0; ml[nx].c = (unsigned char)worldCountry; add_pt(&ml[nx], last);
                     drawing = nx; l = &ml[nx];
                 }
                 add_pt(l, mouseT);
@@ -70,6 +70,7 @@ int mapline_hover(void) { return hoverL; }
 void mapline_map(float ox, float oy, float s, float thick) {
     for (int k = 0; k < nml; k++) {
         MLine *l = &ml[k];
+        if (l->c != worldCountry) continue;
         bool hl = k == hoverL;
         Color c = hl ? rgba(255, 120, 100, 255) : rgba(220, 40, 36, 235);
         float th = hl ? thick + 1.5f : thick;
@@ -87,6 +88,7 @@ void mapline_world(void) {
     float x0 = cam.x - 40, y0 = cam.y - 40, x1 = cam.x + VW + 40, y1 = cam.y + VH + 40;
     for (int k = 0; k < nml; k++) {
         MLine *l = &ml[k];
+        if (l->c != worldCountry) continue;
         for (int i = 0; i + 1 < l->n; i++) {
             Vector2 a = Vector2Add(Vector2Scale(mp(l, i), TILE), (Vector2){8, 8}), b = Vector2Add(Vector2Scale(mp(l, i + 1), TILE), (Vector2){8, 8});
             if (fmaxf(a.x, b.x) < x0 || fminf(a.x, b.x) > x1 || fmaxf(a.y, b.y) < y0 || fminf(a.y, b.y) > y1) continue;
@@ -102,7 +104,7 @@ void mapline_save(FILE *f) {
     for (int k = 0; k < nml; k++) {
         MLine *l = &ml[k];
         if (l->n < 2 || k == drawing) continue;
-        fprintf(f, "mline=%d\n", l->n);
+        fprintf(f, "mline=%d,%d\n", l->n, l->c);
         for (int i = 0; i < l->n; i += 24) {
             fprintf(f, "mlp=");
             for (int j = i; j < l->n && j < i + 24; j++) fprintf(f, "%s%d,%d", j > i ? ";" : "", l->x[j], l->y[j]);
@@ -112,7 +114,7 @@ void mapline_save(FILE *f) {
 }
 // one save line at a time: "mline" starts a line, "mlp" adds points to it
 void mapline_load(const char *key, const char *v) {
-    if (!strcmp(key, "mline")) { if (nml < ML_MAX) { ml[nml].n = 0; nml++; } return; }
+    if (!strcmp(key, "mline")) { if (nml < ML_MAX) { int n = 0, c = 0; sscanf(v, "%d,%d", &n, &c); ml[nml].n = 0; ml[nml].c = (unsigned char)(c == 1); nml++; } return; }
     if (strcmp(key, "mlp") || !nml) return;
     MLine *l = &ml[nml - 1];
     for (const char *p = v; *p && l->n < ML_PTS;) {

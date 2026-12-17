@@ -3,6 +3,8 @@
 static bool townHorses[NTOWN], poiOn[MAX_POI];
 bool spawnNow = true;
 static const char *HOWDY[] = {"Howdy.", "Howdy, stranger.", "Fine day.", "Stranger.", "Hot one today.", "Dust gets in everything.", "Watch for rattlers.", "Stay out of trouble."};
+static const char *HOWDY_OV[] = {"Howdy.", "Cold enough for you?", "Stranger.", "Mind the ice.", "Snow's coming in again.", "Keep your feet dry.", "Wolves about tonight.", "Stay warm, mister."};
+static const char *HOWDY_RAIN[] = {"Howdy.", "Wet one today.", "Rain at last.", "Stranger.", "Good for the grass, anyhow.", "Mind the mud."};
 static const char *COLD[] = {"Keep walking.", "I don't want trouble.", "You're that outlaw...", "Leave me be.", "Sheriff's watching you."};
 static const char *WARM[] = {"That's the bounty hunter!", "Thank you kindly.", "Town's safer with you around.", "Good to see you, friend."};
 static const char *TAUNT[] = {"Get 'em!", "You're dead, stranger!", "Fill 'em with lead!", "Over there!", "Wrong camp, friend!", "Smoke 'em out!"};
@@ -236,7 +238,7 @@ static void ai_civ(Actor *a, float dt) {
             if (P.masked && a->town < NTOWN && !towns[a->town].lawless) actor_say(a, "Why the mask, mister?");
             else if (!P.masked && (G.honor <= -30 || G.bounty > 100 || notorious())) actor_say(a, COLD[rand() % 5]);
             else if (G.honor >= 35 && rand() % 2) actor_say(a, WARM[rand() % 4]);
-            else actor_say(a, HOWDY[rand() % 8]);
+            else actor_say(a, worldCountry ? HOWDY_OV[rand() % 8] : weather_amount() > 0.12f ? HOWDY_RAIN[rand() % 6] : HOWDY[rand() % 8]);
             a->barkT = 9;
         }
         if (taxi_holds((int)(a - act))) break;   // waiting on a ride, or walking over to one
@@ -417,7 +419,7 @@ static void ai_gun(Actor *a, float dt) {
         }
     }
     bool dark = G.clock < 5.5f || G.clock > 19.5f;
-    float sight = (dark ? 190 : 270) + (a->state == AS_FIGHT ? 90 : 0) + (d->wpn == WP_BOLT ? 60 : 0);
+    float sight = ((dark ? 190 : 270) + (a->state == AS_FIGHT ? 90 : 0) + (d->wpn == WP_BOLT ? 60 : 0)) * weather_ai_sight();
     bool los = !P.dead && dist < sight && line_clear(eye(a), peye());
     a->sees = los;
     if (los) {
@@ -788,7 +790,7 @@ void actors_update(float dt) {
             else {
                 float dist = vdist(a->pos, P.pos);
                 bool dark = G.clock < 5.5f || G.clock > 19.5f;
-                float sight = (dark ? 150 : 230) * (P.horse >= 0 || P.veh >= 0 ? 1.2f : 1);
+                float sight = (dark ? 150 : 230) * (P.horse >= 0 || P.veh >= 0 ? 1.2f : 1) * weather_ai_sight();
                 if (!P.dead && dist < sight && line_clear(eye(a), peye())) {
                     a->seeT += dt * (dist < 90 ? 4 : 1.6f);
                     if (a->seeT > 99) a->seeT = 0;
@@ -821,7 +823,7 @@ static void spawn_town_horses(int ti) {
         for (int k = 0; k < MAX_HORSE; k++) if (horses[k].on && horses[k].park == i + 1) n--;
         for (int k = 0; k < n; k++) {
             int h = horse_spawn(1 + rand() % 3, (Vector2){(b->doorX - 3 + k * 6) * TILE + 8.f, (b->y + b->h + 2) * TILE + 6.f}, HO_TOWN);
-            if (h >= 0) { horses[h].town = (short)ti; horses[h].park = (short)(i + 1); }
+            if (h >= 0) { horses[h].town = (short)ti; horses[h].park = (short)(i + 1); horses[h].snow = frange(0.3f, 1) * fminf(1, snow_coat(b->doorX, b->y + b->h + 2) / 0.67f); }
         }
     }
     // somebody's motor parked outside the works, the hotel and the big bank
@@ -829,8 +831,9 @@ static void spawn_town_horses(int ti) {
         Building *b = &bld[i];
         if (b->town != ti) continue;
         int kind = b->role == RO_GARAGE ? (t->tier >= 3 ? VK_MOTOR : VK_BUGGY) : b->role == RO_HOTEL ? VK_MOTOR : b->kind == BK_BIGBANK ? VK_RUNABOUT : (b->role == RO_SALOON && t->lawless) ? VK_DUNE : -1;
-        // up north the money parks something better
-        if (kind >= 0 && zone_of(t->x, t->y) == Z_NORTH && !t->lawless) {
+        // up north the money parks something better; in Overland, whatever gets through the snow
+        if (worldCountry) kind = b->role == RO_GARAGE || (b->role == RO_SALOON && t->lawless) ? VK_SNOWMO : b->role == RO_HOTEL || b->kind == BK_BIGBANK ? VK_SNOWBUG : b->role == RO_STABLE ? VK_SLED : -1;
+        else if (kind >= 0 && zone_of(t->x, t->y) == Z_NORTH && !t->lawless) {
             static const unsigned char NV[] = {VK_TOURING, VK_LANDAU, VK_SPEEDSTER, VK_MOTOR};
             kind = b->kind == BK_BIGBANK ? VK_ARMORED : b->role == RO_STABLE ? VK_CARRIAGE : NV[(i * 7 + ti) % 4];
         }
@@ -839,7 +842,7 @@ static void spawn_town_horses(int ti) {
         Vector2 p = {(b->role == RO_GARAGE ? b->x + 1 : b->doorX + 4) * TILE + 8.f, (b->y + b->h + 2) * TILE + 6.f};
         for (int k = 0; k < MAX_VEH; k++) if (veh[k].on && veh[k].owner == 2 && vdist(veh[k].pos, p) < 60) have = true;
         for (int k = 0; k < MAX_VEH; k++) if (veh[k].on && veh[k].park == i + 1) have = true;
-        if (!have) { int v = veh_spawn(kind, find_free(p, 40), 2); if (v >= 0) veh[v].park = (short)(i + 1); }
+        if (!have) { int v = veh_spawn(kind, find_free(p, 40), 2); if (v >= 0) { veh[v].park = (short)(i + 1); veh[v].snow = frange(0.4f, 1) * fminf(1, snow_coat(b->doorX, b->y + b->h + 2) / 0.67f); } }
     }
     if (!t->stableX) return;
     int n = 0;
@@ -905,7 +908,7 @@ void spawns_update(void) {
         }
         town_on_spawn(a, i);
     }
-    for (int i = 0; i < NTOWN; i++) {
+    for (int i = TOWN_LO; i < TOWN_HI; i++) {
         float d = hypotf(P.pos.x / TILE - towns[i].x, P.pos.y / TILE - towns[i].y);
         if (!townHorses[i] && d < 46) { townHorses[i] = true; spawn_town_horses(i); }
         else if (townHorses[i] && d > 86) townHorses[i] = false;
@@ -923,7 +926,7 @@ void spawns_update(void) {
                     if (q->found || q->kind == PO_HORSES || zone_of(q->x, q->y) != zone_of(p->x, p->y) || hypotf((float)(q->x - p->x), (float)(q->y - p->y)) > 300) continue;
                     q->found = true; seen++;
                 }
-                ui_banner(p->name, seen ? TextFormat("You can see for miles. %d places marked on your map.", seen) : "You can see for miles.");
+                ui_banner(p->name, seen ? TextFormat("You can see for miles. %d place%s marked on your map.", seen, seen > 1 ? "s" : "") : "You can see for miles.");
                 sfx(SFX_fanfare, 0.3f, 1.2f);
             }
             else if (p->kind == PO_REST || p->kind == PO_OASIS || p->kind == PO_RANCH) ui_msg(TextFormat("Discovered %s", p->name));

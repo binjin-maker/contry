@@ -64,7 +64,7 @@ static void build_spots(void) {
         default: if (b->kind == BK_CHURCH) { add_spot(t, fx, fy, SK_CHURCH, i); add_spot(t, fx - 1, fy + 1, SK_CHURCH, i); } break;
         }
     }
-    for (int t = 0; t < NTOWN; t++) {
+    for (int t = TOWN_LO; t < TOWN_HI; t++) {
         Town *tw = &towns[t];
         int graves = 0, posts = 0, sx, sy;
         for (int y = tw->y - tw->r; y <= tw->y + tw->r; y++)
@@ -501,8 +501,41 @@ static void say_news(void) {
         {"Havasu's at the bottom of everything. The water's the color of a jay's wing.", "People ride two days down the canyon to bathe under the falls. I don't blame them.", "The river ranch at Phantom grows the only peaches for a hundred miles.", "There's ruins in the cliffs older than anybody's grandfather's grandfather. Leave them be."},
         {"Kaibab Lodge is pine and snow and good coffee. Mostly snow.", "The caverns east of here go clear through to the North. Bring a lantern and a friend.", "The deer up here are big as horses and twice as smart.", "The rim on this side's higher. You see the whole world from Cape Royal."},
         {"Mirage is a well and some walls. The rest is sand.", "Every camp out in the dunes thinks it owns the place.", "The Sand Viper takes what she wants off the canyon freight. The rest of us just watch.", "Wind takes the tracks by morning. That's why the gangs like it out here."},
+        {"Tamarack's the first town out of the tunnel. Everybody coming north stops here to buy a coat.", "The sawmill burned down in '94. Some say lightning. Some say the White Wolves.", "Larches go gold in the fall and drop their needles, the only pine that does. Pretty, for a week.", "The motor works here sells snow machines. Loud as sin, but they don't sink."},
+        {"Kettle Creek's all fishermen and their lies.", "The lake freezes some winters, some it don't. Test it with a stick before you test it with a horse.", "There's beaver up the creek still. Trappers came back for them.", "Our armorer was a ship's blacksmith once. Makes armor like he's plating a hull."},
+        {"Ironwood digs iron and coal. The smoke's the color of the sky in January.", "The mine's eaten nine men since spring. The company calls it the cost of steel.", "Snow starts at Ironwood and doesn't stop till the pole.", "Miners here would rather fight the White Wolves than pay them. Most of them pay."},
+        {"Whitecap's the big town on the cold side of the Sawtooth. Bank, hotel, and a church with a real bell.", "The silver money's all in Whitecap and so are the men who want it.", "The bank shipped its gold south by sled last winter. The sled came back. The gold didn't.", "Folks skate on the river at Christmas. Somebody always goes through."},
+        {"Black Ice is the White Wolves' town. You're welcome as long as you're spending.", "Nobody in Black Ice has frostbite. They take it off the next man's fingers.", "The sheriff left with the spring thaw two years back and nobody sent for another.", "The pawn shop buys pelts, gold and questions. It doesn't sell answers."},
+        {"Fort Ermine keeps the pass open. That's the whole of its orders.", "The marshal here's been after the White Wolves since the snow came. The snow's winning.", "Troopers ride sled patrols now. The horses wouldn't go past the lake.", "The quartermaster sells winter rifles to anybody with a clean name."},
+        {"Northstar's the last town before the icefields. After us it's white all the way.", "The trading post buys furs from folks nobody's ever seen come in.", "The northern lights get so bright some nights you can read by them.", "They say a lost gold sled sits out on the ice somewhere north of here, frozen in with its drivers."},
+        {"Snowshoe's trappers and the folks who sell to trappers. Everybody smells of wood smoke and beaver.", "The tailor here sews coats out of whatever the trappers drag in. Wolf, fox, the odd bear.", "They named the town for the only way to get around it in February.", "A trapper went out to his line in the fall and never came back. They found his snowshoes standing up in a drift."},
+        {"Hoarfrost cuts timber for the whole north. The mill whistle's the only clock we've got.", "Some mornings the frost grows on everything like fur. That's where the name comes from.", "The bank keeps the loggers' pay. Payday's the one night the saloon fills up.", "Fort Ermine's soldiers ride through now and then. They don't say what they're after."},
+        {"Caribou Crossing is where the herds cross the Silverrun every spring. Thousands of them. The ground shakes.", "The motor works here'll sell you a snow machine. Half the town's got one now.", "In the dead of winter the river freezes hard enough to drive a wagon across.", "Out on the plain there's nothing to stop the wind. It comes clean down from the pole."},
+        {"Gold under the ice, they say. Last Chance went from a tent to a town in one winter.", "Everybody here's either striking it rich or about to. Mostly about to.", "The big bank keeps the gold dust. Two vaults and a guard who doesn't sleep.", "The claim jumpers up in the hills will shoot you for a pan. Walk soft."},
+        {"Coldfoot's the end of the world. No sheriff, no church, no mercy.", "The mine pays in gold or in lead. Depends who's asking.", "Men come up here to get lost. Most of them manage it.", "The wind off the icefields can strip the coat right off you."},
+        {"Ptarmigan's named for the little white birds. You won't see 'em till they fly.", "Folks here keep the road between Tamarack and Whitecap. Coffee, hay, a bed if you need one.", "The meadows go white in October and stay white till May.", "Moose walk right down the main street come winter. Don't stand in their way."},
     };
-    if (bad && kind < 85) set_line(PICK(OUTLAW_TIPS, h >> 5));
+    static const char *OV_TIPS[] = {
+        "Out on the ice nothing stops quick. Not a horse, not a motor, not you. Go slow or go around.",
+        "Deep snow will hold an ordinary motor by the axles. Keep the speed up through a drift or don't go in.",
+        "The motor works up here sell snow machines. A snowmobile goes over a drift like it isn't there.",
+        "A dog team pulls a sled over the snow quicker than any horse up here. The livery sells them.",
+        "Our tailors sell coats fit for the north. Your Meerwood duds won't keep the wind out.",
+        "The gunsmiths up here sell winter rifles. You'll not find them south of the tunnel.",
+        "Wolves run in packs up in the snow. If you see one, the rest are already looking at you.",
+        "A woodpile and a fire will keep you alive out there. So will turning back.",
+        "Bring a man in alive and he's worth double. A rope, or a knock on the head, and hold him down while you tie him.",
+        "Money in the bank stays yours. Money in your pocket goes to whoever buries you.",
+    };
+    static const char *OV_OUTLAW_TIPS[] = {
+        "The White Wolves run Black Ice. Spend there and they'll like you fine.",
+        "The Whitecap bank ships its gold by sled. Sleds tip over.",
+        "Up past the lakes the law doesn't come. The fort can't keep up.",
+        "The pawn in Black Ice buys gold bars and never asks where they came from.",
+    };
+    if (worldCountry && bad && kind < 85) set_line(PICK(OV_OUTLAW_TIPS, h >> 5));
+    else if (worldCountry && kind < 82) set_line(PICK(OV_TIPS, h >> 5));
+    else if (bad && kind < 85) set_line(PICK(OUTLAW_TIPS, h >> 5));
     else if (kind < 82) set_line(PICK(TIPS, h >> 5));
     else if (a->town < NTOWN) set_line(GOSSIP[a->town][(h >> 5) % 4]);
     else set_line(PICK(TIPS, h >> 7));
@@ -522,6 +555,15 @@ static void self_opts(void) {
 
 static void lore_opts(void) {
     TK.nopt = 0; TK.sel = 0; TK.page = 0;
+    if (worldCountry) {
+        add_opt(TO_LORET, 10, "What's Overland?");
+        add_opt(TO_LORET, 11, "The tunnel.");
+        add_opt(TO_LORET, 12, "The snow up north?");
+        add_opt(TO_LORET, 13, "Who runs the snow?");
+        add_opt(TO_LORET, 14, "Any ghost stories?");
+        add_opt(TO_BACK, 0, "Back.");
+        return;
+    }
     add_opt(TO_LORET, 0, G.chapter >= CRANE_DONE ? "What happened to Crane?" : "Who's Colonel Crane?");
     add_opt(TO_LORET, 1, "The railroad.");
     add_opt(TO_LORET, 2, "North, past the mountains?");
@@ -608,6 +650,19 @@ static void say_self_topic(int k) {
             {"Havasu Springs is the prettiest place in the territory. Don't tell anybody.", "Blue water, green trees, and a wall of red all around.", "We get by on peaches, mules and visitors."},
             {"Kaibab Lodge is a lodge, a store and a lot of trees.", "Hunters, loggers and the odd lost tourist.", "Quiet up here. The canyon does all the talking."},
             {"Mirage looks like it shouldn't be here. Some mornings it isn't.", "Sand in your bread, sand in your boots, sand in your bed.", "Everybody out here is either running from something or selling it."},
+            {"Tamarack's a lumber town. Sawdust, coffee and the smell of pitch.", "Green down here, white up north. Tamarack's where you change your boots.", "The tunnel's what keeps us alive. Everything comes through it."},
+            {"Kettle Creek's quiet. Fish, beaver and a lake you can see your face in.", "Good folks, cold water, long nights.", "We don't get trouble here. It doesn't swim."},
+            {"Ironwood's a company town. The company just hasn't said so out loud.", "Coal dust and snow. You'll go home grey either way.", "Hard men, hard rock, hard winters."},
+            {"Whitecap's the richest town in Overland and the coldest bank in the world.", "Silver, sled dogs and a church bell. What more do you want?", "We have a hotel with glass in every window. Try finding that north of here."},
+            {"Black Ice? It's a place to drink where nobody counts.", "Pay the Wolves and keep your fingers. That's the town rule.", "Warm saloon, cold welcome."},
+            {"It's a fort, mister. Logs, snow and bugles.", "The marshal runs a tight post. Tighter since the Wolves.", "Safest place in Overland, as long as the wall holds."},
+            {"Northstar's the end of the line. Past here it's ice and the lights.", "Trappers, traders and folks who don't want finding.", "We keep the stove lit and the door barred."},
+            {"Snowshoe's small, but you won't freeze here.", "Furs in, coffee and powder out. That's the whole trade.", "Mind the drifts past the edge of town. They're deeper than they look."},
+            {"Hoarfrost. We cut wood and we burn wood.", "Logging's honest work. Cold, but honest.", "Watch for the log sleds on the road. They don't stop for nobody."},
+            {"Caribou Crossing. Middle of everywhere.", "When the herds come through, nobody sleeps.", "Roads go every which way from here. Pick one."},
+            {"Last Chance! Gold in every creek!", "Prices here would make a Whitecap banker blush.", "A man walked in with nothing last fall. Now he owns the hotel."},
+            {"Coldfoot. You lost?", "No law up here but the cold.", "Keep your hands where I can see them and your money where the barkeep can."},
+            {"Ptarmigan. Halfway to everywhere.", "Quiet town. We like it that way.", "Snow's early this year. Snow's always early."},
         };
         if (a->town < NTOWN) set_line(TOWNSAY[a->town][h % 3]);
         else set_line("I don't rightly live anywhere. The road's my town.");
@@ -698,6 +753,41 @@ static void say_lore(int k) {
     unsigned h = hash32(a->seed * 31u + (unsigned)k * 977u);
     bool bad = a->faction == FA_OUTLAW || outlaw_town(a->town);
     switch (k) {
+    case 10: {
+        static const char *O[] = {"Overland's what's past the mountains. Timber and fur down here in the green, silver and gold up in the snow.",
+                                  "The railroad blasted the tunnel to bring the line through, then went broke before they laid a rail. So we got a tunnel and no train.",
+                                  "Down south it's larch and pine and meadow. Go north a day and it's winter, and it stays winter."};
+        set_line(PICK(O, h));
+        return;
+    }
+    case 11: {
+        static const char *T_[] = {"The tunnel's south of Tamarack, in the mountains. Ride through and you're back in Meerwood, where it's warm.",
+                                   "Three miles of dark under the mountains. Folks sing going through so they know they're still alive.",
+                                   "Everything comes through the tunnel: flour, cartridges, people. Mostly people running from something."};
+        set_line(PICK(T_, h));
+        return;
+    }
+    case 12: {
+        static const char *S_[] = {"Past Ironwood the snow never goes. Drifts will swallow a motor to the doors. Get a snow buggy or a team of dogs.",
+                                   "The lakes up there freeze hard enough to ride on. But ice is ice. Nothing stops on it.",
+                                   "Up past Northstar it's the icefields. Blue ice, white snow and wind that takes the skin off you."};
+        set_line(PICK(S_, h));
+        return;
+    }
+    case 13: {
+        static const char *W_[] = {"The White Wolves. A gang out of Black Ice. They take a cut of every pelt and every ounce that comes down from the north.",
+                                   "The marshal at Fort Ermine has been after the White Wolves all winter. Their boss has never been seen this side of the icefields.",
+                                   "The Wolves ride sleds and snow machines. You won't catch them on a horse, not up in the drifts."};
+        set_line(PICK(W_, h));
+        return;
+    }
+    case 14: {
+        static const char *G2[] = {"Up in Wendigo Hollow the trappers say something walks the tree line at night, tall as a cabin, and it isn't a bear.",
+                                   "There's an old fort out west of Ermine, Fort Lynx. Snowed in one winter with forty men. Come spring there were none, and no bodies.",
+                                   "On the clearest nights the lights over the icefields come down so low they touch the snow. Horses won't go near."};
+        set_line(PICK(G2, h));
+        return;
+    }
     case 0:
         if (G.chapter >= CRANE_DONE) {
             static const char *DONE_[] = {"Dead on his own mesa, and his Vultures with him. The roads are quieter. Not quiet. Quieter.", "Some say Crane begged at the end. Some say he laughed. Either way he's in the ground.", "Gone. Now the little gangs fight over what he left. Nothing out here stays empty long."};
@@ -722,7 +812,8 @@ static void say_lore(int k) {
         static const char *N[] = {"Past the mountain wall up north there's greener country. Grass, rivers, towns bigger than ours. Getting there's the trick.",
                                   "Runner's Canyon cuts north through the mountains. A sea of sand between cliff walls. Caravans cross it, walking for weeks.",
                                   "There's an old mine they called the Goldmine. Folks say the tunnels go clear through the mountains and come out the other side, if you don't get lost.",
-                                  "My cousin went north to the green country. Says the guns up there are bigger, the prices too, and the motors go like the wind."};
+                                  "My cousin went north to the green country. Says the guns up there are bigger, the prices too, and the motors go like the wind.",
+                                  "Past Timberline, right at the top of the North, there's a tunnel through the mountains. Comes out in the Overland. Snow country."};
         set_line(PICK(N, h));
         return;
     }
@@ -893,7 +984,7 @@ static void choose(int i) {
     case TO_WORK: say_work(); main_opts(true); TK.sel = i; break;
     case TO_REP: say_rep(); main_opts(true); TK.sel = i; break;
     case TO_LORE: set_line(a_lore_intro()); lore_opts(); break;
-    case TO_LORET: { int k = TK.arg[i]; say_lore(k); lore_opts(); TK.sel = k + 1 < TK.nopt ? k + 1 : 0; } break;
+    case TO_LORET: { int k = TK.arg[i], ix = k >= 10 ? k - 10 : k; say_lore(k); lore_opts(); TK.sel = ix + 1 < TK.nopt ? ix + 1 : 0; } break;
     case TO_FAVOR: say_favor(); break;
     case TO_GIVE: give_favor(); break;
     case TO_WHERE: set_line("Which place?"); where_opts(0); break;

@@ -3,7 +3,28 @@ from art import *
 BRASS = hx("d8a830")
 GLASS, GLASSL = hx("6a9ab8"), hx("9fd0e0")
 
+SNOWROOF = False   # 1.16.0: paint the roofs under Overland's snow
+def snowpack(im, x0, y0, x1, y1, key, flat=False):
+    # a thick white blanket: bright on top, blue in the shadow along the eave, a drift on the ridge, icicles under it
+    r = rng_for("snow" + key); p = im.load()
+    snow, sh, sh2, ice = hx("f4f8fc"), hx("dde6f0"), hx("bccadc"), hx("cfe8f4")
+    H = max(1, y1 - y0)
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            k = (y - y0) / H
+            c = snow if k < 0.62 else sh if k < 0.86 else sh2
+            if flat and (x - x0 < 2 or x1 - 1 - x < 2): c = sh
+            if r.random() < 0.035: c = sh
+            p[x, y] = c
+    for x in range(x0, x1):
+        p[x, y1 - 1] = shade(sh2, 0.82)
+        if r.random() < 0.3 and y1 < im.height:
+            for yy in range(y1, min(im.height, y1 + r.randint(1, 3))): p[x, yy] = ice
+    for y in range(y0, y1):
+        p[x0, y] = shade(p[x0, y], 0.8); p[x1 - 1, y] = shade(p[x1 - 1, y], 0.7)
+
 def shingles(im, x0, y0, x1, y1, col, key, ridge=0.36, kind="shingle"):
+    if SNOWROOF: return snowpack(im, x0, y0, x1, y1, key)
     r = rng_for(key); p = im.load()
     H = y1 - y0
     ry = y0 + int(H * ridge)
@@ -34,6 +55,7 @@ def shingles(im, x0, y0, x1, y1, col, key, ridge=0.36, kind="shingle"):
         p[x1 - 1, y] = shade(p[x1 - 1, y], 0.62); p[x1 - 2, y] = shade(p[x1 - 2, y], 0.8)
 
 def flatroof(im, x0, y0, x1, y1, col, key):
+    if SNOWROOF: return snowpack(im, x0, y0, x1, y1, key, True)
     noise_fill(im, col, key, 0.08, 0.14, 5, (x0, y0, x1, y1))
     rim = lift(col, 16)
     for k in range(3):
@@ -90,7 +112,9 @@ def door(im, cx, yb, w=12, h=18, kind="open", fr=None):
         im.putpixel((cx - 2, y0 + 9), BRASS); im.putpixel((cx + 2, y0 + 9), BRASS)
         rect(im, cx - 2, yb - 10, cx + 1, yb, hx("1e1420"))
 
+WINCOLS = set()   # 1.16.0: which front-wall columns got a window, so the game can see through them
 def window(im, cx, y0, w=10, h=10, fr=None, curtain=None, bars=False):
+    WINCOLS.add(cx // 16)
     fr = fr or hx("5e3c24")
     x0 = cx - w // 2
     rect(im, x0, y0, x0 + w - 1, y0 + h - 1, fr)
@@ -294,10 +318,24 @@ BUILDINGS = [
     B("ARMORY", "front", "ARMORER", ["########", "#gU.U.v#", "#..K...#", "#ccrc.f#", "#......#", "#x....q#", "####D###"], roof="3a3a42", side="7a6a5a", sbg="1e1420", sfg="d8a830", wall=1, floor=9),
     B("ARMERIA", "adobe", "ARMERIA", ["########", "#gU.U.v#", "#..K...#", "#ccrc.f#", "#......#", "#x....q#", "####D###"], side="dcc49c", clay=1, wall=2, floor=12),
 ]
+ROOFIMG = []
+BLDWIN = []
 for b in BUILDINGS:
+    WINCOLS.clear()
     im, px, py = roof_sprite(b)
     add(f"ROOF_{b['key']}", im, px, py)
+    ROOFIMG.append((b, im, px, py))
+    BLDWIN.append(sum(1 << c for c in WINCOLS if 0 < c < 15))
+extra_h.append("static const unsigned short BLDWIN[] = {" + ",".join(str(m) for m in BLDWIN) + "};   // the front-wall columns with a window in them")
 groups["ROOF"] = (len(sprites) - len(BUILDINGS), len(BUILDINGS))
+
+# 1.16.0: the same buildings with Overland's snow on their roofs, painted over again with the roof painters switched to snow
+SNOWROOF = True
+for b, im, px, py in ROOFIMG:
+    im2, px2, py2 = roof_sprite(b)
+    add(f"ROOFS_{b['key']}", im2, px2, py2)
+SNOWROOF = False
+groups["ROOFS"] = (len(sprites) - len(BUILDINGS), len(BUILDINGS))
 defines.append("enum { " + ", ".join(f"BK_{b['key']}" for b in BUILDINGS) + ", BK_COUNT };")
 extra_h.append("typedef struct { const char *name; unsigned char w, h, wall, floor; const char *rows[12]; } BldDef;")
 extra_h.append("static const BldDef BLD[BK_COUNT] = {\n" + "".join(

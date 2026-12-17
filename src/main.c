@@ -95,13 +95,14 @@ static void reset_state(void) {
 static int loadMode = -1;   // 0 a new game, 1 the saved one
 static float loadP, loadShow;
 static const char *loadLbl;
-static bool loadDone;
+static bool loadDone, loadCross, crossReq;
 static int loadTip;
 
 static void load_begin(int mode) {
     float tt = G.titleT;
     reset_state();
     G.titleT = tt;
+    G.country = mode == 1 ? save_peek_country() : 0;
     world_gen_begin();
     loadMode = mode;
     loadP = loadShow = 0;
@@ -142,6 +143,7 @@ static bool cont_start(void) {
 }
 
 static void load_finish(void) {
+    weather_reset();
     quests_init();
     trailer_reset();
     player_new();
@@ -149,7 +151,40 @@ static void load_finish(void) {
     loadMode = -1;
     if (mode == 1 && !cont_start()) { load_begin(0); return; }   // a save that won't read starts a new game instead
     if (mode == 0) new_game_start();
+    if (loadCross) {
+        loadCross = false;
+        if (G.country) {
+            ui_banner("OVERLAND COUNTRY", "Snow country. Mind the ice.");
+            if (!G.ovSeen) { G.ovSeen = true; ui_hint(35, "Snow slows everyone down, and ice is slippery under hoof, wheel and boot. Ordinary motors bog down in deep snow: keep them moving, or buy a snowmobile, a snow buggy or a dog sled up here."); }
+        } else ui_banner("MEERWOOD COUNTRY", "Back where it's warm.");
+        sfx(SFX_fanfare, 0.35f, 0.9f);
+        save_write();
+    }
 }
+
+// The tunnel: whatever can't come through stays behind, your horse, your motor and your cart come with you, and the
+// game saves on the far side and loads there, behind the loading screen.
+void country_cross(void) {
+    if (crossReq || P.dead || G.state != ST_PLAY || P.train >= 0) return;
+    if (P.carry >= 0 || trailer_men() > 0) { static float said; if (gtime - said > 3) { said = gtime; ui_msg("Nobody takes a prisoner through the tunnel. Turn them in on this side first."); } return; }
+    crossReq = true;
+}
+static void cross_now(void) {
+    int to = !worldCountry;
+    if (freight_active()) freight_abandon();
+    if (P.veh >= 0) player_exit_veh();
+    if (P.horse >= 0) player_dismount();
+    G.country = to;
+    Vector2 at = tunnel_exit(to);
+    P.pos = at;
+    if (P.myHorse >= 0 && horses[P.myHorse].on) horses[P.myHorse].pos = (Vector2){at.x - 26, at.y + 12};
+    if (P.myVeh >= 0 && veh[P.myVeh].on) veh[P.myVeh].pos = (Vector2){at.x + 30, at.y + 34};
+    trailer_carry_to((Vector2){at.x - 30, at.y + 40});
+    save_write();
+    load_begin(1);
+    loadCross = true;
+}
+
 
 // some of the making each frame, as much as fits in a slice; done, it fades out and starts the game
 static void load_update(void) {
@@ -277,6 +312,7 @@ int main(void) {
             updReadyT += dt;
             if (updReadyT > 1.2f && (G.state == ST_TITLE || G.paused)) { if (G.state == ST_PLAY) save_write(); upd_restart(); }
         }
+        if (crossReq && G.state == ST_PLAY) { crossReq = false; cross_now(); }
         if (G.state == ST_TITLE) {
             G.day += dt / 600.f;
         } else if (G.state == ST_LOAD) {
@@ -320,6 +356,8 @@ int main(void) {
                     if (G.saveT > 45 && G.heat == 0 && G.combatT <= 0 && !P.dead) { G.saveT = 0; save_write(); }
                 } else if (G.duel) duel_update(dt);
                 parts_update(wdt);
+                weather_update(dt);
+                snow_update(dt);
                 muzzles_update(dt);
                 dnums_update(dt);
                 ui_update();
@@ -341,7 +379,7 @@ int main(void) {
         if (G.state == ST_TITLE) {
             ui_title(dt);
         } else if (G.state == ST_LOAD) {
-            ui_loading(dt, loadShow, loadLbl, loadTip);
+            ui_loading(dt, loadShow, loadLbl, loadTip, G.country);
         } else {
             for (int i = 0; i < MAX_ACT; i++) {
                 Actor *a = &act[i];
@@ -380,6 +418,7 @@ int main(void) {
             }
             gfx_lighting(al, amb);
             gfx_draw_glows();
+            weather_draw(al);
             for (int i = 0; i < MAX_ACT; i++) if (act[i].on && on_screen(act[i].pos, 30) && !train_actor_hidden(i) && sight_actor(i)) actor_overlay(&act[i]);
             dnums_draw();
             if (G.state == ST_PLAY && P.masked && !P.dead && P.wear[WR_MASK] < WEAR_COUNT) {

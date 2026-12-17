@@ -543,6 +543,46 @@ void test_cmd(const char *c) {
     }
     else if (!strcmp(c, "loops")) { void loops_debug(char *, int); char b[600]; loops_debug(b, sizeof b); fprintf(stderr, "LOOPS t%.1f spd %.0f | %s\n", gtime, P.veh >= 0 ? veh[P.veh].spd : P.horse >= 0 ? Vector2Length(horses[P.horse].vel) : 0.f, b); }
     else if (sscanf(c, "veh:%d", &n) == 1) { int v = veh_spawn(n, find_free((Vector2){P.pos.x + 30, P.pos.y}, 60), 1); if (v >= 0) player_enter_veh(v); }
+    else if (sscanf(c, "veh:%d", &n) == 1) { int v = veh_spawn(n, find_free((Vector2){P.pos.x + 30, P.pos.y}, 60), 1); if (v >= 0) { P.myVeh = v; player_enter_veh(v); } }
+    else if (sscanf(c, "tpterr:%d", &n) == 1) {
+        // the middle of the nearest 9x9 patch that's all one ground
+        int bx = -1, by = -1; float bd = 1e9f, px = P.pos.x / TILE, py = P.pos.y / TILE;
+        for (int y = 5; y < MAP_H - 5; y += 2) for (int x = 5; x < MAP_W - 5; x += 2) {
+            if (ter[y][x] != n) continue;
+            float d = (x - px) * (x - px) + (y - py) * (y - py);
+            if (d >= bd) continue;
+            bool ok = true;
+            for (int yy = -4; yy <= 4 && ok; yy++) for (int xx = -4; xx <= 4; xx++) if (ter[y + yy][x + xx] != n || tsolid(x + xx, y + yy)) { ok = false; break; }
+            for (int yy = -1; yy <= 1 && ok; yy++) for (int xx = 0; xx <= 40 && x + xx < MAP_W; xx++) if (tsolid(x + xx, y + yy) || bldAt[y + yy][x + xx] || ter[y + yy][x + xx] == T_WATER) { ok = false; break; }
+            if (ok) { bd = d; bx = x; by = y; }
+        }
+        if (bx >= 0) { P.pos = (Vector2){bx * TILE + 8.f, by * TILE + 8.f}; update_camera(0, true); spawnNow = true; }
+        fprintf(stderr, "TPTERR %d -> %d,%d\n", n, bx, by);
+    }
+    else if (!strncmp(c, "snow:", 5)) {
+        float v = (float)atof(c + 5);
+        P.snow = v;
+        for (int i = 0; i < MAX_ACT; i++) act[i].snow = v;
+        for (int i = 0; i < MAX_HORSE; i++) horses[i].snow = v;
+        for (int i = 0; i < MAX_VEH; i++) veh[i].snow = v;
+    }
+    else if (!strcmp(c, "snowstat")) fprintf(stderr, "SNOWSTAT player %.2f vel %.0f fall %.2f\n", P.snow, Vector2Length(P.vel), weather_amount());
+    else if (!strcmp(c, "terstats")) {
+        static const char *TN[T_COUNT] = {"sand", "dune", "hard", "salt", "rock", "scrub", "dirt", "road", "water", "wood", "board", "stone", "tile", "grass", "pine", "cave", "gravel", "snow", "deep", "ice", "packed", "granite"};
+        long cnt[T_COUNT] = {0}, tot = 0;
+        for (int y = 0; y < MAP_H; y++) for (int x = 0; x < MAP_W; x++) if (!tsolid(x, y)) { cnt[ter[y][x]]++; tot++; }
+        fprintf(stderr, "TERSTATS open %ld:", tot);
+        for (int i = 0; i < T_COUNT; i++) if (cnt[i] * 1000 / (tot ? tot : 1) >= 2) fprintf(stderr, " %s %.1f%%", TN[i], cnt[i] * 100.0 / tot);
+        long white = cnt[T_SNOW] + cnt[T_DEEP] + cnt[T_ICE] + cnt[T_PACKED];
+        fprintf(stderr, " | white %.1f%%\n", white * 100.0 / (tot ? tot : 1));
+    }
+    else if (!strcmp(c, "vstat")) {
+        int tx = (int)(P.pos.x / TILE), ty = (int)(P.pos.y / TILE);
+        if (P.veh >= 0) { Vehicle *v = &veh[P.veh]; float va = atan2f(v->vel.y, v->vel.x), da = atan2f(v->dir.y, v->dir.x), sk = fabsf(remainderf(va - da, 2 * PI)) * RAD2DEG;
+            fprintf(stderr, "VSTAT kind %d spd %.0f vel %.0f skid %.0f bog %.2f ter %d ground %.2f grip %.1f at %d,%d\n", v->kind, v->spd, Vector2Length(v->vel), Vector2Length(v->vel) > 5 ? sk : 0, v->bogT, ter[ty][tx], veh_ground(v->kind, v->pos), veh_grip(v->kind, v->pos), tx, ty); }
+        else if (P.horse >= 0) fprintf(stderr, "VSTAT horse spd %.0f ter %d at %d,%d\n", Vector2Length(horses[P.horse].vel), ter[ty][tx], tx, ty);
+        else fprintf(stderr, "VSTAT foot spd %.0f ter %d at %d,%d\n", Vector2Length(P.vel), ter[ty][tx], tx, ty);
+    }
     else if (!strcmp(c, "car")) { int v = veh_spawn(VK_MOTOR, find_free((Vector2){P.pos.x + 30, P.pos.y}, 60), 1); if (v >= 0) player_enter_veh(v); }
     else if (sscanf(c, "hp:%d", &n) == 1) P.hp = (float)n;
     else if (!strcmp(c, "hurt")) { G.devGod = 0; P.invT = 0; damage_player(40, P.pos); }
@@ -619,7 +659,7 @@ void test_cmd(const char *c) {
     else if (!strncmp(c, "bossmus:", 8)) { G.bossT = 4; G.bossType = atoi(c + 8); }
     else if (!strcmp(c, "pois")) { for (int k = 0; k < npoi; k++) fprintf(stderr, "POI %d %s kind %d tier %d story %d at %d,%d\n", k, pois[k].name, pois[k].kind, pois[k].tier, pois[k].story, pois[k].x, pois[k].y); }
     else if (!strncmp(c, "tppoi:", 6)) { int k = atoi(c + 6); if (k >= 0 && k < npoi) { P.pos = find_free((Vector2){pois[k].x * TILE + 8.f, (pois[k].y + 3) * TILE + 8.f}, 80); P.inside = false; fprintf(stderr, "TPPOI %s\n", pois[k].name); } }
-    else if (!strncmp(c, "tptown:", 7)) { int k = atoi(c + 7); if (k >= 0 && k < NTOWN) { P.pos = find_free((Vector2){towns[k].x * TILE + 8.f, towns[k].y * TILE + 8.f}, 120); P.inside = false; } }
+    else if (!strncmp(c, "tptown:", 7)) { int k = atoi(c + 7); if (k >= 0 && k < NTOWN) { P.pos = find_free((Vector2){towns[k].x * TILE + 8.f, towns[k].y * TILE + 8.f}, 120); P.inside = false; update_camera(0, true); spawnNow = true; } }
     else if (!strncmp(c, "tpbld:", 6)) {
         // tpbld:<town>,<role> or tpbld:-1,<kind> for the first building of that kind anywhere
         int tw = 0, ro = 0, skip = 0;
@@ -737,6 +777,10 @@ void test_cmd(const char *c) {
         fprintf(stderr, "WHASH all %08x nbld %d npoi %d nspawn %d\n", h, nbld, npoi, nspawn);
     }
     else if (!strcmp(c, "gamenew")) game_new();
+    else if (!strcmp(c, "cross")) country_cross();
+    else if (sscanf(c, "weather:%d", &n) == 1) { weather_force(n); fprintf(stderr, "WEATHER %d\n", n); }
+    else if (!strcmp(c, "wx")) fprintf(stderr, "WX %s amt %.2f storm %.2f vis %.0f ai %.2f\n", weather_name(), weather_amount(), weather_storm(), weather_vis(), weather_ai_sight());
+    else if (!strcmp(c, "tunnel")) { Vector2 m = tunnel_mouth_pos(); P.pos = find_free((Vector2){m.x, m.y + (worldCountry ? -60 : 60)}, 40); update_camera(0, true); fprintf(stderr, "TUNNEL at %.0f,%.0f\n", P.pos.x / TILE, P.pos.y / TILE); }
     else if (!strcmp(c, "gamecont")) game_continue();
     else if (!strcmp(c, "allguns")) { for (int k = 0; k < GUN_ORDER_N; k++) P.owned[GUN_ORDER[k]] = true; fprintf(stderr, "ALLGUNS %d\n", GUN_ORDER_N); }
     else if (!strcmp(c, "guntable")) {

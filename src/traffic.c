@@ -177,7 +177,7 @@ void traffic_noise(Vector2 p, float r) {
 }
 
 void traffic_update(float dt) {
-    if (!worldReady || G.state != ST_PLAY) return;
+    if (!worldReady || G.state != ST_PLAY || worldCountry) return;
     if ((spawnT -= dt) <= 0) { spawnT = frange(7, 13); spawn_on_road(); }
     if ((pickT -= dt) <= 0) { pickT = frange(18, 34); pick_parked(); }
     for (int i = 0; i < NTRAF; i++) {

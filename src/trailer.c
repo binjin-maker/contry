@@ -33,6 +33,9 @@ void trailer_buy(int kind, Vector2 p) {
 }
 
 int trailer_captives(void) { int n = 0; for (int i = 0; i < TR_CAP; i++) n += TRL.cap[i] >= 0; return n; }
+int trailer_men(void) { return TRL.on ? trailer_captives() : 0; }
+// through the tunnel: the cart comes out beside you
+void trailer_carry_to(Vector2 p) { if (TRL.on) TRL.pos = p; }
 bool trailer_reach(float r) { return TRL.on && vdist(TRL.pos, P.pos) < r; }
 
 // What the load costs the puller: 1 is free running. what: 1 horse, 2 motor.

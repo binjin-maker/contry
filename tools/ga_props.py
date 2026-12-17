@@ -867,6 +867,202 @@ def cairn():
     return outline(im)
 prop("CAIRN", cairn(), 1, 3)
 
+
+# ---- 1.16.0: Overland Country's things
+SNOW, SNOWS, SNOWD = hx("f4f8fc"), hx("d6e2ee"), hx("b4c4d6")
+
+def add_snow(im, seed, cap=True, dots=6):
+    # snow settles on every edge that faces the sky, then a few clumps on the boughs
+    r = rng_for(f"snow{seed}")
+    p = im.load()
+    w, h = im.size
+    top = [[False] * h for _ in range(w)]
+    for x in range(w):
+        for y in range(h):
+            if p[x, y][3] and (y == 0 or not p[x, y - 1][3]):
+                top[x][y] = True
+    for x in range(w):
+        for y in range(h):
+            if top[x][y]:
+                p[x, y] = SNOW
+                if cap and y + 1 < h and p[x, y + 1][3] and r.random() < 0.7: p[x, y + 1] = SNOWS
+    for _ in range(dots):
+        x, y = r.randint(0, w - 1), r.randint(0, h - 1)
+        if p[x, y][3] and p[x, y] not in (SNOW, SNOWS): p[x, y] = SNOWS if r.random() < 0.5 else SNOW
+    return im
+
+def pine_raw(h, w, seed, dark=False):
+    r = rng_for(f"pine{seed}")
+    im = new(w, h); p = im.load()
+    g, gl, gd = (hx("2a5038"), hx("3e6a48"), hx("1a3828")) if dark else (hx("33603e"), hx("4a7a4e"), hx("22442e"))
+    trunk, trunkd = hx("6a4a30"), hx("4a3220")
+    cx = w // 2
+    for y in range(h - 5, h):
+        for x in (cx - 1, cx): p[x, y] = trunk if x == cx - 1 else trunkd
+    tiers = 4 if h > 30 else 3
+    top, bot = 1, h - 5
+    for t in range(tiers):
+        y0 = top + (bot - top) * t // tiers - (2 if t else 0)
+        y1 = top + (bot - top) * (t + 1) // tiers + 1
+        for y in range(y0, min(y1, h - 4)):
+            half = 1 + (y - y0) * (w // 2 - 1 - (tiers - 1 - t)) // max(1, (y1 - y0))
+            for x in range(cx - half, cx + half):
+                if 0 <= x < w:
+                    c = gl if x < cx - half // 2 and r.random() < 0.7 else gd if x > cx + half // 3 else g
+                    if y == y1 - 1 and r.random() < 0.3: continue
+                    p[x, y] = c
+    p[cx - 1, 0] = gl; p[cx, 0] = g
+    return im
+
+prop("SNOWPINE", outline(add_snow(pine_raw(34, 18, 11), "sp1", True, 8)), 1, 3)
+prop("SNOWSPRUCE", outline(add_snow(pine_raw(26, 14, 12, True), "sp2", True, 6)), 1, 3)
+
+def birch(seed):
+    # a white-barked birch in its summer leaves
+    r = rng_for(f"birch{seed}")
+    im = new(16, 30); p = im.load()
+    bark, barkd, mark = hx("eeeae0"), hx("c8c2b4"), hx("2a2630")
+    for y in range(14, 30):
+        p[7, y] = bark; p[8, y] = barkd
+        if r.random() < 0.3: p[7 + r.randint(0, 1), y] = mark
+    leaf, leafl, leafd = hx("8aaa48"), hx("b4cc68"), hx("5e7a34")
+    for (cx, cy, rr) in ((8, 8, 7), (5, 12, 4), (11, 12, 4), (8, 3, 4)):
+        for y in range(cy - rr, cy + rr + 1):
+            for x in range(cx - rr, cx + rr + 1):
+                if 0 <= x < 16 and 0 <= y < 30 and (x - cx) ** 2 + (y - cy) ** 2 <= rr * rr:
+                    n = r.random()
+                    p[x, y] = leafl if (x - cx) + (y - cy) < -rr * 0.5 and n < 0.8 else leafd if (x - cx) + (y - cy) > rr * 0.5 else leaf
+                    if n < 0.06: p[x, y] = hx("d8c848")
+    return outline(im)
+prop("BIRCH", [birch(1), birch(2)], 1, 3)
+
+def snow_rock(seed, w, h):
+    r = rng_for(f"srock{seed}")
+    im = blob(w, h, hx("8a8ea0"), hx("a8acbc"), hx("5e6274")); p = im.load()
+    for x in range(w):
+        for y in range(h):
+            if p[x, y][3] and y < h * 0.45 + r.randint(-1, 1): p[x, y] = SNOW if y < h * 0.3 else SNOWS
+    return outline(im)
+prop("SNOWROCK", [snow_rock(1, 12, 9), snow_rock(2, 15, 10)], 1, 4)
+
+def log(seed):
+    im = new(26, 9); p = im.load()
+    bark, barkd, barkl, endc, ring = hx("6e4a2e"), hx("4a3220"), hx("8a6040"), hx("c8a070"), hx("8a6040")
+    for x in range(3, 25):
+        for y in range(1, 8):
+            p[x, y] = barkl if y == 2 else barkd if y >= 6 else bark
+    for y in range(1, 8):
+        for x in range(0, 4):
+            if (x - 3) ** 2 / 9 + (y - 4) ** 2 / 12 <= 1: p[x, y] = endc
+    p[2, 4] = ring; p[1, 3] = ring
+    for x in range(4, 25, 3): p[x, 1] = SNOW; p[x + 1, 1] = SNOW
+    for x in range(5, 24, 5): p[x, 2] = SNOWS
+    return outline(im)
+prop("LOG", log(1), 1, 6)
+
+def drift(seed, w, h):
+    r = rng_for(f"drift{seed}")
+    im = new(w, h); p = im.load()
+    for x in range(w):
+        top = int(h - 1 - (h - 1) * math.sin(math.pi * (x + 0.5) / w) ** 0.8)
+        for y in range(top, h):
+            p[x, y] = SNOW if y < top + 2 else SNOWS if x < w * 0.6 else SNOWD
+    for _ in range(3):
+        x = r.randint(1, w - 2); y = r.randint(h // 2, h - 1)
+        if p[x, y][3]: p[x, y] = SNOW
+    return im
+prop("DRIFT", [drift(1, 20, 6), drift(2, 14, 5)], 0, 0, 1, "FLAT")
+
+def ice_spike(seed):
+    r = rng_for(f"ice{seed}")
+    im = new(16, 22); p = im.load()
+    c1, c2, c3 = hx("a8dcf0"), hx("e4f6fc"), hx("5e9cc0")
+    for (x0, hh, ww) in ((2, 12, 4), (6, 21, 4), (10, 15, 4)):
+        for y in range(22 - hh, 22):
+            k = (y - (22 - hh)) * ww // max(1, hh) + 1
+            for x in range(x0 + (ww - k) // 2, x0 + (ww - k) // 2 + k):
+                if 0 <= x < 16: p[x, y] = c2 if x == x0 + (ww - k) // 2 else c3 if x == x0 + (ww - k) // 2 + k - 1 else c1
+    return outline(im)
+prop("ICESPIKE", ice_spike(1), 1, 4)
+
+def snowman():
+    im = new(14, 22); p = im.load()
+    ell(im, 1, 11, 12, 21, SNOW); ell(im, 3, 4, 10, 12, SNOW)
+    for x in range(1, 13):
+        for y in range(15, 22):
+            if p[x, y][3] and x > 8: p[x, y] = SNOWS
+    rect(im, 4, 0, 9, 3, hx("2a2630")); rect(im, 3, 3, 10, 3, hx("2a2630"))
+    p[5, 7] = hx("2a2630"); p[8, 7] = hx("2a2630"); p[7, 9] = hx("e07830"); p[8, 9] = hx("e07830")
+    rect(im, 3, 11, 10, 12, hx("b83a3a"))
+    p[6, 14] = hx("2a2630"); p[6, 17] = hx("2a2630")
+    line(im, [(1, 13), (-1, 9)], hx("6e4a2e")); line(im, [(12, 13), (14, 10)], hx("6e4a2e"))
+    return outline(im)
+prop("SNOWMAN", snowman(), 1, 4)
+
+def woodpile():
+    im = new(20, 12); p = im.load()
+    endc, ring, bark = hx("c8a070"), hx("8a6040"), hx("5a3e26")
+    for row, (n, y0) in enumerate(((4, 7), (3, 3), (2, 0))):
+        for k in range(n):
+            cx = 3 + k * 4 + row * 2
+            ell(im, cx - 2, y0, cx + 2, y0 + 4, endc, bark)
+            p[cx, y0 + 2] = ring
+    for x in range(4, 16): 
+        if p[x, 0][3]: p[x, 0] = SNOW
+    return outline(im)
+prop("WOODPILE", woodpile(), 1, 5)
+
+def fish_hole():
+    im = new(14, 9); p = im.load()
+    ell(im, 1, 2, 12, 8, hx("e8f4fa")); ell(im, 3, 3, 10, 7, hx("1e4a64")); ell(im, 4, 4, 8, 6, hx("2e6a88"))
+    line(im, [(11, 0), (8, 5)], hx("6e4a2e"))
+    return im
+prop("FISHHOLE", fish_hole(), 0, 0, 1, "FLAT")
+
+def igloo():
+    im = new(30, 20); p = im.load()
+    for y in range(20):
+        for x in range(30):
+            d = ((x - 14.5) / 14.5) ** 2 + ((y - 19.5) / 19) ** 2
+            if d <= 1:
+                c = SNOW if (x + y) % 9 else SNOWS
+                if y % 5 == 0 or (x + (y // 5) * 3) % 7 == 0: c = SNOWD
+                if x > 20: c = SNOWS if c == SNOW else SNOWD
+                p[x, y] = c
+    rect(im, 11, 12, 18, 19, hx("1a1a24")); rect(im, 10, 11, 19, 11, SNOWD)
+    return outline(im)
+prop("IGLOO", igloo(), 1, 10)
+
+def snow_shrub(seed):
+    im = shrub(hx("4e6a3e"), hx("6a8a50"), hx("34502e"), 40 + seed, 13, 9)
+    return add_snow(im, f"ss{seed}", False, 4)
+prop("SNOWBUSH", snow_shrub(1))
+
+def tunnel_portal(north):
+    # the Overland Tunnel: a timbered arch in the rock, the way through dark beyond it, a board with the name over the top
+    w, h = 52, 46
+    im = new(w, h); p = im.load()
+    stone, stoned, stonel = hx("8a8694"), hx("5e5a6a"), hx("a8a4b4")
+    tim, timd, timl = hx("7a5232"), hx("4e3420"), hx("9a6e44")
+    for y in range(8, h):
+        for x in range(2, w - 2):
+            p[x, y] = stoned if (x + y * 3) % 11 == 0 else stone if (x // 6 + y // 5) % 2 else stonel
+    for y in range(14, h):
+        for x in range(12, w - 12):
+            if (x - (w - 1) / 2) ** 2 / 196 + (y - 22) ** 2 / 64 <= 1 or y >= 22:
+                p[x, y] = hx("0a0810")
+    for y in range(13, h): 
+        for x in (10, 11, w - 12, w - 11): p[x, y] = timl if x in (10, w - 12) else timd
+    for x in range(8, w - 8):
+        for y in (11, 12, 13): p[x, y] = timl if y == 11 else tim if y == 12 else timd
+    for x in range(2, w - 2): p[x, 8] = SNOW if north else hx("8a9a5a")
+    rect(im, 7, 1, w - 8, 9, hx("c8a874")); frame(im, 7, 1, w - 8, 9, timd)
+    word = "MEERWOOD" if north else "OVERLAND"
+    text35(im, word, (w - text35_w(word)) // 2, 3, hx("3a2418"))
+    return outline(im)
+prop("TUNNEL", tunnel_portal(False), 4, 0, 3)
+prop("TUNNELN", tunnel_portal(True), 4, 0, 3)
+
 defines.append("enum { PR_NONE, " + ", ".join(f"PR_{p[0]}" for p in PROPS) + ", PR_COUNT };")
 for k, v in PF.items(): defines.append(f"#define PF_{k} {v}")
 extra_h.append("typedef struct { short spr; unsigned char frames, wt, col, rad, flags; } PropDef;")

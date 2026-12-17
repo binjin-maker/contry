@@ -71,9 +71,57 @@ void gfx_resize(void) {
     SetTextureFilter(lightRT.texture, TEXTURE_FILTER_POINT);
 }
 
+// 1.16.0: snow on things. Beside the atlas, in the same texture, sit three copies of it that hold nothing but the snow
+// each sprite would carry: a dusting along its top edges, a covering two pixels deep, and a heap standing up over that
+// with an outline of its own. Snow on the top of a thing only: nothing settles on boots, hooves or wheels.
+static const int SNOWOX[3] = {ATLAS_W, 0, ATLAS_W}, SNOWOY[3] = {0, ATLAS_H, ATLAS_H};
+
+// one sprite's snow at all three depths; each out[k] is w x (h + 2), its first two rows the ones over the sprite
+static void snow_cover(const Color *src, int w, int h, int stride, Color *out[3]) {
+    for (int k = 0; k < 3; k++) memset(out[k], 0, sizeof(Color) * w * (h + 2));
+    #define OP(x, y) ((y) >= 0 && (y) < h && src[(y) * stride + (x)].a > 100)
+    int top = -1, bot = -1;
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (OP(x, y)) { if (top < 0) top = y; bot = y; }
+    if (top < 0) return;
+    int cut = top + (int)((bot - top) * 0.62f + 0.5f);
+    const Color SN = {238, 244, 252, 255}, SH = {198, 210, 230, 255}, PI_ = {250, 252, 255, 255}, OL = {38, 36, 56, 255};
+    for (int x = 0; x < w; x++)
+        for (int y = 0; y < h; y++) {
+            if (!OP(x, y)) continue;
+            int r = y + 2;
+            if (!OP(x, y - 1) && y <= cut) {
+                for (int k = 0; k < 3; k++) out[k][r * w + x] = SN;
+                out[2][(r - 1) * w + x] = PI_;
+                if (!OP(x, y - 2)) out[2][(r - 2) * w + x] = OL;
+            } else if (OP(x, y - 1) && !OP(x, y - 2) && y - 1 <= cut) {
+                out[1][r * w + x] = SH;
+                out[2][r * w + x] = SH;
+            }
+        }
+    #undef OP
+}
+
 void gfx_init(void) {
     Image im = LoadImageFromMemory(".png", atlas_png, (int)(atlas_png_end - atlas_png));
-    atlas = LoadTextureFromImage(im);
+    ImageFormat(&im, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+    Image big = GenImageColor(ATLAS_W * 2, ATLAS_H * 2, BLANK);
+    Color *bp = (Color *)big.data, *ap = (Color *)im.data;
+    for (int y = 0; y < ATLAS_H; y++) memcpy(bp + (size_t)y * ATLAS_W * 2, ap + (size_t)y * ATLAS_W, sizeof(Color) * ATLAS_W);
+    static Color buf[3][256 * 260];
+    for (int i = 0; i < SPR_COUNT; i++) {
+        const SprRect *s = &SPR[i];
+        if (s->w > 256 || s->h > 256 || s->y < 2) continue;
+        Color *out[3] = {buf[0], buf[1], buf[2]};
+        snow_cover(ap + (size_t)s->y * ATLAS_W + s->x, s->w, s->h, ATLAS_W, out);
+        for (int k = 0; k < 3; k++)
+            for (int r = 0; r < s->h + 2; r++)
+                for (int x = 0; x < s->w; x++) {
+                    Color c = out[k][r * s->w + x];
+                    if (c.a) bp[(size_t)(s->y - 2 + r + SNOWOY[k]) * ATLAS_W * 2 + s->x + x + SNOWOX[k]] = c;
+                }
+    }
+    atlas = LoadTextureFromImage(big);
+    UnloadImage(big);
     UnloadImage(im);
     SetTextureFilter(atlas, TEXTURE_FILTER_POINT);
     solidSh = LoadShaderFromMemory(NULL, SOLID_FS);
@@ -140,6 +188,31 @@ void ghost_end(void) { EndShaderMode(); ghostOn = false; }
 void gfx_patch(int id, const Color *px) {
     if (id < 0 || id >= SPR_COUNT || !atlas.id || SPR[id].w != 16 || SPR[id].h != 16) return;
     UpdateTextureRec(atlas, (Rectangle){(float)SPR[id].x, (float)SPR[id].y, 16, 16}, px);
+    // and the snow that goes on him, since a new hat is a new shape
+    static Color b0[16 * 18], b1[16 * 18], b2[16 * 18];
+    Color *out[3] = {b0, b1, b2};
+    snow_cover(px, 16, 16, 16, out);
+    for (int k = 0; k < 3; k++) UpdateTextureRec(atlas, (Rectangle){(float)(SPR[id].x + SNOWOX[k]), (float)(SPR[id].y - 2 + SNOWOY[k]), 16, 18}, out[k]);
+}
+
+// the snow on a sprite drawn where it was: amt 0..1 runs from a dusting to a heap, deepening smoothly
+void spr_snow(int id, float x, float y, bool flip, float amt, int bright) {
+    if (amt < 0.02f || id < 0 || id >= SPR_COUNT || ghostOn) return;
+    const SprRect *s = &SPR[id];
+    if (s->y < 2) return;
+    float px = flip ? (s->w - 1 - s->px) : s->px;
+    Vector2 d = {roundf(x - px) - icam.x, roundf(y - s->py) - icam.y - 2};
+    if (d.x > VW || d.y > VH || d.x + s->w < 0 || d.y + s->h + 2 < 0) return;
+    float a3 = fminf(amt, 1) * 3;
+    int lv = (int)a3;
+    unsigned char b = (unsigned char)(bright < 0 ? 0 : bright > 255 ? 255 : bright);
+    for (int k = lv >= 3 ? 2 : lv - 1; k <= lv && k < 3; k++) {
+        if (k < 0) continue;
+        float al = k < lv ? 1 : a3 - lv;
+        if (al < 0.03f) continue;
+        Rectangle src = {(float)(s->x + SNOWOX[k]), (float)(s->y - 2 + SNOWOY[k]), flip ? -(float)s->w : (float)s->w, (float)(s->h + 2)};
+        DrawTextureRec(atlas, src, d, (Color){b, b, b, (unsigned char)(255 * fminf(al, 1))});
+    }
 }
 
 void spr(int id, float x, float y, bool flip, Color tint) {
@@ -179,6 +252,26 @@ void spr_turn(int id, float x, float y, bool flip, float ox, float oy, float deg
     Rectangle src = {(float)s->x, (float)s->y, flip ? -(float)s->w : (float)s->w, (float)s->h};
     Rectangle dst = {roundf(x - icam.x), roundf(y - icam.y), (float)s->w, (float)s->h};
     DrawTexturePro(atlas, src, dst, (Vector2){flip ? s->w - ox : ox, oy}, deg, tint);
+}
+
+// 1.16.0: clothes in the wind. The collar and coat (rows 9-13 of a person) are laid over again a pixel or two downwind,
+// fluttering out and back; harder and further the harder it blows. Nothing flaps indoors.
+void spr_flap(int id, float x, float y, bool flip, Color tint, unsigned seed) {
+    if (id < 0 || id >= SPR_COUNT || ghostOn) return;
+    float w = weather_wind();
+    if (w < 0.1f) return;
+    int tx = (int)floorf(x / TILE), ty = (int)floorf(y / TILE);
+    if (tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H && (tfl[ty][tx] & TF_INSIDE)) return;
+    float ph = gtime * (6 + 6 * w) + (float)(seed % 997) * 0.37f;
+    float s = sinf(ph) + 0.55f * sinf(ph * 2.3f + 1.1f);
+    int dx = (s > 0.35f - w * 0.3f ? 1 : 0) + (w > 0.5f && s > 0.8f ? 1 : 0) + (w > 0.9f && s > 1.2f ? 1 : 0);
+    if (!dx) return;
+    const SprRect *sp = &SPR[id];
+    if (sp->h < 14) return;
+    float px = flip ? (sp->w - 1 - sp->px) : sp->px;
+    Vector2 d = {roundf(x - px) - icam.x + dx, roundf(y - sp->py) - icam.y + 9};
+    if (d.x > VW || d.y > VH || d.x + sp->w < 0 || d.y + 5 < 0) return;
+    DrawTextureRec(atlas, (Rectangle){(float)sp->x, (float)(sp->y + 9), flip ? -(float)sp->w : (float)sp->w, 5}, d, cfade(tint, 0.8f));
 }
 
 void spr_crop_top(int id, float x, float y, bool flip, int skip, Color tint) {
@@ -350,6 +443,13 @@ void part_add(int kind, Vector2 p, Vector2 v, float life, float size, Color c) {
     if (kind == PA_DUST) { q->drag = 2.2f; q->grav = -6; }
     if (kind == PA_EMBER) { q->grav = -30; q->drag = 1.f; }
     if (kind == PA_SQUARE || kind == PA_SHARD) { q->grav = 140; q->drag = 1.2f; }
+}
+
+// a clump of snow knocked loose: it drops
+void part_fall(Vector2 p, Vector2 v, float life, float size, Color c) {
+    part_add(PA_DOT, p, v, life, size, c);
+    Particle *q = &part[(partNext + MAX_PART - 1) % MAX_PART];
+    q->grav = 190; q->drag = 2.5f;
 }
 
 void part_burst(Vector2 p, int n, float spd, float life, float size, Color c, int kind) {
@@ -557,8 +657,13 @@ void panel(float x, float y, float w, float h, Color bg, Color border) {
 }
 
 void dust_puff(Vector2 p, int n, float spd) {
+    // dust off dry ground, a powder of snow off snow
+    int tx = (int)floorf(p.x / TILE), ty = (int)floorf(p.y / TILE);
+    int t = tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H ? ter[ty][tx] : T_SAND;
+    bool snow = t == T_SNOW || t == T_DEEP || t == T_PACKED || t == T_ICE;
+    Color c = snow ? rgba(240, 246, 252, 255) : t == T_GRASS || t == T_PINE ? rgba(170, 160, 120, 255) : rgba(226, 198, 150, 255);
     for (int i = 0; i < n; i++)
-        part_add(PA_DUST, (Vector2){p.x + frange(-3, 3), p.y + frange(-2, 2)}, vpolar(frange(0, 6.283f), spd * frange(0.3f, 1.f)), frange(0.35f, 0.7f), frange(1.6f, 3.2f), rgba(226, 198, 150, 255));
+        part_add(PA_DUST, (Vector2){p.x + frange(-3, 3), p.y + frange(-2, 2)}, vpolar(frange(0, 6.283f), spd * frange(0.3f, 1.f)), frange(0.35f, 0.7f), frange(1.6f, 3.2f), c);
 }
 
 bool on_screen(Vector2 p, float m) {

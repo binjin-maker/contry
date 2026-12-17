@@ -103,6 +103,17 @@ wpn("THOMPSON", [".....hmmmmmmmmmmmhhh.", "gggggMMMMMMMcMcMcMMMh", "ggGgg.tg.CC.
 # the Degreaser: silver barrel and receiver with gold bands, a black stock and grip
 wpn("DEGREASER", ["......hmmmmmmmmmmmmmmmmh", "gggggYMMyMMMMYMMMMyMMMMm", "ggGgYYMtCCYggggggggY....", "gGg...g.CC..............", "........CC.............."],
     dict(ST, m="dfe3eb", M="9aa0ae", h="ffffff", Y="a8842a", y="d8b450", t="a8842a", C="2a2630", g="1e1a22", G="3a3640"), (6, 2), (24, 1))
+# 1.16.0: Overland's guns, sold only up there: winter rifles with their stocks wrapped against the cold, a heavy revolver
+# with a trigger guard big enough for a mitten, a ten-gauge for wolves, a white machine gun, and two fancy pieces
+WN = dict(ST, w="e8ecf0", W="b8c0cc", y="9a7a4a", Y="6e5432")
+wpn("FROSTBITE", ["......hmmmmmmmmmmmmm", "wwwwwyMMMMMMMMMMMMMM", "wwWwwyYt.wwwww......", "wWw..tt............."], dict(WN, m="6a7080", M="3e4452", h="aab0c0"), (6, 2), (20, 0))
+wpn("KLONDIKE", ["......hmmmmmmmmm", "ggggyyyyMMMMMMMM", "ggGgyYt.ggg.....", "gGg..tt........."], dict(BR, g="8a5a34", G="5a3a20"), (6, 2), (16, 0))
+wpn("WHITEOUT", [".......CCCCCCCCCC.......", ".......hc......ch.......", "......hmmmmmmmmmmmmmmmmm", "wwwwwwMMMMwwwwwwwwww....", "wwWwww.t................", "wW......................"], dict(WN, m="9aa0ae", M="6a7080", h="d8dce4", C="3a3e4a", c="2a2e3a"), (6, 4), (24, 2))
+wpn("MUSHER", ["..hmmmmmmmmm", ".gMCCCMMMMMM", "ggmCCCmmmm..", "ggTTTt......", "gg.TT......."], dict(ST, m="7a7e8a", M="4e525e", h="b0b4c0", g="e0d8c4", G="b0a890", T="3a3e4a"), (1, 3), (12, 1))
+wpn("TRAPPER", ["......hmmmmmmmmmmm", "......hmmmmmmmmmmm", "gggggMMMMffMMMMMMM", "ggGggMtgffgggg....", "gGg..............."], dict(ST, g="7a5230", G="4e3420", f="a8845a"), (6, 3), (18, 1))
+wpn("AVALANCHE", ["....CCCC.............", "...hwwwwwwwwwwwwwwhm.", "wwMWWWWWWWWWWWWWWWmmm", "wwMWWWWWWWWWWWWWWW...", ".bbt.....C...........", ".bb......C..........."], dict(WN, m="8a909e", M="5a6070", b="3a3e4a"), (2, 3), (21, 2))
+wpn("AURORA", ["......hmmmmmmmmmmmmmmmh", "gggggyMMeMMMyMMMeMMMMMm", "ggGgyyMtCCyggggggggy...", "gGg...g.CC.............", "........CC............."], dict(ST, m="3e5a8a", M="243a62", h="9ac8f0", e="4ad8a0", y="d8b450", t="d8b450", C="1e1a22", g="22202a", G="3a3640"), (6, 2), (23, 1))
+wpn("POLARBEAR", ["......hmmmmmmmmmmmmmmm", "......hmmmmmmmmmmmmmmm", "gggggMMMMMMMMMMMMMMMMM", "ggGggyMtgggggggg......", "gGg..y................"], dict(BR, g="6a4028", G="3e2418"), (6, 3), (22, 1))
 # the miniguns' barrels turning: the shine rolls round the barrel bundle
 def spin_frames(rows, pal, x0=6, r0=1, r1=4):
     out = []

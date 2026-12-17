@@ -9,7 +9,7 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.15.4"
+#define GAME_VERSION "1.16.0"
 #define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
@@ -60,14 +60,25 @@
 #define MAX_SPAWN 2400
 #define MAX_POI 128
 #define BOARD_N 4   // posters on a town's board
-#define MAX_BOUNTY (1 + BOARD_N * NTOWN + NCHAIN)
-#define CSLOT(c) (1 + BOARD_N * NTOWN + (c))   // a contract's own slot
-#define MAX_RP 4000
-#define MAX_CP 420
-#define NTOWN 18
+// 1.16.0: two countries. Meerwood's towns keep their numbers; Overland Country's come after them. Only one country's
+// world is in memory at a time, so a loop over "the towns" means the towns of the country you're in: TOWN_LO..TOWN_HI.
+#define NTOWN_MW 18
+#define NTOWN_OV 13
+#define NTOWN (NTOWN_MW + NTOWN_OV)
 #define NTOWN_OLD 14   // the towns before 1.15.0: their bounty slots keep their numbers in old saves
 #define NCHAIN 2        // the contract chains: the Grand Canyon's (Vermilion) and the dunes' (Mirage)
+#define MAX_BOUNTY_MW (1 + BOARD_N * NTOWN_MW + NCHAIN)
+#define MAX_BOUNTY (MAX_BOUNTY_MW + BOARD_N * NTOWN_OV + 1)
+#define CSLOT(c) (1 + BOARD_N * NTOWN_MW + (c))   // a contract's own slot
+#define OSLOT (MAX_BOUNTY - 1)                    // Overland's story bounty
+#define MAX_RP 4000
+#define MAX_CP 420
+extern int worldCountry;   // the country the world in memory was made for: 0 Meerwood, 1 Overland
+#define TOWN_LO (worldCountry ? NTOWN_MW : 0)
+#define TOWN_HI (worldCountry ? NTOWN : NTOWN_MW)
+static inline int town_country(int t) { return t >= NTOWN_MW && t < NTOWN; }
 static inline int bslot(int t, int k) {
+    if (t >= NTOWN_MW) return MAX_BOUNTY_MW + (t - NTOWN_MW) * BOARD_N + k;
     // the first three posters of the old towns keep their old numbers in saves, then their fourth, then the new towns'
     if (t >= NTOWN_OLD) return 1 + BOARD_N * NTOWN_OLD + (t - NTOWN_OLD) * BOARD_N + k;
     return k < 3 ? 1 + t * 3 + k : 1 + 3 * NTOWN_OLD + t * (BOARD_N - 3) + (k - 3);
@@ -91,16 +102,18 @@ static inline Vector2 v2(float x, float y) { return (Vector2){x, y}; }
 static inline Vector2 tcenter(int tx, int ty) { return (Vector2){tx * TILE + 8.f, ty * TILE + 8.f}; }
 static inline float wrap_pi(float a) { while (a > PI) a -= 2 * PI; while (a < -PI) a += 2 * PI; return a; }
 
-enum { T_SAND, T_DUNE, T_HARD, T_SALT, T_ROCK, T_SCRUB, T_DIRT, T_ROAD, T_WATER, T_WOOD, T_BOARD, T_STONE, T_TILE, T_GRASS, T_PINE, T_CAVE, T_GRAVEL, T_COUNT };
+enum { T_SAND, T_DUNE, T_HARD, T_SALT, T_ROCK, T_SCRUB, T_DIRT, T_ROAD, T_WATER, T_WOOD, T_BOARD, T_STONE, T_TILE, T_GRASS, T_PINE, T_CAVE, T_GRAVEL, T_SNOW, T_DEEP, T_ICE, T_PACKED, T_GRANITE, T_COUNT };
 enum { W_NONE, W_CLIFF, W_WOOD, W_ADOBE, W_STONE, W_LOG };
-enum { TF_RAIL = 1, TF_TOWN = 2, TF_INSIDE = 4, TF_ROAD = 8, TF_KEEP = 16, TF_DOOR = 32 };
+enum { TF_RAIL = 1, TF_TOWN = 2, TF_INSIDE = 4, TF_ROAD = 8, TF_KEEP = 16, TF_DOOR = 32, TF_WINDOW = 64 };
 enum { ST_TITLE, ST_PLAY, ST_DEAD, ST_END, ST_LOAD };
 enum { PA_DOT, PA_SPARK, PA_SMOKE, PA_RING, PA_FLASH, PA_SQUARE, PA_EMBER, PA_SHARD, PA_DUST };
 enum { FA_CIV, FA_LAW, FA_OUTLAW, FA_ANIMAL };
 enum { TN_GULCH, TN_COPPER, TN_LAZARO, TN_PERDITION, TN_FORT, TN_HOLE, TN_CALAVERA, TN_RUNNERS, TN_BONANZA, TN_ELK, TN_TIMBER, TN_HELLGATE, TN_RIMROCK, TN_COLDWATER,
-       TN_VERMILION, TN_HAVASU, TN_KAIBAB, TN_MIRAGE };   // 1.15.0: the Grand Canyon's three towns and the dunes' one
+       TN_VERMILION, TN_HAVASU, TN_KAIBAB, TN_MIRAGE,   // 1.15.0: the Grand Canyon's three towns and the dunes' one
+       TN_TAMARACK, TN_KETTLE, TN_IRONWOOD, TN_WHITECAP, TN_BLACKICE, TN_ERMINE, TN_NORTHSTAR,   // 1.16.0: Overland Country
+       TN_SNOWSHOE, TN_HOARFROST, TN_CARIBOU, TN_LASTCHANCE, TN_COLDFOOT, TN_PTARMIGAN };
 #define NWEST_TOWN 7
-enum { Z_WEST, Z_BACK, Z_BAND, Z_NORTH, Z_WILD, Z_DUNES };   // Z_WILD is the Grand Canyon
+enum { Z_WEST, Z_BACK, Z_BAND, Z_NORTH, Z_WILD, Z_DUNES, Z_GREEN, Z_TAIGA, Z_SNOW, Z_ICE };   // Z_WILD is the Grand Canyon; Z_GREEN.. are Overland's
 #define Z_GRAND Z_WILD
 #define DUNE_X0 1050        // the dune country east of Runner's Canyon
 #define DUNE_Y0 1280
@@ -109,6 +122,32 @@ float grand_river_x(float y);
 int zone_of(int x, int y);
 int zone_land(int x, int y);   // 1.15.2: whose land it is, by the swung borders
 #define outlaw_town(t) ((t) >= 0 && (t) < NTOWN && towns[t].lawless)
+int ov_zone(int x, int y);
+float ov_snow(int x, int y);   // Overland: how deep in the winter a spot is, 0 (green valley) .. 1 (the icefields)
+Vector2 tunnel_exit(int country);   // where you come out after the tunnel, in that country
+bool tunnel_at(Vector2 p);          // in the dark of the portal
+Vector2 tunnel_mouth_pos(void);
+void country_cross(void);
+int save_peek_country(void);
+bool bounty_here(int i);
+// weather.c
+void weather_reset(void);
+void weather_update(float dt);
+void weather_draw(float light);
+bool weather_snow(void);
+float weather_amount(void);
+float weather_storm(void);
+float weather_vis(void);
+float weather_ai_sight(void);
+float weather_overcast(void);
+float weather_wind(void);
+void spr_flap(int id, float x, float y, bool flip, Color tint, unsigned seed);
+void spr_snow(int id, float x, float y, bool flip, float amt, int bright);
+void part_fall(Vector2 p, Vector2 v, float life, float size, Color c);
+void snow_update(float dt);
+float snow_coat(int tx, int ty);
+const char *weather_name(void);
+void weather_force(int k);
 float canyon_cx(float y);
 extern int caravanRP0, caravanRP1;
 #define MAX_CROUTE 900
@@ -228,13 +267,15 @@ enum {
     WP_DUTCHMAN, WP_HUSH, WP_CONDOR, WP_VIPER, WP_MIRAGE,
     // 1.15.2: the law's own submachine gun, and the North's silver-and-gold rifle
     WP_THOMPSON, WP_DEGREASER,
+    // 1.16.0: Overland's own, sold only up there
+    WP_FROSTBITE, WP_KLONDIKE, WP_WHITEOUT, WP_MUSHER, WP_TRAPPER, WP_AVALANCHE, WP_AURORA, WP_POLARBEAR,
     WP_COUNT
 };
 // WF_PIERCE: carries on through a body it drops. WF_PUNCH: goes through bodies regardless. WF_DUAL: one in each hand.
 // WF_HEAVY: slows you while it is out. WF_UNIQUE: taken off a bounty, never sold. WF_CRANK: barrels spin up while the trigger is held.
 // WF_BOOM: every round bursts where it lands. WF_JAM: cheap work, now and then it jams. WF_QUIET: hardly a sound.
 // WF_LAWFUL: every gunsmith in a town with law sells it, and no outlaw town does. WF_NORTHONLY: only the North's own towns.
-enum { WF_PIERCE = 1, WF_PUNCH = 2, WF_DUAL = 4, WF_HEAVY = 8, WF_UNIQUE = 16, WF_CRANK = 32, WF_BOOM = 64, WF_JAM = 128, WF_QUIET = 256, WF_LAWFUL = 512, WF_NORTHONLY = 1024 };
+enum { WF_PIERCE = 1, WF_PUNCH = 2, WF_DUAL = 4, WF_HEAVY = 8, WF_UNIQUE = 16, WF_CRANK = 32, WF_BOOM = 64, WF_JAM = 128, WF_QUIET = 256, WF_LAWFUL = 512, WF_NORTHONLY = 1024, WF_OVERLAND = 2048 };   // WF_OVERLAND: only Overland's gunsmiths
 enum { ST_G = 1, ST_C = 2, ST_L = 4, ST_P = 8, ST_F = 16, ST_N = 32, ST_X = 64, ST_B = 128, ST_ALL = 15 };   // which towns stock it (N: the North, X: Hellgate, B: the Back Country)
 typedef struct {
     const char *name, *desc;
@@ -300,6 +341,7 @@ typedef struct {
     char bark[100];
     short chaseH;   // the horse an outlaw is running to, +1
     float extT;     // being walked somewhere from outside (a fare going to your motor, a lawman coming over): the idle AI leaves them be
+    float snow;     // 1.16.0: how much snow has settled on them (0..1)
 } Actor;
 
 typedef struct {
@@ -309,6 +351,7 @@ typedef struct {
     float hp, hpMax, stam, animT, t, spook, callT, callD, callChk;
     int face, rider;
     short town, park;   // park: the building it's tied up outside (+1), 0 none
+    float snow;
 } Horse;
 enum { HO_WILD, HO_PLAYER, HO_TOWN, HO_NPC, HO_SALE };
 typedef struct { const char *name, *desc; unsigned char coat; short price; float speed, gallop, stam, hp; unsigned char tier; } BreedDef;
@@ -320,6 +363,9 @@ typedef struct {
     unsigned char kind, owner;
     Vector2 pos, dir;
     float spd, hp, hpMax, animT, t, smokeT, fireCd, dieT, engT, stuckT, drvT;
+    Vector2 vel;     // 1.16.0: where it's actually going, which on ice isn't always where it's pointed
+    float bogT;      // stuck in a drift
+    float snow;      // settled on it while it stood
     short park;   // the building it's parked outside (+1), 0 none
     short pass;   // who rides beside the driver (-1: nobody)
     int face, driver, route, wp;
@@ -329,6 +375,9 @@ typedef struct { const char *name, *desc; short price; float top, accel, turn, h
 extern const VehDef VDEF[VK_COUNT];
 bool veh_horsed(int kind);
 bool veh_closed(int kind);
+bool veh_snowkind(int kind);
+float veh_ground(int kind, Vector2 p);
+float veh_grip(int kind, Vector2 p);
 
 typedef struct {
     bool on, enemy, hitscan;
@@ -412,11 +461,13 @@ typedef struct {
 
 // wardrobe.c
 enum { WR_HAT, WR_OUTFIT, WR_MASK, WR_FACE, WR_COUNT };
-enum { MK_BANDANA, MK_SKULL, MK_SACK, MK_GAS };
-enum { FK_NONE, FK_STACHE, FK_BEARD, FK_PATCH, FK_CIGAR };
-enum { AL_NONE, AL_LEATHER, AL_BISON, AL_STEEL, AL_BOILER };
-#define WEAR_COUNT 34
-#define ARMOR_COUNT 6
+enum { MK_BANDANA, MK_SKULL, MK_SACK, MK_GAS, MK_SCARF };
+enum { FK_NONE, FK_STACHE, FK_BEARD, FK_PATCH, FK_CIGAR, FK_GOGGLES };
+enum { AL_NONE, AL_LEATHER, AL_BISON, AL_STEEL, AL_BOILER, AL_MOOSE, AL_WHALE, AL_WOLF, AL_ICE };
+#define WEAR_COUNT 48
+#define WEAR_OV0 34      // 1.16.0: from here on the wear is Overland's, sold only by its tailors
+#define ARMOR_COUNT 10
+#define ARMOR_OV0 6      // and the armor likewise
 typedef struct { const char *name, *desc; short price; unsigned char slot, stock, a; unsigned c[6]; } WearDef;
 typedef struct { const char *name, *desc; short price, hp; unsigned char look, stock; float slow; } ArmorDef;
 extern const WearDef WEAR[WEAR_COUNT];
@@ -455,6 +506,7 @@ typedef struct {
     unsigned long long ownWear;
     float spin, gheat, gfireT;   // crank guns' barrels; the War Wagon Gatling's heat
     bool gover, holster;
+    float snow;
 } Player;
 
 // trailer.c
@@ -510,6 +562,10 @@ typedef struct {
     int bossType;
     bool newGame, warWagon, gateBlown;
     int bank;
+    int country;              // 1.16.0: the country you're in (0 Meerwood, 1 Overland)
+    unsigned poiBits[2][4];   // which places you've found, country by country
+    int ochapter;             // how far along Overland's story is
+    bool ovSeen;              // been through the tunnel once
 } Game;
 enum { UI_NONE, UI_SHOP, UI_BOARD, UI_DIALOG, UI_MAP, UI_STABLE, UI_TRAVEL, UI_CHOICE, UI_TALK, UI_INV };
 
@@ -619,7 +675,9 @@ bool on_screen(Vector2 p, float m);
 void world_gen(void);
 void world_gen_begin(void);
 float world_gen_step(const char **next);
-void ui_loading(float dt, float p, const char *lbl, int tip);
+void ui_loading(float dt, float p, const char *lbl, int tip, int country);
+int trailer_men(void);
+void trailer_carry_to(Vector2 p);
 extern float saveScale;
 extern Vector2 saveOff;
 Vector2 save_pt(Vector2 p);

@@ -305,8 +305,20 @@ person("ASHBY", "tophat", dict(h="1a1a24", B="d8a830", i="8a8a96", a="3a2a20", A
 # ---------------------------------------------------------------- the player's wardrobe
 # The same head, body and leg art as everyone else, handed to the game as text so that it can put the
 # player together at run time from whatever hat, clothes, bandana and armour he has on.
-WHEAD = ["cowboy", "gambler", "bowler", "tophat", "sombrero", "kepi", "coonskin", "bare", "sack"]
-WBODY = ["std", "vest", "coat", "poncho"]
+# 1.16.0: Overland's winter wear. A fur trapper's cap with its flaps down over the ears, a knit toque with a bobble,
+# a parka's hood up with a fur ruff round the face; a long parka with fur at the collar and hem, and a plaid mackinaw.
+HEADS["trapper"] = ["................", "....oooooooo....", "...ohhhhhhhho...", "..ohhHhhhhHhho..", "..oHHHHHHHHHHo..",
+                    "..oBBBBBBBBBBo..", "..oBisssesessBo.", "..oBisssesessBo.", "..oBBosssssoBBo.", "....oooooooo...."]
+HEADS["toque"] = ["......oo........", ".....oBBo.......", ".....oooooo.....", "....ohhhhhho....", "...ohHhHhHhho...",
+                  "...oBBBBBBBBo...", "..oiisssesesso..", "..oiisssesesso..", "...osssssssso...", "....oooooooo...."]
+HEADS["hood"] = ["................", ".....oooooo.....", "....ohhhhhho....", "...ohhhhhhhho...", "..ohhhhhhhhhho..",
+                 "..ohBBBBBBBBho..", "..ohBssesesBho..", "..ohBssesesBho..", "..ohhBssssBhho..", "...oooooooooo..."]
+BODIES["parka"] = [".....oPPPPPo....", "....oaAaaaAao...", "....oaAbbbAao...", "....oPPPPPPPo..."]
+BODIES["mack"] = [".....oaAaAao....", "....oAaAaAaAo...", "....oaAbbbAao...", ".....oAaAaAo...."]
+WHEAD = ["cowboy", "gambler", "bowler", "tophat", "sombrero", "kepi", "coonskin", "bare", "sack", "trapper", "toque", "hood"]
+WBODY = ["std", "vest", "coat", "poncho", "parka", "mack"]
+for k in WBODY:
+    assert len(BODIES[k]) == 4 and all(len(r) == 16 for r in BODIES[k]), k
 for k in WHEAD:
     assert len(HEADS[k]) == 10 and all(len(r) == 16 for r in HEADS[k]), k
 group("C_PREVIEW", [new(16, 16), new(16, 16)], 8, 15)

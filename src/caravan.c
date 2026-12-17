@@ -247,7 +247,7 @@ static void car_place(Caravan *c, float dt, bool moving) {
 }
 
 void caravans_update(float dt) {
-    if (!worldReady || G.state != ST_PLAY) return;
+    if (!worldReady || G.state != ST_PLAY || worldCountry) return;   // Overland has no caravans
     for (int i = 0; i < NCAR; i++) {
         Caravan *c = &cars[i];
         if (!c->on) {
@@ -287,6 +287,7 @@ void caravans_update(float dt) {
 }
 
 void caravans_map(float mx, float my, float sc) {
+    if (worldCountry) return;
     for (int i = 0; i < NCAR; i++) {
         const Caravan *c = &cars[i];
         if (!c->on || c->broken) continue;

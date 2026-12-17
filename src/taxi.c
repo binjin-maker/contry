@@ -32,7 +32,7 @@ static bool fare_ok(const Actor *a) { return fare_ok_ex(a, false); }
 static int pick_dest(Vector2 from) {
     int cand[NTOWN], n = 0;
     int here = town_at(from);
-    for (int t = 0; t < NTOWN; t++) {
+    for (int t = TOWN_LO; t < TOWN_HI; t++) {
         if (t == here || towns[t].lawless) continue;
         float d = hypotf(towns[t].x - from.x / TILE, towns[t].y - from.y / TILE);
         if (d < 120 || d > 1300) continue;
@@ -117,7 +117,7 @@ int taxi_offer_dest(int ai) {
     unsigned h = offer_hash(a);
     if (h % 100 >= 55) return -1;
     int cand[NTOWN], n = 0, here = town_at(a->pos);
-    for (int t = 0; t < NTOWN; t++) {
+    for (int t = TOWN_LO; t < TOWN_HI; t++) {
         if (t == here || towns[t].lawless) continue;
         float d = hypotf(towns[t].x - a->pos.x / TILE, towns[t].y - a->pos.y / TILE);
         if (d >= 120 && d <= 1300) cand[n++] = t;

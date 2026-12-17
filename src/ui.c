@@ -86,7 +86,10 @@ void minimap_draw(float x, float y, int size) {
     panel(x - 2, y - 2, size + 4.f, size + 4.f, rgba(20, 14, 18, 255), UI_BD);
     float ptx = P.pos.x / TILE, pty = P.pos.y / TILE;
     float sx = floorf(ptx - size / 2.f), sy = floorf(pty - size / 2.f);
-    DrawTexturePro(mapTex, (Rectangle){sx, sy, (float)size, (float)size}, (Rectangle){x, y, (float)size, (float)size}, (Vector2){0, 0}, 0, WHITE);
+    // only the part that's on the map: past its edge is mountain, not the far side of the country come round again
+    float s0x = fmaxf(0, sx), s0y = fmaxf(0, sy), s1x = fminf((float)MAP_W, sx + size), s1y = fminf((float)MAP_H, sy + size);
+    DrawRectangle((int)x, (int)y, size, size, worldCountry ? rgba(190, 196, 210, 255) : rgba(150, 104, 84, 255));
+    if (s1x > s0x && s1y > s0y) DrawTexturePro(mapTex, (Rectangle){s0x, s0y, s1x - s0x, s1y - s0y}, (Rectangle){x + (s0x - sx), y + (s0y - sy), s1x - s0x, s1y - s0y}, (Vector2){0, 0}, 0, WHITE);
     BeginScissorMode((int)x, (int)y, size, size);   // in the virtual screen's own pixels: this is drawn into the render target
     for (int i = 0; i < nbld; i++) {
         Building *b = &bld[i];
@@ -249,7 +252,7 @@ void bigmap_draw(void) {
     float bs, sx, sy;
     bigmap_view(&mx, &my, &mw, &mh, &bs, &sx, &sy);
     float vw = mw / bs, vh = mh / bs;
-    text_sh("MEERWOOD COUNTRY", mx, my - 14, 10, UI_GOLD);
+    text_sh(worldCountry ? "OVERLAND COUNTRY" : "MEERWOOD COUNTRY", mx, my - 14, 10, UI_GOLD);
     panel(mx - 2, my - 2, mw + 4, mh + 4, rgba(20, 14, 18, 255), UI_BD);
     {
         float x0 = fmaxf(sx, 0), y0 = fmaxf(sy, 0), x1 = fminf(sx + vw, MAP_W), y1 = fminf(sy + vh, MAP_H);
@@ -271,7 +274,7 @@ void bigmap_draw(void) {
         map_icon(p->kind == PO_CAVE ? MI_CAVE : p->kind == PO_LOOKOUT ? MI_VIEW : p->kind == PO_RUINS ? MI_RUIN : p->kind == PO_REST || p->kind == PO_OASIS || p->kind == PO_RANCH || p->kind == PO_HORSES ? MI_CAMP : MI_LOOT, TXX(p->x), TYY(p->y));
         if (lab && bs >= 1.6f) { int w = text_w(p->name, 10); text_sh(p->name, TXX(p->x) - w / 2, TYY(p->y) + 5, 10, rgba(200, 190, 170, 255)); }
     }
-    for (int i = 0; i < NTOWN; i++) {
+    for (int i = TOWN_LO; i < TOWN_HI; i++) {
         Town *t = &towns[i];
         if (i == TN_HOLE && !t->found) continue;
         map_icon(i == TN_FORT ? MI_FORT : MI_TOWN, TXX(t->x), TYY(t->y));
@@ -287,7 +290,7 @@ void bigmap_draw(void) {
     }
     for (int i = 0; i < MAX_BOUNTY; i++) {
         Bounty *b = &bounties[i];
-        if (b->state != BS_ACTIVE || b->hide) continue;
+        if (b->state != BS_ACTIVE || b->hide || !bounty_here(i)) continue;
         float bx = b->poi < npoi ? pois[b->poi].x : towns[TN_PERDITION].x, by = b->poi < npoi ? pois[b->poi].y : towns[TN_PERDITION].y;
         map_icon(i == 0 ? MI_STORY : MI_TARGET, TXX(bx), TYY(by) - (i == 0 ? 6 : 0));
         if (i == 0) map_icon(MI_TARGET, TXX(bx), TYY(by));
@@ -314,7 +317,7 @@ void bigmap_draw(void) {
     if (!side) return;
     text("BOUNTY HUNTER", tx, y, 10, UI_GOLD); y += 11;
     y += text_wrap(TextFormat("%s  $%d", law_rank(), G.lawEarned), tx, y, ww, 10, UI_TXT, true) - 1;
-    if (G.chapter < NCHAPTER) y += text_wrap(TextFormat("Ch.%d %s", G.chapter + 1, CHAPTER_NAME[G.chapter]), tx, y, ww, 10, UI_TXT, true) - 1;
+    if (G.chapter < NCHAPTER && !worldCountry) y += text_wrap(TextFormat("Ch.%d %s", G.chapter + 1, CHAPTER_NAME[G.chapter]), tx, y, ww, 10, UI_TXT, true) - 1;
     else { text("The Vultures are finished.", tx, y, 10, rgba(160, 255, 160, 255)); y += 11; }
     // the jobs, each with a box: uncheck one and it keeps out of the way (no line on the screen, no marker on the maps)
     // everything below keeps above the honor line at the bottom: the jobs come first (those that don't fit say how
@@ -332,7 +335,7 @@ void bigmap_draw(void) {
         for (int i = 1; i < MAX_BOUNTY; i++) total += bounty_live(i);
         if (taxi_objective(jb, sizeof jb, NULL)) y += job_row(-2, jb, NULL, tx, y, ww);
         if (freight_objective(jb, sizeof jb, NULL)) y += job_row(-3, jb, NULL, tx, y, ww);
-        if (G.chapter < NCHAPTER) y += job_row(0, objective_line(0), NULL, tx, y, ww);
+        if (G.chapter < NCHAPTER && !worldCountry) y += job_row(0, objective_line(0), NULL, tx, y, ww);
         for (int i = 1; i < MAX_BOUNTY; i++) {
             Bounty *b = &bounties[i];
             if (!bounty_live(i)) continue;
@@ -348,7 +351,7 @@ void bigmap_draw(void) {
     text("OUTLAW", tx, y, 10, rgba(255, 120, 100, 255)); y += 11;
     y += text_wrap(orank, tx, y, ww, 10, UI_TXT, true) - 1;
     if (note && y + text_wrap(note, 0, 0, ww, 10, WHITE, false) <= bottom) y += text_wrap(note, tx, y, ww, 10, notorious() ? rgba(255, 150, 120, 255) : UI_DIM, true);
-    for (int i = 0; i < NHEIST && y + 11 <= bottom; i++) {
+    for (int i = 0; i < NHEIST && y + 11 <= bottom && !worldCountry; i++) {   // Meerwood's banks: up here there's nothing on the list yet
         text(fit_line(TextFormat("%s %s", G.heistDone[i] ? "[x]" : "[ ]", HEIST_NAME[i]), ww), tx, y, 10, G.heistDone[i] ? rgba(160, 255, 160, 255) : UI_DIM); y += 11;
     }
     const char *hn = G.honor >= 60 ? "Honor: Legend" : G.honor >= 25 ? "Honor: Respected" : G.honor > -25 ? "Honor: Drifter" : G.honor > -60 ? "Honor: Feared" : "Honor: Notorious";
@@ -453,7 +456,14 @@ void ui_hud(void) {
     minimap_draw(VW - ms - 6.f, 6, ms);
     panel(VW - ms - 8.f, ms + 10.f, ms + 4.f, 15, UI_BG, UI_BD);
     bool night = G.clock < 6 || G.clock > 19;
-    spr_ui(SP_SKY + (night ? 1 : 0), VW - ms - 5.f, ms + 12.f, WHITE);
+    float wa = weather_amount();
+    if (wa > 0.12f) {   // a little cloud, with snow or rain coming out of it
+        float ix = VW - ms - 5.f, iy = ms + 12.f;
+        Color cl = weather_storm() > 0.5f ? rgba(150, 156, 176, 255) : rgba(210, 216, 230, 255);
+        DrawRectangle((int)ix + 1, (int)iy + 2, 9, 3, cl); DrawRectangle((int)ix + 3, (int)iy, 4, 2, cl);
+        Color dc = weather_snow() ? WHITE : rgba(120, 180, 255, 255);
+        for (int k = 0; k < 3; k++) DrawRectangle((int)ix + 2 + k * 3, (int)iy + 6 + (int)(fmodf(gtime * 4 + k * 0.7f, 1.f) * 3), 1, weather_snow() ? 1 : 2, dc);
+    } else spr_ui(SP_SKY + (night ? 1 : 0), VW - ms - 5.f, ms + 12.f, WHITE);
     text(clock_text(), VW - ms + 6.f, ms + 13.f, 10, UI_TXT);
     {
         // key reminders under the clock
@@ -766,11 +776,65 @@ static const char *LOAD_TIPS[] = {
     "A cart hitches to your horse or your motor. It hauls tied men and goods.",
 };
 
-void ui_loading(float dt, float p, const char *lbl, int tip) {
-    title_scene(dt, false);
+static const char *LOAD_TIPS_OV[] = {
+    "Ice is slippery: horses slide on it, motors skid, and so do your boots.",
+    "Deep snow bogs down an ordinary motor. Keep it moving, or buy a snowmobile or a snow buggy.",
+    "A dog sled runs over snow and ice where a horse flounders.",
+    "Winter coats, goggles and winter rifles are sold only in Overland's own towns.",
+    "The tunnel in the mountains south of Tamarack takes you back to Meerwood.",
+    "Snow slows everyone down. The trodden roads are quickest.",
+    "Press E next to anyone to talk. Folks know where things are, and who is hiding where.",
+    "Your lasso takes a bounty alive. Get close and hold E to hogtie them.",
+};
+
+// Overland's sky: a long winter dusk, the northern lights over snowy peaks, and snow coming down
+static void title_scene_ov(float dt) {
+    G.titleT += dt;
+    static const Color SKY[7] = {{14, 18, 42, 255}, {22, 30, 64, 255}, {30, 46, 86, 255}, {44, 70, 110, 255}, {70, 104, 140, 255}, {120, 150, 182, 255}, {186, 206, 226, 255}};
+    int hz = VH * 62 / 100;
+    for (int i = 0; i < 7; i++) DrawRectangle(0, hz * i / 7, VW, hz / 7 + 2, SKY[i]);
+    for (int i = 0; i < 6; i++) for (int x = (i & 1) * 2; x < VW; x += 4) DrawRectangle(x, hz * (i + 1) / 7 - 1, 2, 1, SKY[i + 1]);
+    // the northern lights: two curtains rippling across the top of the sky
+    for (int band = 0; band < 2; band++)
+        for (int x = 0; x < VW; x += 2) {
+            float w = sinf(x / 38.f + G.titleT * (0.4f + band * 0.25f) + band * 2) * 10 + sinf(x / 13.f - G.titleT * 0.7f) * 3;
+            int y = 18 + band * 22 + (int)w, h = 10 + (int)(6 * sinf(x / 21.f + G.titleT + band));
+            Color c = band ? rgba(120, 90, 200, 70) : rgba(80, 230, 170, 80);
+            DrawRectangle(x, y, 2, h, c);
+            DrawRectangle(x, y + h, 2, h / 2, cfade(c, 0.5f));
+        }
+    for (int layer = 0; layer < 2; layer++) {
+        Color c = layer ? rgba(52, 66, 96, 255) : rgba(96, 112, 146, 255), cap = layer ? rgba(196, 210, 228, 255) : rgba(232, 240, 250, 255);
+        float sc = layer ? 30.f : 46.f, off = G.titleT * (layer ? 5.f : 2.f);
+        for (int x = 0; x < VW; x++) {
+            float u = (x + off) / sc;
+            float h = (fabsf(fmodf(u, 2.f) - 1) * 0.7f + mesa_h(u * 0.7f, 31 + layer * 7) * 0.5f) * (layer ? 34 : 54) + 6;
+            int top = hz - (int)h + layer * 6;
+            DrawRectangle(x, top, 1, (int)h + 4, c);
+            DrawRectangle(x, top, 1, 3 + (int)(h * 0.18f), cap);
+        }
+    }
+    DrawRectangle(0, hz + 6, VW, VH - hz, rgba(222, 230, 240, 255));
+    DrawRectangle(0, hz + 6, VW, 2, rgba(168, 184, 208, 255));
+    for (int i = 0; i < 9; i++) {
+        float x = fmodf(i * 83.f - G.titleT * 14 + 4000, VW + 60.f) - 30;
+        float y = hz + 12 + (i * 37 % 40);
+        spr_ui(PROPDEF[i % 3 == 0 ? PR_SNOWPINE : i % 3 == 1 ? PR_SNOWSPRUCE : PR_SNOWROCK].spr, x, y - 26, rgba(60, 74, 100, 255));
+    }
+    // snow falling
+    for (int i = 0; i < 90; i++) {
+        float sp = 18 + (i % 7) * 5;
+        float x = fmodf(i * 53.7f + sinf(G.titleT * 0.8f + i) * 12 + G.titleT * 9, (float)VW);
+        float y = fmodf(i * 31.3f + G.titleT * sp, (float)VH);
+        DrawRectangle((int)x, (int)y, 1 + (i % 5 == 0), 1 + (i % 5 == 0), rgba(240, 246, 255, 200));
+    }
+}
+
+void ui_loading(float dt, float p, const char *lbl, int tip, int country) {
+    if (country) title_scene_ov(dt); else title_scene(dt, false);
     const SprRect *lg = &SPR[SP_LOGO];
     spr_ui(SP_LOGO, VW / 2.f - lg->w / 2.f, 26 + sinf(G.titleT * 1.4f) * 2, WHITE);
-    text_csh("Meerwood Country, 1899", VW / 2.f, 62, 10, rgba(255, 226, 190, 255));
+    text_csh(country ? "Overland Country, 1899" : "Meerwood Country, 1899", VW / 2.f, 62, 10, country ? rgba(220, 236, 255, 255) : rgba(255, 226, 190, 255));
     int hz = VH * 62 / 100;
     int bw = (int)fminf(VW - 48.f, 240), bx = VW / 2 - bw / 2, by = hz + 36;
     p = clampf(p, 0, 1);
@@ -799,18 +863,27 @@ void ui_loading(float dt, float p, const char *lbl, int tip) {
     DrawRectangle((int)(hx - 2), (int)(hy - 13 + bob), 3, 7, rgba(27, 20, 36, 255));
     DrawRectangle((int)(hx - 1), (int)(hy - 13 + bob), 2, 6, rgba(78, 62, 92, 255));
     icam = ic;
-    const char *l = lbl ? lbl : "Surveying the country";
+    const char *l = lbl ? lbl : country ? "Crossing under the mountains" : "Surveying the country";
     int dots = ((int)(G.titleT * 2.5f)) % 4;
     char lb[96];
     snprintf(lb, sizeof lb, "%s%.*s", l, dots, "...");
-    text_sh(lb, bx, by + 13, 10, rgba(255, 226, 190, 255));
-    const char *pc = TextFormat("%d%%", (int)(p * 100 + 0.5f));
-    text_sh(pc, bx + bw - text_w(pc, 10), by + 13, 10, UI_GOLD);
-    int nt = (int)(sizeof LOAD_TIPS / sizeof LOAD_TIPS[0]);
-    const char *t = LOAD_TIPS[(unsigned)tip % (unsigned)nt];
+    if (country) {   // dark letters on the snow
+        text(lb, bx, by + 13, 10, rgba(36, 48, 78, 255));
+        const char *pc = TextFormat("%d%%", (int)(p * 100 + 0.5f));
+        text(pc, bx + bw - text_w(pc, 10), by + 13, 10, rgba(150, 96, 20, 255));
+    } else {
+        text_sh(lb, bx, by + 13, 10, rgba(255, 226, 190, 255));
+        const char *pc = TextFormat("%d%%", (int)(p * 100 + 0.5f));
+        text_sh(pc, bx + bw - text_w(pc, 10), by + 13, 10, UI_GOLD);
+    }
+    int nt = country ? (int)(sizeof LOAD_TIPS_OV / sizeof LOAD_TIPS_OV[0]) : (int)(sizeof LOAD_TIPS / sizeof LOAD_TIPS[0]);
+    const char *t = (country ? LOAD_TIPS_OV : LOAD_TIPS)[(unsigned)tip % (unsigned)nt];
     int tw = (int)fminf(VW - 24.f, 300);
-    text_wrap_ex(t, VW / 2.f + 1, by + 31.f, tw, 10, rgba(20, 10, 18, 255), true, NULL, true);
-    text_wrap_ex(t, VW / 2.f, by + 30.f, tw, 10, rgba(206, 178, 160, 255), true, NULL, true);
+    if (country) text_wrap_ex(t, VW / 2.f, by + 30.f, tw, 10, rgba(70, 84, 112, 255), true, NULL, true);
+    else {
+        text_wrap_ex(t, VW / 2.f + 1, by + 31.f, tw, 10, rgba(20, 10, 18, 255), true, NULL, true);
+        text_wrap_ex(t, VW / 2.f, by + 30.f, tw, 10, rgba(206, 178, 160, 255), true, NULL, true);
+    }
 }
 
 void ui_title(float dt) {

@@ -2,9 +2,10 @@ from art import *
 
 TERR = ["sand", "dune", "hard", "salt", "rock", "scrub", "dirt", "road", "water"]
 PALG = dict(sand="d9b47a", dune="ecd09a", hard="cba27a", salt="ebe6d8", rock="bd6b48", scrub="c2b06a", dirt="c39a68", road="ad8457", water="3f95b5",
-            grass="8fa257", pine="7d6e4a", cave="4a4450", gravel="9c978e")
+            grass="8fa257", pine="7d6e4a", cave="4a4450", gravel="9c978e",
+            snow="e6ecf2", deep="f2f6fa", ice="a6d2e6", packed="c6cad2", granite="9896a0")
 # 1.13: the North's grass and pine woods, and the floor of the caves under the mountains
-TERR2 = ["grass", "pine", "cave", "gravel"]   # 1.14.5: the motor roads
+TERR2 = ["grass", "pine", "cave", "gravel", "snow", "deep", "ice", "packed", "granite"]   # 1.14.5: the motor roads; 1.16.0: Overland's snow, drifts, ice and packed-snow roads
 
 def ground_tile(key, var):
     r = rng_for(f"g{key}{var}")
@@ -120,6 +121,74 @@ def ground_tile(key, var):
             y = r.randint(3, 12)
             for x in range(16):
                 if r.random() < 0.7: px(x, y, rk)
+    elif key == "snow":
+        # crusted snow: blue hollows and bright sparkle, a twig or a grass blade poking through now and then
+        sh, br = hx("c8d4e2"), hx("ffffff")
+        for _ in range(r.randint(3, 6)):
+            x, y = r.randint(0, 14), r.randint(0, 14)
+            px(x, y, sh); px(x + 1, y, lift(sh, 8))
+        for _ in range(r.randint(2, 4)): px(r.randint(0, 15), r.randint(0, 15), br)
+        if var == 3:
+            x, y = r.randint(2, 12), r.randint(4, 12)
+            px(x, y, hx("6e5a40")); px(x + 1, y - 1, hx("6e5a40")); px(x - 1, y - 1, hx("8a7454"))
+        if var == 6:
+            x, y = r.randint(2, 12), r.randint(4, 12)
+            px(x, y, hx("7a8a56")); px(x, y - 1, hx("9aaa6a"))
+    elif key == "deep":
+        # wind-packed drifts: long soft ridges with blue shadow on their lee side
+        sh, sh2, br = hx("ccd8e6"), hx("dde6f0"), hx("ffffff")
+        for y0 in (2 + var % 3, 9 + var % 4):
+            off = r.randint(0, 7)
+            for x in range(16):
+                k = (x + off) % 12
+                if k < 9:
+                    yy = y0 + (1 if k in (0, 8) else 0)
+                    px(x, yy, br); px(x, yy + 1, sh2); px(x, yy + 2, sh if k in (2, 3, 4, 5, 6) else sh2)
+        for _ in range(r.randint(1, 3)): px(r.randint(0, 15), r.randint(0, 15), br)
+    elif key == "ice":
+        # clear lake ice: white streaks, dark cracks, a bubble or two frozen in
+        st, ck, bub = hx("d8eef8"), hx("6a9ab4"), hx("e8f6fc")
+        for _ in range(2):
+            x, y = r.randint(0, 15), r.randint(0, 15)
+            for k in range(r.randint(5, 10)):
+                px(x, y, st); px(x + 1, y, lift(st, -10)); x += 1; y += r.choice([-1, 0, 0])
+        if var % 2 == 0:
+            x, y = r.randint(2, 13), r.randint(0, 3)
+            for k in range(r.randint(6, 12)):
+                px(x, y, ck); x += r.choice([-1, 0, 1]); y += 1
+        if var in (1, 5):
+            for _ in range(3):
+                x, y = r.randint(1, 14), r.randint(1, 14)
+                px(x, y, bub)
+    elif key == "granite":
+        # bare grey rock: cracks, lichen, a frost of snow in the hollows
+        for _ in range(3):
+            x, y, n = r.randint(0, 11), r.randint(1, 14), r.randint(3, 7)
+            c = lift(base, r.choice([-14, -10, 12]))
+            for k in range(n): px(x + k, y, c)
+        if var in (1, 4):
+            x, y = r.randint(3, 12), r.randint(2, 6)
+            for k in range(r.randint(4, 8)):
+                px(x, y, lift(base, -30)); x += r.choice([-1, 0, 1]); y += 1
+        if var in (2, 6):
+            x, y = r.randint(2, 12), r.randint(3, 12)
+            px(x, y, hx("8a9a5a")); px(x + 1, y, hx("a2b06a")); px(x, y + 1, hx("8a9a5a"))
+        if var in (3, 7):
+            x, y = r.randint(2, 12), r.randint(3, 12)
+            px(x, y, hx("eef2f8")); px(x + 1, y, hx("dde4ee"))
+    elif key == "packed":
+        # a road of trodden snow: two wheel ruts, hoof dents, a little dirt churned up
+        rut, dent, dirt = hx("a4acb8"), hx("b4bac4"), hx("9a8a76")
+        for x in range(16):
+            for y0 in (4, 11):
+                if r.random() < 0.85: px(x, y0, rut)
+                if r.random() < 0.35: px(x, y0 + 1, dent)
+        for _ in range(r.randint(2, 4)):
+            x, y = r.randint(1, 14), r.randint(6, 9)
+            px(x, y, dent); px(x + 1, y + 1, dent)
+        if var in (2, 6):
+            x, y = r.randint(2, 12), r.randint(5, 10)
+            px(x, y, dirt); px(x + 1, y, lift(dirt, 12))
     elif key == "water":
         hi, dk = hx("7fc8dc"), hx("2f80a2")
         for y in range(16):
@@ -207,12 +276,15 @@ def edge_tile(key, side, var):
             x, y = (i, k) if side == 0 else (15 - k, i) if side == 1 else (i, 15 - k) if side == 2 else (k, i)
             if k < d: p[x, y] = src[x, y]
             elif key == "water": p[x, y] = shade(sand, 0.8)
-            elif key == "rock": p[x, y] = shade(base, 0.78)
+            elif key in ("rock", "granite"): p[x, y] = shade(base, 0.78)
             elif key in ("road", "dirt", "gravel") and r.random() < 0.5: p[x, y] = src[x, y]
             elif key == "scrub" and r.random() < 0.4: p[x, y] = hx("8f9048")
             elif key == "grass" and r.random() < 0.5: p[x, y] = hx("6f8a40")
             elif key == "pine" and r.random() < 0.4: p[x, y] = hx("5e5034")
             elif key == "cave": p[x, y] = shade(base, 0.7)
+            elif key in ("snow", "deep"): p[x, y] = shade(base, 0.9)
+            elif key == "ice": p[x, y] = hx("eef8fc")
+            elif key == "packed" and r.random() < 0.5: p[x, y] = src[x, y]
     return im
 
 def corner_tile(key, corner):
@@ -225,8 +297,10 @@ def corner_tile(key, corner):
             d = math.hypot(x - cx, y - cy)
             if d < 3.4: p[x, y] = src[x, y]
             elif d < 4.3 and key == "water": p[x, y] = shade(sand, 0.8)
-            elif d < 4.3 and key == "rock": p[x, y] = shade(base, 0.78)
+            elif d < 4.3 and key in ("rock", "granite"): p[x, y] = shade(base, 0.78)
             elif d < 4.3 and key == "cave": p[x, y] = shade(base, 0.7)
+            elif d < 4.3 and key in ("snow", "deep"): p[x, y] = shade(base, 0.9)
+            elif d < 4.3 and key == "ice": p[x, y] = hx("eef8fc")
     return im
 
 for ti, key in enumerate(TERR):
@@ -245,6 +319,8 @@ WALLS = [
     dict(key="granite", cap="9a96a2", face="7e7a88", mortar="4a4654"),
     # 1.15.0: the Grand Canyon's walls, every layer of them
     dict(key="strata", cap="cf9a68", face="b5603f", mortar="6a3a2c"),
+    # 1.16.0: Overland's mountains, snow on top and blue-grey rock below
+    dict(key="snowcap", cap="eef2f8", face="7e8496", mortar="4a4e60"),
 ]
 
 def wall_cap(b, mask):
@@ -259,6 +335,14 @@ def wall_cap(b, mask):
             x, y, n = r.randint(1, 10), r.randint(2, 13), r.randint(2, 5)
             c = lift(cap, r.choice([-14, 12]))
             for k in range(n): p[x + k, y] = c
+    if key == "snowcap":
+        # snow lying on the rock: blue hollows, and grey stone showing through here and there
+        for _ in range(3):
+            x, y, n = r.randint(1, 10), r.randint(2, 13), r.randint(2, 5)
+            for k in range(n): p[x + k, y] = hx("ccd6e4")
+        if mask == 15 and r.random() < 0.5:
+            x, y = r.randint(3, 11), r.randint(3, 11)
+            p[x, y] = hx("8a8ea0"); p[x + 1, y] = hx("6e7284"); p[x, y + 1] = hx("9a9eb0")
     if key == "strata" and mask == 15 and r.random() < 0.45:
         # a juniper clinging to the rim
         x, y = r.randint(3, 11), r.randint(4, 11)
@@ -277,7 +361,7 @@ def wall_cap(b, mask):
         for y in range(16): p[0, y] = OUTLINE; p[1, y] = hi if y > 0 else p[1, y]
     if not mask & 2:
         for y in range(16): p[15, y] = OUTLINE; p[14, y] = lo if y > 1 else p[14, y]
-    if key in ("cliff", "granite", "strata"):
+    if key in ("cliff", "granite", "strata", "snowcap"):
         if not mask & 1 and not mask & 8: p[0, 0] = CLEAR; p[1, 0] = CLEAR; p[0, 1] = CLEAR; p[1, 1] = OUTLINE
         if not mask & 1 and not mask & 2: p[15, 0] = CLEAR; p[14, 0] = CLEAR; p[15, 1] = CLEAR; p[14, 1] = OUTLINE
     if key == "log" and not mask & 1:
@@ -289,11 +373,14 @@ def wall_face(b, var):
     r = rng_for(f"face{b['key']}{var}")
     face = hx(b["face"]); mortar = hx(b["mortar"])
     key = b["key"]
-    if key in ("cliff", "granite", "strata"):
+    if key in ("cliff", "granite", "strata", "snowcap"):
         im = new(16, 24); p = im.load()
         bands = [("e39a68", 1), ("c9774f", 2), ("b5603f", 4), ("a2523a", 3), ("bd6b48", 4), ("94483a", 3), ("a85a3c", 3), ("7f3d30", 3), ("5e2c26", 1)]
         if key == "granite":
             bands = [("c4c2cc", 1), ("a8a4b2", 2), ("8e8a9a", 4), ("7a7686", 3), ("888494", 4), ("6c6878", 3), ("76727f", 3), ("585464", 3), ("3a3644", 1)]
+        if key == "snowcap":
+            # a lip of snow hanging over the edge, then cold grey rock darkening to the foot
+            bands = [("f4f8fc", 2), ("d8e2ee", 1), ("9ea4b4", 2), ("888e9e", 4), ("7a8092", 3), ("848a9a", 4), ("6c7284", 3), ("5c6274", 3), ("3a3e4e", 2)]
         if key == "strata":
             # cream limestone at the lip, a white sandstone band, then red and orange shale, the deep red wall, brown at the foot
             bands = [("ecd8ac", 2), ("d4a874", 2), ("f2e6cc", 3), ("c0663f", 3), ("d0784a", 3), ("a8452f", 5), ("8e3a2a", 2), ("8a6a56", 2), ("5e3e30", 2)]
@@ -308,7 +395,14 @@ def wall_face(b, var):
         for _ in range(1 + var % 2):
             x = r.randint(2, 13)
             for yy in range(r.randint(2, 6), r.randint(14, 22)):
-                p[x, yy] = hx("3a3644" if key == "granite" else "5e2c26"); x = max(1, min(14, x + r.choice([-1, 0, 0, 0, 1])))
+                p[x, yy] = hx("3a3644" if key in ("granite", "snowcap") else "5e2c26"); x = max(1, min(14, x + r.choice([-1, 0, 0, 0, 1])))
+        if key == "snowcap":
+            # snow caught on the ledges, and icicles under the lip
+            for _ in range(2 + var % 2):
+                x, y = r.randint(1, 12), r.randint(7, 18)
+                for k in range(r.randint(2, 4)): p[x + k, y] = hx("e8eef6")
+            for x in range(1, 15, 3 + var % 2):
+                for yy in range(3, 3 + r.randint(1, 3)): p[x, yy] = hx("cfe8f4")
         return im
     im = new(16, 8); p = im.load()
     for y in range(8):

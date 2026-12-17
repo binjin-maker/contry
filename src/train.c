@@ -1983,7 +1983,7 @@ static void passengers_think(float dt) {
 
 // ---------------------------------------------------------------- the frame
 void trains_update(float dt) {
-    if (!worldReady || G.state != ST_PLAY) return;
+    if (!worldReady || G.state != ST_PLAY || worldCountry) return;   // no railroad in Overland (yet)
     if (!routesReady) { trains_spawn(); if (!routesReady) return; }
     gold_schedule();
     posse_think(dt);
@@ -2141,6 +2141,7 @@ void train_draw_interiors(void) {
 
 // the bends are drawn, not tiled: gravel, ties, then the two rails
 void rail_draw_bends(float x0, float y0, float x1, float y1) {
+    if (worldCountry) return;
     static const Color TIE = {110, 74, 46, 255}, TIED = {78, 50, 32, 255}, STEEL = {154, 160, 174, 255}, SH = {90, 96, 112, 255};
     for (int i = 0; i < nrarc; i++) {
         RailArc *a = &rarc[i];
@@ -2184,12 +2185,14 @@ void rail_draw_portal(int i) {
 }
 
 int rail_portal_at(int tx, int ty) {
+    if (worldCountry) return -1;
     for (int i = 0; i < 2; i++) if (ty == rportal[i].y && abs(tx - rportal[i].x) <= 2) return i;
     return -1;
 }
 
 // ---------------------------------------------------------------- maps and debugging
 void trains_map(float mx, float my, float sc, bool big) {
+    if (worldCountry) return;
     for (int ti = 0; ti < NTRAIN; ti++) {
         if (!train_out(ti) || (ti == 2 && !trains[ti].wrecked)) continue;
         CarPos cp = car_pos(ti, 0);

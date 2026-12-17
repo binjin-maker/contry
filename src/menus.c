@@ -77,6 +77,10 @@ static unsigned town_stock(int t) {
 
 static bool gun_stocked(int w, int t) {
     if (t < 0) return false;
+    // 1.16.0: each country's gunsmiths sell that country's guns: Overland's further up into the winter, and the finest only where there's law
+    bool ov = (WDEF[w].flags & WF_OVERLAND) != 0;
+    if (town_country(t) != (int)ov) return false;
+    if (ov) return (!(WDEF[w].flags & WF_LAWFUL) || !towns[t].lawless) && (WDEF[w].tier <= towns[t].tier || towns[t].lawless);
     if (WDEF[w].flags & WF_LAWFUL) return !towns[t].lawless;
     if ((WDEF[w].flags & WF_NORTHONLY) && zone_of(towns[t].x, towns[t].y) != Z_NORTH) return false;
     return (WDEF[w].stock & town_stock(t)) != 0;
@@ -89,7 +93,7 @@ static void add_armor(int t) {
     }
     for (int a = 1; a < ARMOR_COUNT; a++) {
         const ArmorDef *d = &ARMORS[a];
-        if (t < 0 || !(d->stock & town_stock(t))) continue;
+        if (t < 0 || !(town_country(t) ? a >= ARMOR_OV0 : (d->stock & town_stock(t)) != 0)) continue;
         bool same = P.armor == a && P.armorHp >= d->hp;
         Item *it = add(IK_ARMOR, a, pr(d->price), same ? TextFormat("%s  (on)", d->name) : d->name,
                        TextFormat("%s Takes %d damage before it breaks.%s", d->desc, d->hp, P.armor && P.armor != a && P.armorHp > 0 ? " Replaces what you have on." : ""), !same);
@@ -116,10 +120,14 @@ static void build(void) {
     uiSub[0] = 0;
     switch (uiRole) {
     case RO_STORE:
-        snprintf(uiTitle, sizeof uiTitle, t == TN_LAZARO ? "TIENDA" : t == TN_FORT ? "QUARTERMASTER" : "GENERAL STORE");
-        if (t == TN_FORT) {
-            snprintf(uiSub, sizeof uiSub, "Army surplus, sold as seen.");
-            for (int k = 0; k < GUN_ORDER_N; k++) if ((WDEF[GUN_ORDER[k]].stock & ST_F) || (WDEF[GUN_ORDER[k]].flags & WF_LAWFUL)) add_gun(GUN_ORDER[k], true);
+        snprintf(uiTitle, sizeof uiTitle, t == TN_LAZARO ? "TIENDA" : t == TN_FORT || t == TN_ERMINE ? "QUARTERMASTER" : "GENERAL STORE");
+        if (t == TN_FORT || t == TN_ERMINE) {
+            snprintf(uiSub, sizeof uiSub, t == TN_ERMINE ? "Winter issue, sold as seen." : "Army surplus, sold as seen.");
+            for (int k = 0; k < GUN_ORDER_N; k++) {
+                const WeaponDef *gd = &WDEF[GUN_ORDER[k]];
+                bool ov = (gd->flags & WF_OVERLAND) != 0;
+                if (t == TN_ERMINE ? ov : !ov && ((gd->stock & ST_F) || (gd->flags & WF_LAWFUL))) add_gun(GUN_ORDER[k], true);
+            }
             add_armor(t);
         }
         add(IK_AMMO_P, 0, pr(4), "Pistol rounds x12", TextFormat("You have %d.", P.ammo[AM_PISTOL]), true);
@@ -228,7 +236,12 @@ static void build(void) {
             int v = (int)(BREED[h->breed].price * 0.45f * (0.5f + 0.5f * h->hp / fmaxf(1, h->hpMax)));
             add(IK_SELLHORSE, 0, -(v < 15 ? 15 : v), TextFormat("Sell my %s", BREED[h->breed].name), "Cash in hand. You walk out of here.", true);
         }
-        if (t >= 0 && towns[t].lawless) {
+        // 1.16.0: Overland's liveries keep dog teams
+        if (worldCountry) {
+            bool haveV = P.myVeh >= 0 && veh[P.myVeh].on;
+            add(IK_VEH, VK_SLED, pr(VDEF[VK_SLED].price), VDEF[VK_SLED].name, TextFormat("%s  Top speed %d on snow.", VDEF[VK_SLED].desc, (int)VDEF[VK_SLED].top), !(haveV && veh[P.myVeh].kind == VK_SLED));
+        }
+        if (t >= 0 && towns[t].lawless && !worldCountry) {
             bool haveV = P.myVeh >= 0 && veh[P.myVeh].on;
             add(IK_VEH, VK_DUNE, pr(VDEF[VK_DUNE].price), VDEF[VK_DUNE].name, TextFormat("%s  Top speed %d, on any ground.", VDEF[VK_DUNE].desc, (int)VDEF[VK_DUNE].top), !(haveV && veh[P.myVeh].kind == VK_DUNE));
         }
@@ -246,15 +259,15 @@ static void build(void) {
     case RO_GARAGE: {
         snprintf(uiTitle, sizeof uiTitle, "MOTOR WORKS");
         bool have = P.myVeh >= 0 && veh[P.myVeh].on;
-        // the West's works sell what the West can afford; the North's sell the fast and the fancy
+        // the West's works sell what the West can afford; the North's sell the fast and the fancy; Overland's, machines for the snow
         bool north = t >= 0 && zone_of(towns[t].x, towns[t].y) == Z_NORTH;
-        static const unsigned char WESTV[] = {VK_BUGGY, VK_MOTOR, VK_SAND, VK_RUNABOUT}, NORTHV[] = {VK_MOTOR, VK_SAND, VK_RUNABOUT, VK_TOURING, VK_LANDAU, VK_SPEEDSTER, VK_ARMORED};
-        const unsigned char *list = north ? NORTHV : WESTV;
-        int nlist = north ? 7 : 4;
+        static const unsigned char WESTV[] = {VK_BUGGY, VK_MOTOR, VK_SAND, VK_RUNABOUT}, NORTHV[] = {VK_MOTOR, VK_SAND, VK_RUNABOUT, VK_TOURING, VK_LANDAU, VK_SPEEDSTER, VK_ARMORED}, OVV[] = {VK_SNOWMO, VK_SNOWBUG};
+        const unsigned char *list = worldCountry ? OVV : north ? NORTHV : WESTV;
+        int nlist = worldCountry ? 2 : north ? 7 : 4;
         for (int j = 0; j < nlist; j++) {
             int k = list[j];
             if (k == VK_RUNABOUT && tier < 3) continue;
-            add(IK_VEH, k, pr(VDEF[k].price), VDEF[k].name, TextFormat(k == VK_SAND ? "%s  Top speed %d, on any ground." : "%s  Top speed %d", VDEF[k].desc, (int)VDEF[k].top), !(have && veh[P.myVeh].kind == k));
+            add(IK_VEH, k, pr(VDEF[k].price), VDEF[k].name, TextFormat(k == VK_SAND ? "%s  Top speed %d, on any ground." : veh_snowkind(k) ? "%s  Top speed %d on snow." : "%s  Top speed %d", VDEF[k].desc, (int)VDEF[k].top), !(have && veh[P.myVeh].kind == k));
         }
         if (G.warWagon) add(IK_VEH, VK_WAR, 0, "War Wagon (yours)", VDEF[VK_WAR].desc, !(have && veh[P.myVeh].kind == VK_WAR));
         if (have) {
@@ -311,7 +324,7 @@ static void build(void) {
         snprintf(uiTitle, sizeof uiTitle, t == TN_LAZARO ? "SASTRE" : "TAILOR");
         snprintf(uiSub, sizeof uiSub, "What is yours you can change into for nothing.");
         for (int s = 0; s < WR_COUNT; s++)
-            for (int i = 0; i < WEAR_COUNT; i++) if (WEAR[i].slot == s && (wear_owned(i) || (t >= 0 && (WEAR[i].stock & town_stock(t))))) add_wear(i, true);
+            for (int i = 0; i < WEAR_COUNT; i++) if (WEAR[i].slot == s && (wear_owned(i) || (t >= 0 && (town_country(t) ? i >= WEAR_OV0 : (WEAR[i].stock & town_stock(t)) != 0)))) add_wear(i, true);
         break;
     case RO_ARMOR:
         snprintf(uiTitle, sizeof uiTitle, t == TN_LAZARO ? "ARMERIA" : "ARMORER");

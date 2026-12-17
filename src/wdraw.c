@@ -1,11 +1,11 @@
 #include "game.h"
 
 Texture2D mapTex;
-static const short GNDS[T_COUNT] = {SP_GND0, SP_GND1, SP_GND2, SP_GND3, SP_GND4, SP_GND5, SP_GND6, SP_GND7, SP_GND8, SP_GND9, SP_GND10, SP_GND11, SP_GND12, SP_GND13, SP_GND14, SP_GND15, SP_GND16};
-static const unsigned char GNDN[T_COUNT] = {SP_GND0_N, SP_GND1_N, SP_GND2_N, SP_GND3_N, SP_GND4_N, SP_GND5_N, SP_GND6_N, SP_GND7_N, SP_GND8_N, SP_GND9_N, SP_GND10_N, SP_GND11_N, SP_GND12_N, SP_GND13_N, SP_GND14_N, SP_GND15_N, SP_GND16_N};
-static const short EDGE[T_COUNT] = {0, SP_EDGE1, SP_EDGE2, SP_EDGE3, SP_EDGE4, SP_EDGE5, SP_EDGE6, SP_EDGE7, SP_EDGE8, 0, 0, 0, 0, SP_EDGE13, SP_EDGE14, SP_EDGE15, SP_EDGE16};
+static const short GNDS[T_COUNT] = {SP_GND0, SP_GND1, SP_GND2, SP_GND3, SP_GND4, SP_GND5, SP_GND6, SP_GND7, SP_GND8, SP_GND9, SP_GND10, SP_GND11, SP_GND12, SP_GND13, SP_GND14, SP_GND15, SP_GND16, SP_GND17, SP_GND18, SP_GND19, SP_GND20, SP_GND21};
+static const unsigned char GNDN[T_COUNT] = {SP_GND0_N, SP_GND1_N, SP_GND2_N, SP_GND3_N, SP_GND4_N, SP_GND5_N, SP_GND6_N, SP_GND7_N, SP_GND8_N, SP_GND9_N, SP_GND10_N, SP_GND11_N, SP_GND12_N, SP_GND13_N, SP_GND14_N, SP_GND15_N, SP_GND16_N, SP_GND17_N, SP_GND18_N, SP_GND19_N, SP_GND20_N, SP_GND21_N};
+static const short EDGE[T_COUNT] = {0, SP_EDGE1, SP_EDGE2, SP_EDGE3, SP_EDGE4, SP_EDGE5, SP_EDGE6, SP_EDGE7, SP_EDGE8, 0, 0, 0, 0, SP_EDGE13, SP_EDGE14, SP_EDGE15, SP_EDGE16, SP_EDGE17, SP_EDGE18, SP_EDGE19, SP_EDGE20, SP_EDGE21};
 // which natural ground laps over which at a border (higher over lower); -1 for floors, which never blend
-static const signed char ERANK[T_COUNT] = {0, 10, 20, 30, 40, 50, 60, 70, 80, -1, -1, -1, -1, 5, 45, 42, 72};
+static const signed char ERANK[T_COUNT] = {0, 10, 20, 30, 40, 50, 60, 70, 80, -1, -1, -1, -1, 5, 45, 42, 72, 64, 66, 78, 69, 41};
 static const short CAPS[5] = {SP_CAP0, SP_CAP1, SP_CAP2, SP_CAP3, SP_CAP4}, FACES[5] = {SP_FACE0, SP_FACE1, SP_FACE2, SP_FACE3, SP_FACE4};
 
 static inline bool inb(int x, int y) { return x >= 0 && y >= 0 && x < MAP_W && y < MAP_H; }
@@ -175,9 +175,9 @@ Vector2 find_free(Vector2 p, float maxr) {
 float terrain_speed(Vector2 p, int mode) {
     int tx = (int)floorf(p.x / TILE), ty = (int)floorf(p.y / TILE);
     if (!inb(tx, ty)) return 1;
-    static const float FOOT[T_COUNT] = {0.95f, 0.85f, 1, 1, 0.95f, 0.92f, 1, 1.05f, 0.5f, 1, 1, 1, 1, 1, 0.95f, 0.95f, 1};
-    static const float HORSE[T_COUNT] = {0.95f, 0.8f, 1, 1.05f, 0.85f, 0.92f, 1, 1.12f, 0.5f, 0.8f, 0.9f, 0.9f, 0.8f, 1, 0.88f, 0.85f, 1.04f};
-    static const float CAR[T_COUNT] = {0.55f, 0.38f, 0.82f, 1.08f, 0.6f, 0.6f, 0.92f, 1.1f, 0.3f, 0.7f, 0.85f, 0.85f, 0.7f, 0.78f, 0.6f, 0.72f, 1.2f};
+    static const float FOOT[T_COUNT] = {0.95f, 0.85f, 1, 1, 0.95f, 0.92f, 1, 1.05f, 0.5f, 1, 1, 1, 1, 1, 0.95f, 0.95f, 1, 0.84f, 0.6f, 1, 1, 0.95f};
+    static const float HORSE[T_COUNT] = {0.95f, 0.8f, 1, 1.05f, 0.85f, 0.92f, 1, 1.12f, 0.5f, 0.8f, 0.9f, 0.9f, 0.8f, 1, 0.88f, 0.85f, 1.04f, 0.84f, 0.6f, 0.96f, 1.06f, 0.88f};
+    static const float CAR[T_COUNT] = {0.55f, 0.38f, 0.82f, 1.08f, 0.6f, 0.6f, 0.92f, 1.1f, 0.3f, 0.7f, 0.85f, 0.85f, 0.7f, 0.78f, 0.6f, 0.72f, 1.2f, 0.58f, 0.3f, 1, 0.95f, 0.62f};
     int t = ter[ty][tx];
     return mode == 0 ? FOOT[t] : mode == 1 ? HORSE[t] : CAR[t];
 }
@@ -293,6 +293,15 @@ static void prop_break(int tx, int ty) {
     }
 }
 
+// props that are snow already, or too hot to keep it
+static bool prop_snowed(int o) {
+    switch (o) {
+    case PR_SNOWROCK: case PR_DRIFT: case PR_ICESPIKE: case PR_SNOWMAN: case PR_IGLOO:
+    case PR_TUNNEL: case PR_TUNNELN: case PR_FISHHOLE: case PR_CAMPFIRE: case PR_FIREPIT: case PR_STOVE: case PR_FALLS: case PR_CAVEMOUTH: return true;
+    }
+    return false;
+}
+
 bool prop_hit(int tx, int ty, float dmg, bool explosive) {
     if (!inb(tx, ty)) return false;
     int o = obj[ty][tx];
@@ -340,6 +349,9 @@ float day_light(Color *amb) {
     else if (h < 17.5f) { a = 1; c = day; }
     else if (h < 20) { float t = (h - 17.5f) / 2.5f; a = 1 - (1 - nightA) * t; c = t < 0.5f ? ColorLerp(day, dusk, t * 2) : ColorLerp(dusk, night, (t - 0.5f) * 2); }
     else { a = nightA; c = night; }
+    // grey skies: snow and rain take the colour and some of the light out of the day
+    float oc = weather_overcast();
+    if (oc > 0.01f) { a *= 1 - 0.3f * oc; c = ColorLerp(c, weather_snow() ? rgba(206, 216, 236, 255) : rgba(170, 180, 200, 255), 0.45f * oc); }
     if (P.inside) { a = fmaxf(a, 0.78f); c = ColorLerp(c, rgba(255, 236, 200, 255), 0.6f); }
     // under the mountain it's dark whatever the hour; your lantern and the crystals are all the light there is
     float ck = cave_dark();
@@ -441,6 +453,8 @@ void roof_draw(int i) {
     static const Color TINT[3] = {{255, 255, 255, 255}, {206, 198, 200, 255}, {255, 232, 216, 255}};
     Color c = TINT[b->tint % 3];
     c.a = (unsigned char)(255 * b->alpha);
+    // Overland's roofs carry the snow, from the taiga on north
+    if (worldCountry && ov_snow(b->x, b->y) > 0.42f) { spr(SP_ROOFS + b->kind, b->x * TILE, (b->y + b->h) * TILE, false, rgba(255, 255, 255, c.a)); return; }
     spr(SP_ROOF + b->kind, b->x * TILE, (b->y + b->h) * TILE, false, c);
 }
 
@@ -514,6 +528,7 @@ void world_draw(void) {
                     int zz = zone_of(x, y);
                     bool gr = y < WEST_Y && zz != Z_GRAND && zz != Z_DUNES;
                     int capS = zz == Z_GRAND ? SP_CAP6 : gr ? SP_CAP5 : CAPS[0], faceS = zz == Z_GRAND ? SP_FACE6 : gr ? SP_FACE5 : FACES[0];
+                    if (worldCountry) { bool sn = ov_snow(x, y) > 0.4f; capS = sn ? SP_CAP7 : SP_CAP5; faceS = sn ? SP_FACE7 : SP_FACE5; }
                     spr(capS + cap_mask(x, y), x * TILE, y * TILE - 24, false, WHITE);
                     int pt = open ? rail_portal_at(x, y) : -1;
                     if (pt >= 0 && abs(x - rportal[pt].x) <= 1) continue;
@@ -545,7 +560,9 @@ void world_draw(void) {
             float px = x * TILE + d->wt * 8.f, py = y * TILE + 15.f;
             if (d->col && o != PR_VAULT && o != PR_BARS && o != PR_CELLDOOR && !(tfl[y][x] & TF_INSIDE))
                 spr(SP_SHADOW + (d->wt > 1 ? 3 : d->rad >= 5 || d->col >= 3 ? 1 : 0), px, py, false, rgba(255, 255, 255, 60));
-            spr(d->spr + f, px, py, false, d->col == 4 ? WHITE : sight_shade(x, y));
+            Color sh = d->col == 4 ? WHITE : sight_shade(x, y);
+            spr(d->spr + f, px, py, false, sh);
+            if (worldCountry && !prop_snowed(o)) spr_snow(d->spr + f, px, py, false, snow_coat(x, y), sh.r);
         }
     }
     dq_flush(1e9f);
@@ -558,8 +575,17 @@ void world_update(float dt) {
     if (inb(ptx, pty)) inb_ = bldAt[pty][ptx];
     P.curBld = inb_ - 1;
     P.inside = inb_ > 0;
+    // step up to a window and the roof thins enough to see who's inside
+    int peek = -1;
+    if (!P.inside && ptx > 0 && pty > 0 && inb(ptx, pty)) {
+        for (int dy = -2; dy <= 0 && peek < 0; dy++)
+            for (int dx = -1; dx <= 1; dx++) {
+                int x = ptx + dx, y = pty + dy;
+                if (inb(x, y) && (tfl[y][x] & TF_WINDOW) && bldAt[y][x] && y < pty) { peek = bldAt[y][x] - 1; break; }
+            }
+    }
     for (int i = 0; i < nbld; i++) {
-        float tgt = i == P.curBld ? 0.f : 1.f;
+        float tgt = i == P.curBld ? 0.f : i == peek ? 0.4f : 1.f;
         bld[i].alpha += (tgt - bld[i].alpha) * clampf(dt * 9, 0, 1);
         if (bld[i].alarmT > 0) bld[i].alarmT -= dt;
     }

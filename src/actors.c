@@ -94,10 +94,40 @@ const VehDef VDEF[VK_COUNT] = {
     [VK_ARMORED] = {"Armored Express", "The express company's rolling strongroom. Bullets just ring off it.", 6800, 228, 80, 2.0f, 720, 0.4f},
     [VK_CARRIAGE] = {"Carriage", "A black phaeton and a matched pair. Quiet, and it goes where a horse goes.", 1800, 214, 92, 2.5f, 230, 0.5f},
     [VK_WAGON] = {"Freight wagon", "", 0, 60, 30, 1.4f, 260, 0.5f},
+    [VK_SNOWMO] = {"Snowmobile", "A sled with a motor in it: one ski to steer by, a rubber track to push, and a two-stroke that screams. Flies over snow and ice. Drags on bare ground.", 2400, 250, 140, 2.9f, 150, 0},
+    [VK_SNOWBUG] = {"Snow Buggy", "Tracks behind, skis in front, a canvas cab with a stove in it. Not quick, but it goes anywhere the snow goes and most places it doesn't, and it holds on ice.", 3600, 176, 92, 2.2f, 330, 0},
+    [VK_SLED] = {"Dog Sled", "Six huskies and a basket on runners. Quicker than any horse over snow, sure-footed on the ice. On bare ground the dogs have to drag it.", 950, 206, 120, 2.8f, 120, 0},
     [VK_SAND] = {"Sand Buggy", "Mesa Motor Company make: balloon tyres, a striped sun top and a petrol engine. The survey crews and the mail swear by it.", 1950, 248, 110, 2.8f, 210, 1.0f},
 };
-bool veh_horsed(int kind) { return kind == VK_COACH || kind == VK_CARRIAGE || kind == VK_WAGON; }
-static bool veh_gas(int kind) { return kind == VK_MOTOR || kind == VK_RUNABOUT || kind == VK_DUNE || kind == VK_TOURING || kind == VK_SPEEDSTER || kind == VK_ARMORED || kind == VK_SAND; }
+bool veh_horsed(int kind) { return kind == VK_COACH || kind == VK_CARRIAGE || kind == VK_WAGON || kind == VK_SLED; }
+static bool veh_gas(int kind) { return kind == VK_MOTOR || kind == VK_RUNABOUT || kind == VK_DUNE || kind == VK_TOURING || kind == VK_SPEEDSTER || kind == VK_ARMORED || kind == VK_SAND || kind == VK_SNOWMO || kind == VK_SNOWBUG; }
+bool veh_snowkind(int kind) { return kind == VK_SNOWMO || kind == VK_SNOWBUG || kind == VK_SLED; }
+// 1.16.0: what the ground under a motor allows. The snow machines and the sled are built for the winter and drag on bare
+// ground; everything else crawls through snow, wallows in drifts, and keeps its speed on ice (whether it wants to or not).
+float veh_ground(int kind, Vector2 p) {
+    int tx = (int)floorf(p.x / TILE), ty = (int)floorf(p.y / TILE);
+    if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return 1;
+    int t = ter[ty][tx];
+    bool snowy = t == T_SNOW || t == T_DEEP || t == T_ICE || t == T_PACKED;
+    if (veh_snowkind(kind)) {
+        if (snowy) return t == T_DEEP ? (kind == VK_SLED ? 0.86f : 0.95f) : t == T_ICE ? (kind == VK_SLED ? 0.88f : 1.04f) : 1;
+        if (t == T_WATER) return 0.2f;
+        // tracks will go over anything at a crawl; skis and runners grind on dirt and stone
+        return kind == VK_SNOWBUG ? 0.72f : t == T_ROAD || t == T_GRASS || t == T_PINE ? 0.48f : 0.38f;
+    }
+    if (t == T_SNOW) return 0.46f;
+    if (t == T_DEEP) return 0.34f;
+    if (t == T_ICE) return 1;
+    if (t == T_PACKED) return 0.95f;
+    return 1 - (1 - terrain_speed(p, 2)) * (1 - VDEF[kind].off);
+}
+// how well it holds the line on ice (and how quick a turn bites everywhere else)
+float veh_grip(int kind, Vector2 p) {
+    int tx = (int)floorf(p.x / TILE), ty = (int)floorf(p.y / TILE);
+    bool ice = tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H && ter[ty][tx] == T_ICE;
+    if (!ice) return 16;
+    return kind == VK_SNOWBUG ? 6.f : kind == VK_SNOWMO ? 2.6f : kind == VK_SLED ? 2.2f : 1.25f;
+}
 // a closed body: whoever is aboard rides inside, and only a gun barrel shows at the window
 bool veh_closed(int kind) { return kind == VK_ARMORED || kind == VK_LANDAU; }
 static bool veh_wide(int kind) { return kind == VK_WAR || kind == VK_COACH || kind == VK_ARMORED || kind == VK_LANDAU || kind == VK_CARRIAGE || kind == VK_WAGON; }
@@ -211,7 +241,7 @@ void passenger_exit(Actor *a) {
 float drive_speed(const Actor *a) {
     const Vehicle *v = &veh[a->drive];
     const VehDef *d = &VDEF[v->kind];
-    float top = d->top * (1 - (1 - terrain_speed(v->pos, 2)) * (1 - d->off));
+    float top = d->top * veh_ground(v->kind, v->pos);
     if (v->hp < v->hpMax * 0.3f) top *= 0.7f;
     return top * 0.8f;
 }
@@ -231,6 +261,7 @@ void drive_move(Actor *a, Vector2 dir, float spd, float dt) {
     bool backing = v->stuckT < 0;
     if (backing) { v->stuckT += dt; target = -45; }   // backing out of a jam
     v->spd += clampf(target - v->spd, -d->accel * 2.2f * dt, d->accel * dt);
+    v->vel = Vector2Scale(v->dir, v->spd);
     Vector2 before = v->pos;
     int mw = move_wheels(&v->pos, Vector2Scale(v->dir, v->spd * dt), 8, v->spd, v->kind);
     bool hit = mw == 1;
@@ -380,8 +411,13 @@ void horse_draw(Horse *h, int ch, bool unused) {
     float bob = fr == 2 || fr == 3 ? -1 : 0;
     spr(SP_SHADOW + 2, h->pos.x, h->pos.y + 1, false, rgba(255, 255, 255, 80));
     // the rider sits up on the saddle: head and body above the horse's back, one leg down its side
-    if (ch >= 0) spr_crop(CHSPR[ch], h->pos.x - h->face * 1, h->pos.y - 13 + bob, flip, 14, WHITE);
+    if (ch >= 0) {
+        spr_crop(CHSPR[ch], h->pos.x - h->face * 1, h->pos.y - 13 + bob, flip, 14, WHITE);
+        spr_flap(CHSPR[ch], h->pos.x - h->face * 1, h->pos.y - 13 + bob, flip, WHITE, (unsigned)(h - horses) * 2654435761u);
+        spr_snow(CHSPR[ch], h->pos.x - h->face * 1, h->pos.y - 13 + bob, flip, h->snow, 255);
+    }
     spr(base, h->pos.x, h->pos.y, flip, WHITE);
+    spr_snow(base, h->pos.x, h->pos.y, flip, h->snow, 255);
     freight_draw_on(FC_HORSE, (int)(h - horses), h->pos, h->face, -12);
     if (ch >= 0) {
         unsigned lc = ch == CH_PLAYER || ch == CH_PLAYERM ? WEAR[P.wear[WR_OUTFIT]].c[3] : CHLEG[ch];
@@ -444,10 +480,20 @@ void veh_draw(Vehicle *v) {
         int hf = v->spd > 10 ? 1 + ((int)(v->animT * 0.8f)) % 4 : 0;
         spr(HORSESPR[HC_BLACK] + hf, hx, v->pos.y - 2, flip, WHITE);
         spr(HORSESPR[HC_BLACK] + hf, hx + v->face * 3, v->pos.y + 2, flip, WHITE);
+    } else if (v->kind == VK_SLED) {
+        // three pairs of huskies on the gangline, out in front, each pair a step out of time with the next
+        for (int k = 2; k >= 0; k--) {
+            int df = v->spd > 10 ? 1 + ((int)(v->animT * 1.1f) + k) % 4 : 0;
+            float dx = v->pos.x + v->face * (24 + k * 13);
+            DrawLineV((Vector2){dx - v->face * 8 - icam.x, v->pos.y - 4 - icam.y}, (Vector2){dx + v->face * 5 - icam.x, v->pos.y - 4 - icam.y}, rgba(200, 184, 144, 255));
+            spr(SP_DOG + df + (k == 1 ? 5 : 0), dx, v->pos.y - 3, flip, WHITE);
+            spr(SP_DOG + ((df + 2) % 4 + (df ? 1 : 0)) + (k == 2 ? 5 : 0), dx + v->face * 2, v->pos.y + 1, flip, WHITE);
+        }
     }
     int ch = v->driver == -2 ? (P.masked ? CH_PLAYERM : CH_PLAYER) : v->driver >= 0 ? ADEF[act[v->driver].type].ch : -1;
     Color tint = v->dieT > 0 && ((int)(gtime * 14) & 1) ? rgba(255, 140, 120, 255) : WHITE;
     spr(VEHSPR[v->kind] + fr, v->pos.x, v->pos.y, flip, tint);
+    spr_snow(VEHSPR[v->kind] + fr, v->pos.x, v->pos.y, flip, v->snow, 255);
     if (v->pass >= 0 && v->kind != VK_WAR && v->kind != VK_COACH && !veh_closed(v->kind)) {
         Actor *pa = &act[v->pass];
         float sx = v->pos.x + (VEHSEAT[v->kind][0] - 9) * v->face, sy = v->pos.y + VEHSEAT[v->kind][1] + 3;
@@ -459,7 +505,10 @@ void veh_draw(Vehicle *v) {
         }
     }
     // the driver sits on the seat in plain view, from the waist up
-    if (ch >= 0 && v->kind != VK_WAR && !veh_closed(v->kind)) spr_crop(CHSPR[ch], v->pos.x + VEHSEAT[v->kind][0] * v->face, v->pos.y + VEHSEAT[v->kind][1] + 3, flip, v->kind == VK_COACH ? 13 : 12, WHITE);
+    if (ch >= 0 && v->kind != VK_WAR && !veh_closed(v->kind)) {
+        spr_crop(CHSPR[ch], v->pos.x + VEHSEAT[v->kind][0] * v->face, v->pos.y + VEHSEAT[v->kind][1] + 3, flip, v->kind == VK_COACH ? 13 : 12, WHITE);
+        spr_snow(CHSPR[ch], v->pos.x + VEHSEAT[v->kind][0] * v->face, v->pos.y + VEHSEAT[v->kind][1] + 3, flip, v->snow, 255);
+    }
     if (v->driver == -2 && v->kind != VK_WAR) player_weapon_draw();
     if (v->driver >= 0 && v->kind != VK_WAR && v->kind != VK_COACH) {
         Actor *a = &act[v->driver];
@@ -536,12 +585,16 @@ static void veh_sounds(Vehicle *v, int i, float dt) {
     bool running = v->driver != -1 && v->dieT <= 0;
     v->engT = running ? fminf(1, v->engT + dt * 1.1f) : 0;
     if (running && veh_gas(v->kind)) {
-        float base = v->kind == VK_RUNABOUT ? 1.1f : v->kind == VK_DUNE ? 1.28f : v->kind == VK_SAND ? 1.16f : v->kind == VK_SPEEDSTER ? 1.22f : v->kind == VK_ARMORED ? 0.72f : v->kind == VK_TOURING ? 0.86f : 0.92f;
+        float base = v->kind == VK_SNOWMO ? 1.5f : v->kind == VK_SNOWBUG ? 0.8f : v->kind == VK_RUNABOUT ? 1.1f : v->kind == VK_DUNE ? 1.28f : v->kind == VK_SAND ? 1.16f : v->kind == VK_SPEEDSTER ? 1.22f : v->kind == VK_ARMORED ? 0.72f : v->kind == VK_TOURING ? 0.86f : 0.92f;
         loop_at(LP_eng_gas, i, v->pos, (0.34f + 0.5f * t) * (0.25f + 0.75f * v->engT), base * (0.8f + 0.55f * t) * (0.6f + 0.4f * v->engT));
     } else if (running && (v->kind == VK_BUGGY || v->kind == VK_WAR || v->kind == VK_LANDAU)) {
         float base = v->kind == VK_WAR ? 0.78f : 1.f, m = clampf(v->spd / 25.f, 0, 1);
         loop_at(LP_simmer, i, v->pos, 0.5f * v->engT, base);
         if (m > 0) loop_at(LP_eng_steam, i, v->pos, (0.32f + 0.45f * t) * m * (v->kind == VK_WAR ? 1.25f : 1), base * (0.55f + 0.75f * t));
+    } else if (v->kind == VK_SLED && v->spd > 10) {
+        // paws pattering on the snow, and the runners hissing
+        float k = clampf(v->spd / 80.f, 0.3f, 1);
+        loop_at(LP_hoof_trot, 3000 + i, v->pos, 0.32f * k, 1.9f + v->spd / 400.f);
     } else if (veh_horsed(v->kind) && v->spd > 10) {
         float r = fmaxf(0.55f, v->spd / 110.f), k = clampf(v->spd / 60.f, 0.3f, 1);
         loop_at(LP_hoof_trot, 3000 + i, v->pos, 0.6f * k, r);
@@ -668,8 +721,8 @@ void vehs_update(float dt) {
                 bool steam = v->kind == VK_BUGGY || v->kind == VK_WAR || v->kind == VK_LANDAU;
                 v->smokeT = steam ? 0.12f : 0.3f;
                 // where the stack or the exhaust is on each machine
-                float ex = v->kind == VK_WAR ? 14 : v->kind == VK_DUNE ? 17 : v->kind == VK_SAND ? 19 : v->kind == VK_LANDAU ? -12 : v->kind == VK_TOURING ? 18 : v->kind == VK_SPEEDSTER ? 19 : v->kind == VK_ARMORED ? 20 : 11;
-                float ey = v->kind == VK_BUGGY ? 22 : v->kind == VK_WAR ? 28 : v->kind == VK_DUNE ? 19 : v->kind == VK_SAND ? 11 : v->kind == VK_LANDAU ? 26 : 6;
+                float ex = v->kind == VK_SNOWMO ? 17 : v->kind == VK_SNOWBUG ? 18 : v->kind == VK_WAR ? 14 : v->kind == VK_DUNE ? 17 : v->kind == VK_SAND ? 19 : v->kind == VK_LANDAU ? -12 : v->kind == VK_TOURING ? 18 : v->kind == VK_SPEEDSTER ? 19 : v->kind == VK_ARMORED ? 20 : 11;
+                float ey = v->kind == VK_SNOWMO ? 7 : v->kind == VK_SNOWBUG ? 28 : v->kind == VK_BUGGY ? 22 : v->kind == VK_WAR ? 28 : v->kind == VK_DUNE ? 19 : v->kind == VK_SAND ? 11 : v->kind == VK_LANDAU ? 26 : 6;
                 Vector2 e = {v->pos.x - v->face * ex, v->pos.y - ey};
                 part_add(PA_SMOKE, e, (Vector2){frange(-6, 6), -18}, 0.6f, 2.6f, steam ? rgba(230, 230, 236, 255) : rgba(70, 66, 74, 255));
             }
@@ -725,6 +778,7 @@ void actor_draw(Actor *a) {
         if (a->state == AS_DEAD) { int g_ = a->skinned ? 120 : 170; spr_rot_piv(ANSPR[k], a->pos.x, a->pos.y - 3, SPR[ANSPR[k]].w / 2.f, SPR[ANSPR[k]].h / 2.f, PI, flip, rgba(g_, a->skinned ? 96 : g_, a->skinned ? 96 : g_, (int)(255 * clampf(a->t / 4, 0, 1)))); return; }
         spr(SP_SHADOW + (a->type == AT_COW || a->type == AT_BISON || a->type == AT_BEAR ? 2 : a->type == AT_SNAKE || a->type == AT_CHICKEN || a->type == AT_RABBIT ? 0 : 1), a->pos.x, a->pos.y + 1, false, rgba(255, 255, 255, 80));
         spr(ANSPR[k] + fr, a->pos.x, a->pos.y, flip, WHITE);
+        spr_snow(ANSPR[k] + fr, a->pos.x, a->pos.y, flip, a->snow, 255);
         if (a->flash > 0) spr_solid(ANSPR[k] + fr, a->pos.x, a->pos.y, flip, rgba(255, 255, 255, (int)(220 * a->flash / 0.12f)));
         return;
     }
@@ -770,6 +824,8 @@ void actor_draw(Actor *a) {
         spr(PROPDEF[PR_CRATE].spr, a->pos.x + 9, a->pos.y + 3, false, WHITE);
     }
     spr(base + frame, a->pos.x, y, flip, tint);
+    if (a->state != AS_DOWN) spr_flap(base + frame, a->pos.x, y, flip, tint, a->seed + (unsigned)(a - act) * 7919u);
+    spr_snow(base + frame, a->pos.x, y, flip, a->snow, 255);
     if (a->flash > 0) spr_solid(base + frame, a->pos.x, y, flip, rgba(255, 255, 255, (int)(230 * a->flash / 0.12f)));
     if (a->type == AT_GATLING) spr_rot(WSPR[WS_GATLING], a->pos.x, a->pos.y - 7, a->aim, cosf(a->aim) < 0, WHITE);
     if (a->state == AS_COWER || a->state == AS_SURRENDER || a->state == AS_DOWN) hands_up(a, y - 13);

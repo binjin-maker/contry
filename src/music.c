@@ -210,7 +210,10 @@ static int place_cue(void) {
     if (G.curTown >= 0 && G.curTown < NTOWN) {
         static const int TC[NTOWN] = {[TN_GULCH] = CUE_T_DRY, [TN_COPPER] = CUE_T_COP, [TN_LAZARO] = CUE_T_SAN, [TN_PERDITION] = CUE_T_PER, [TN_FORT] = CUE_T_FORT, [TN_HOLE] = CUE_T_PER, [TN_CALAVERA] = CUE_T_SAN,
                                       [TN_RUNNERS] = CUE_T_DRY, [TN_BONANZA] = CUE_T_COP, [TN_ELK] = CUE_T_DRY, [TN_TIMBER] = CUE_T_FORT, [TN_HELLGATE] = CUE_T_PER, [TN_RIMROCK] = CUE_T_SAN, [TN_COLDWATER] = CUE_T_DRY,
-                                      [TN_VERMILION] = CUE_T_FORT, [TN_HAVASU] = CUE_T_SAN, [TN_KAIBAB] = CUE_T_FORT, [TN_MIRAGE] = CUE_T_PER};
+                                      [TN_VERMILION] = CUE_T_FORT, [TN_HAVASU] = CUE_T_SAN, [TN_KAIBAB] = CUE_T_FORT, [TN_MIRAGE] = CUE_T_PER,
+                                      [TN_TAMARACK] = CUE_T_DRY, [TN_KETTLE] = CUE_T_DRY, [TN_IRONWOOD] = CUE_T_COP, [TN_WHITECAP] = CUE_T_COP, [TN_BLACKICE] = CUE_T_PER,
+                                      [TN_ERMINE] = CUE_T_FORT, [TN_NORTHSTAR] = CUE_T_FORT, [TN_SNOWSHOE] = CUE_T_DRY, [TN_HOARFROST] = CUE_T_COP, [TN_CARIBOU] = CUE_T_DRY,
+                                      [TN_LASTCHANCE] = CUE_T_SAN, [TN_COLDFOOT] = CUE_T_PER, [TN_PTARMIGAN] = CUE_T_DRY};
         return TC[G.curTown];
     }
     return -1;

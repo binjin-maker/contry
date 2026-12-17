@@ -354,9 +354,100 @@ def veh_sand(f):
     paste(o, outline(balloon(13, f)), 26, 13)
     return o
 
+# ---- 1.16.0: Overland's snow machines and the dog sled
+def track(w, f):
+    # a rubber track round its bogie wheels, the cleats moving with the frame
+    im = new(w, 7); p = im.load()
+    rub, rubd, cleat = hx("2a2830"), hx("1a181e"), hx("4a4854")
+    rect(im, 1, 0, w - 2, 6, rub); rect(im, 0, 1, w - 1, 5, rub)
+    for x in range(1 + f, w - 1, 3): p[x, 0] = cleat; p[x, 6] = cleat
+    for cx in range(3, w - 2, 5):
+        ell(im, cx - 2, 1, cx + 2, 5, hx("6a6a76")); p[cx, 3] = hx("9a9aa6")
+    rect(im, 0, 6, w - 1, 6, rubd)
+    return im
+
+def veh_snowmo(f):
+    # a snowmobile: red cowl and windscreen over the engine, a long seat, a ski in front, a track under the back
+    im = new(38, 22)
+    rd, rdd, rdl = hx("c03a2a"), hx("8a2418"), hx("e86a4a")
+    # the ski and its strut
+    line(im, [(27, 20), (36, 20)], hx("3a3440")); line(im, [(36, 20), (37, 18)], hx("3a3440")); line(im, [(37, 18), (37, 17)], hx("6a6a76"))
+    line(im, [(30, 19), (31, 14)], hx("4a4854"))
+    # the body: a long tub with the cowl up front
+    poly(im, [(6, 15), (30, 15), (34, 12), (30, 9), (22, 9), (20, 12), (6, 12)], rd)
+    line(im, [(6, 12), (20, 12)], rdl); line(im, [(22, 9), (30, 9)], rdl); line(im, [(6, 15), (30, 15)], rdd)
+    rect(im, 24, 11, 29, 12, hx("f0d040"))
+    # the windscreen, the handlebars, the seat
+    poly(im, [(21, 9), (24, 4), (25, 4), (23, 9)], hx("b8dcec")); line(im, [(24, 4), (25, 4)], hx("e8f6ff"))
+    line(im, [(20, 9), (19, 6)], hx("3a3440")); rect(im, 18, 5, 20, 6, hx("2a2430"))
+    rect(im, 7, 10, 18, 12, hx("2a2a34")); rect(im, 7, 10, 18, 10, hx("4a4a56"))
+    rect(im, 3, 11, 6, 14, hx("4a4a56")); rect(im, 1, 12, 3, 13, hx("2a2430"))
+    lampf(im, 33, 10)
+    o = outline(im)
+    paste(o, outline(track(22, f)), 3, 14)
+    return o
+
+def veh_snowbug(f):
+    # a snow buggy: a half-track, skis under the nose, tracks behind, a canvas cab, a stovepipe for the engine
+    im = new(46, 30)
+    gr, grd, grl = hx("4a5a3a"), hx("303c26"), hx("6a7e50")
+    rect(im, 6, 15, 38, 21, gr); rect(im, 6, 15, 38, 15, grl); rect(im, 6, 21, 38, 21, grd)
+    for x in (14, 24, 32): rect(im, x, 16, x, 20, grd)
+    # canvas cab with a window
+    poly(im, [(8, 15), (8, 5), (24, 4), (27, 15)], hx("c8bc98")); line(im, [(8, 5), (24, 4)], hx("e8dcb8"))
+    rect(im, 13, 7, 21, 11, hx("2a3440")); rect(im, 13, 7, 21, 7, hx("5a6a78"))
+    # the hood and radiator, a lamp
+    poly(im, [(27, 15), (27, 10), (38, 11), (40, 15)], gr); line(im, [(27, 10), (38, 11)], grl)
+    rect(im, 39, 11, 41, 17, BRASS); lampf(im, 37, 8)
+    # stovepipe
+    rect(im, 4, 3, 5, 14, hx("2a2430")); rect(im, 3, 2, 6, 3, hx("3a3440"))
+    # the ski
+    line(im, [(32, 27), (44, 27)], hx("3a3440")); line(im, [(44, 27), (45, 25)], hx("3a3440")); line(im, [(36, 26), (37, 21)], hx("4a4854"))
+    o = outline(im)
+    paste(o, outline(track(28, f)), 4, 21)
+    return o
+
+def veh_sled(f):
+    # a dog sled: a basket on long runners, a backrest and the handlebar the musher stands behind
+    im = new(34, 20)
+    wd, wdd, wdl = hx("8a5e36"), hx("5a3c22"), hx("b08458")
+    # runners, curling up at the front
+    line(im, [(0, 18), (30, 18)], hx("3a3440")); line(im, [(30, 18), (33, 15)], hx("3a3440")); line(im, [(33, 15), (33, 13)], hx("3a3440"))
+    for x in (4, 12, 20, 27): line(im, [(x, 17), (x, 14)], wdd)
+    # the basket: slats, a hide laid in it, a bundle lashed down
+    rect(im, 6, 11, 30, 14, wd); rect(im, 6, 11, 30, 11, wdl); rect(im, 6, 14, 30, 14, wdd)
+    for x in range(8, 30, 4): rect(im, x, 12, x, 13, wdd)
+    rect(im, 14, 9, 24, 11, hx("8a6a4a")); rect(im, 14, 9, 24, 9, hx("a88a62"))
+    rect(im, 22, 7, 27, 10, hx("6e4a6e")); line(im, [(22, 8), (27, 8)], hx("e0c080"))
+    # the stanchions and the handlebar at the back
+    line(im, [(6, 14), (3, 4)], wdd); line(im, [(9, 14), (6, 5)], wdd); line(im, [(2, 4), (7, 4)], wdl)
+    # the gangline out to the dogs
+    line(im, [(31, 13), (33, 13)], hx("c8b890"))
+    return outline(im)
+
+def dog(pose, coat):
+    # a husky, side view, facing right: grey back, white belly and face, curled tail; pose 0 stands, 1-4 run
+    im = new(16, 11); p = im.load()
+    back, side, belly, dark = (hx("6e6a74"), hx("9a96a0"), hx("eeeae4"), hx("3a3640")) if coat == 0 else (hx("7a5a3a"), hx("a8845a"), hx("eee2cc"), hx("3e2c1c"))
+    legs = [((4, 6), (3, 10), (6, 10)), ((11, 6), (10, 10), (13, 10))] 
+    off = [(0, 0, 0, 0), (-2, 2, 2, -2), (-1, 1, 1, -1), (2, -2, -2, 2), (1, -1, -1, 1)][pose]
+    for i, (hip, a, b) in enumerate(legs):
+        line(im, [hip, (a[0] + off[i * 2], a[1])], dark if i == 0 else side)
+        line(im, [(hip[0] + 1, hip[1]), (b[0] + off[i * 2 + 1], b[1])], side)
+    bob = 1 if pose in (2, 4) else 0
+    rect(im, 3, 3 - bob, 12, 6 - bob, side); rect(im, 3, 3 - bob, 12, 3 - bob, back); rect(im, 4, 6 - bob, 11, 6 - bob, belly)
+    # head: ears up, a pale mask, dark nose
+    rect(im, 12, 1 - bob, 14, 4 - bob, side); p[12, 0 - bob if bob == 0 else 0] = back; p[13, 0] = back
+    p[14, 3 - bob] = belly; p[15, 3 - bob] = dark; p[13, 2 - bob] = hx("1b1424")
+    # tail curled over the back
+    line(im, [(3, 3 - bob), (1, 1 - bob)], back); p[2, 0] = back
+    return outline(im)
+group("DOG", [dog(k, 0) for k in range(5)] + [dog(k, 1) for k in range(5)], "bc")
+
 VEH = [("BUGGY", veh_buggy, (-1, -14)), ("MOTOR", veh_motor, (1, -14)), ("RUNABOUT", veh_runabout, (-2, -13)), ("WAR", veh_war, (2, -22)), ("COACH", veh_coach, (17, -18)), ("DUNE", veh_dune, (-4, -13)),
        ("TOURING", veh_touring, (1, -14)), ("LANDAU", veh_landau, (2, -15)), ("SPEEDSTER", veh_speedster, (-11, -9)), ("ARMORED", veh_armored, (15, -16)), ("CARRIAGE", veh_carriage, (-1, -13)),
-       ("WAGON", veh_wagon, (14, -15)), ("SAND", veh_sand, (-4, -12))]
+       ("WAGON", veh_wagon, (14, -15)), ("SAND", veh_sand, (-4, -12)),
+       ("SNOWMO", veh_snowmo, (-4, -9)), ("SNOWBUG", veh_snowbug, (-4, -16)), ("SLED", veh_sled, (-11, -11))]
 for key, fn, seat in VEH:
     group(f"V_{key}", [fn(0), fn(1)], "bc")
 defines.append("enum { " + ", ".join(f"VK_{k}" for k, _, _ in VEH) + ", VK_COUNT };")

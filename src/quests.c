@@ -88,6 +88,7 @@ int story_poi(int ch) {
 static float gateHp;
 static void roost_gate(bool open) {
     gateOpen = open;
+    if (roostGateX < 0 || roostGateY < 0) return;   // Overland has no Roost
     for (int k = 0; k < 3; k++) wal[roostGateY][roostGateX + k] = open ? 0 : W_LOG;
     if (!open) gateHp = GATE_HP;
     world_map_refresh();
@@ -180,7 +181,7 @@ void story_spawn_check(void) {
     if ((G.chapter >= 6 || G.gateBlown) && !gateOpen) roost_gate(true);
     for (int i = 0; i < MAX_BOUNTY; i++) {
         Bounty *b = &bounties[i];
-        if (b->state != BS_ACTIVE && b->state != BS_ALIVE) continue;
+        if ((b->state != BS_ACTIVE && b->state != BS_ALIVE) || !bounty_here(i)) continue;
         b->state = BS_ACTIVE; b->hide = false;
         if (b->spawn0 < 0 || spawns[b->spawn0].bounty != i) bounty_place(i);
         else spawns[b->spawn0].deadUntil = 0;
@@ -225,7 +226,7 @@ static void gen_bounty(int bi, int town) {
 }
 
 void board_refresh(int town, bool force) {
-    for (int t = 0; t < NTOWN; t++) {
+    for (int t = TOWN_LO; t < TOWN_HI; t++) {
         if (towns[t].lawless || (town >= 0 && t != town)) continue;
         if (!force && G.day - boardDay[t] < 1.0f && boardDay[t] > 0) {
             bool empty = false;
@@ -452,7 +453,13 @@ static bool proof_at(int bi, Vector2 *out) {
 // 1.15.2: jobs you can uncheck in the journal. The taxi fare and the freight job are only ever the one at a time, so
 // unchecking them lasts as long as that fare or that load does.
 unsigned char trackOff;
-bool bounty_live(int i) { Bounty *b = &bounties[i]; return b->state == BS_ACTIVE || b->state == BS_ALIVE || b->state == BS_DEAD; }
+// 1.16.0: a poster belongs to the country its town is in (Meerwood's story and contracts to Meerwood, Overland's story slot to Overland)
+bool bounty_here(int i) {
+    if (i == OSLOT) return worldCountry == 1;
+    if (i == 0 || (i >= CSLOT(0) && i < CSLOT(NCHAIN))) return worldCountry == 0;
+    return town_country(bounties[i].town) == worldCountry;
+}
+bool bounty_live(int i) { Bounty *b = &bounties[i]; return bounty_here(i) && (b->state == BS_ACTIVE || b->state == BS_ALIVE || b->state == BS_DEAD); }
 // which job the screen follows: -2 your fare, -3 your freight, 0 and up a poster, -1 nothing. With all, unchecked ones too.
 static int objective_pick(bool all) {
     char tb[8];
@@ -460,7 +467,7 @@ static int objective_pick(bool all) {
     if (!freight_objective(tb, sizeof tb, NULL)) trackOff &= ~TRK_FREIGHT;
     if (taxi_objective(tb, sizeof tb, NULL) && (all || !(trackOff & TRK_TAXI))) return -2;
     if (freight_objective(tb, sizeof tb, NULL) && (all || !(trackOff & TRK_FREIGHT))) return -3;
-    if (G.chapter < NCHAPTER && (all || !bounties[0].hide)) return 0;
+    if (G.chapter < NCHAPTER && !worldCountry && (all || !bounties[0].hide)) return 0;
     for (int i = 1; i < MAX_BOUNTY; i++) if (bounty_live(i) && (all || !bounties[i].hide)) return i;
     return -1;
 }

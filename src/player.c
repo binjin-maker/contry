@@ -121,15 +121,18 @@ void player_enter_veh(int vi) {
     P.myVeh = vi;
     v->driver = -2;
     P.veh = vi;
+    v->vel = Vector2Scale(v->dir, v->spd); v->bogT = 0;
     P.pos = v->pos;
     sfx(SFX_door, 0.5f, 1);
     P.reloadT = 0;
     v->engT = 0;
     if (v->kind == VK_CARRIAGE) sfx(SFX_swing, 0.45f, 0.7f);   // a flick of the reins
-    else if (v->kind == VK_MOTOR || v->kind == VK_RUNABOUT || v->kind == VK_DUNE || v->kind == VK_TOURING || v->kind == VK_SPEEDSTER || v->kind == VK_ARMORED || v->kind == VK_SAND)
-        sfx(SFX_engine_start, 0.7f, v->kind == VK_RUNABOUT ? 1.1f : v->kind == VK_DUNE ? 1.28f : v->kind == VK_SAND ? 1.16f : v->kind == VK_SPEEDSTER ? 1.22f : v->kind == VK_ARMORED ? 0.72f : 0.92f);
+    else if (v->kind == VK_MOTOR || v->kind == VK_RUNABOUT || v->kind == VK_DUNE || v->kind == VK_TOURING || v->kind == VK_SPEEDSTER || v->kind == VK_ARMORED || v->kind == VK_SAND || v->kind == VK_SNOWMO || v->kind == VK_SNOWBUG)
+        sfx(SFX_engine_start, 0.7f, v->kind == VK_SNOWMO ? 1.5f : v->kind == VK_SNOWBUG ? 0.8f : v->kind == VK_RUNABOUT ? 1.1f : v->kind == VK_DUNE ? 1.28f : v->kind == VK_SAND ? 1.16f : v->kind == VK_SPEEDSTER ? 1.22f : v->kind == VK_ARMORED ? 0.72f : 0.92f);
     else sfx(SFX_steam_start, 0.55f, v->kind == VK_WAR ? 0.8f : 1.f);
-    ui_hint(2, "WASD steers. Motors fly on roads and salt, and crawl through sand.");
+    if (veh_snowkind(v->kind)) ui_hint(26, "WASD steers. Snow machines and sleds fly over snow and ice, and drag on bare ground.");
+    else if (worldCountry) ui_hint(23, "WASD steers. Up here an ordinary motor crawls in snow, sticks in drifts and slides on ice.");
+    else ui_hint(2, "WASD steers. Motors fly on roads and salt, and crawl through sand.");
 }
 
 void player_exit_veh(void) {
@@ -678,26 +681,48 @@ static void drive(float dt) {
     const VehDef *d = &VDEF[v->kind];
     Vector2 in = {(float)(kdown(KEY_D) || kdown(KEY_RIGHT)) - (float)(kdown(KEY_A) || kdown(KEY_LEFT)), (float)(kdown(KEY_S) || kdown(KEY_DOWN)) - (float)(kdown(KEY_W) || kdown(KEY_UP))};
     if (testMove.x || testMove.y) in = testMove;
-    float top = d->top * (1 - (1 - terrain_speed(v->pos, 2)) * (1 - d->off));
+    float top = d->top * veh_ground(v->kind, v->pos);
     if (v->hp < v->hpMax * 0.3f) top *= 0.7f;
     if (P.veh == P.myVeh) top *= trailer_drag(2);
+    int tx0 = (int)floorf(v->pos.x / TILE), ty0 = (int)floorf(v->pos.y / TILE);
+    int gt = tx0 >= 0 && ty0 >= 0 && tx0 < MAP_W && ty0 < MAP_H ? ter[ty0][tx0] : T_SAND;
+    bool ice = gt == T_ICE;
+    // a drift holds an ordinary motor that's lost its way on: below a crawl the wheels only spin
+    bool bogged = false;
+    if (gt == T_DEEP && !veh_snowkind(v->kind)) {
+        v->bogT = v->spd < 24 ? v->bogT + dt : 0;
+        if (v->bogT > 0.25f) {
+            bogged = true; top = fminf(top, 9);
+            static float said;
+            if (gtime - said > 8) { said = gtime; ui_msg("Stuck in the drift! Turn her round and crawl out, or get a machine made for snow."); }
+        }
+    } else v->bogT = 0;
+    float acc = d->accel * (bogged ? 0.35f : 1), brake = ice ? 0.3f : 1;   // nothing stops quick on ice
+    bool throttle = false;
     if (in.x || in.y) {
         in = Vector2Normalize(in);
         float dot = in.x * v->dir.x + in.y * v->dir.y;
-        if (dot < -0.5f && v->spd > 40) v->spd -= d->accel * 2.2f * dt;
+        if (dot < -0.5f && v->spd > 40) v->spd -= d->accel * 2.2f * brake * dt;
         else {
             float cur = atan2f(v->dir.y, v->dir.x), want = atan2f(in.y, in.x);
             float da = wrap_pi(want - cur);
             float tr = d->turn * (v->spd < 30 ? 2.2f : 1) * dt;
             cur += clampf(da, -tr, tr);
             v->dir = (Vector2){cosf(cur), sinf(cur)};
-            v->spd += d->accel * dt * (fabsf(da) < 1.2f ? 1 : 0.3f);
+            v->spd += acc * dt * (fabsf(da) < 1.2f ? 1 : 0.3f);
+            throttle = true;
         }
-    } else v->spd -= d->accel * 0.5f * dt;
+    } else v->spd -= d->accel * 0.5f * (ice ? 0.22f : 1) * dt;
     if (v->spd > top) v->spd -= fminf(v->spd - top, d->accel * 2.5f * dt);
     if (v->spd < 0) v->spd = 0;
+    // where it actually goes: on ice it slides on along its old line while the nose comes round
+    Vector2 wantV = Vector2Scale(v->dir, v->spd);
+    v->vel = Vector2Lerp(v->vel, wantV, clampf(veh_grip(v->kind, v->pos) * dt, 0, 1));
+    float slip = Vector2Length(Vector2Subtract(v->vel, wantV));
+    if (ice && slip > 45 && frand() < dt * 14) part_add(PA_DUST, (Vector2){v->pos.x + frange(-8, 8), v->pos.y + frange(-2, 3)}, vpolar(frange(0, 6.28f), frange(10, 30)), 0.4f, 1.8f, rgba(220, 240, 252, 255));
+    if (bogged && throttle && frand() < dt * 20) dust_puff((Vector2){v->pos.x - v->dir.x * 12, v->pos.y + 2}, 2, 46);
     Vector2 before = v->pos;
-    int mw = move_wheels(&v->pos, Vector2Scale(v->dir, v->spd * dt), 8, v->spd, v->kind);
+    int mw = move_wheels(&v->pos, Vector2Scale(v->vel, dt), 8, Vector2Length(v->vel), v->kind);
     bool hit = mw == 1;
     if (mw == 2) { v->spd *= 0.82f; veh_damage(v, 4); }
     int tx = (int)floorf(v->pos.x / TILE), ty = (int)floorf(v->pos.y / TILE);
@@ -711,12 +736,12 @@ static void drive(float dt) {
             int fx = (int)floorf((v->pos.x + v->dir.x * 12) / TILE), fy = (int)floorf((v->pos.y + v->dir.y * 12) / TILE);
             prop_hit(fx, fy, 100, false);
         }
-        if (moved < v->spd * 0.5f) v->spd *= 0.4f;
+        if (moved < v->spd * 0.5f) { v->spd *= 0.4f; v->vel = Vector2Scale(v->vel, 0.4f); }
     }
     if (fabsf(v->dir.x) > 0.25f) v->face = v->dir.x > 0 ? 1 : -1;
     P.face = v->face;
     P.pos = v->pos;
-    P.vel = Vector2Scale(v->dir, v->spd);
+    P.vel = v->vel;
 }
 
 static void ride(float dt, Vector2 in, bool run) {
@@ -755,7 +780,22 @@ static void ride(float dt, Vector2 in, bool run) {
     if (P.carry >= 0) top *= 0.9f;
     if (P.horse == P.myHorse) top *= trailer_drag(1);
     Vector2 want = Vector2Scale(in, top);
-    h->vel = Vector2Lerp(h->vel, want, clampf(dt * (in.x || in.y ? 4.5f : 6), 0, 1));
+    // ice: a horse can't stop or turn quick on it, and a hard turn at the gallop puts its feet out from under it
+    int hx_ = (int)floorf(h->pos.x / TILE), hy_ = (int)floorf(h->pos.y / TILE);
+    bool hice = hx_ >= 0 && hy_ >= 0 && hx_ < MAP_W && hy_ < MAP_H && ter[hy_][hx_] == T_ICE;
+    static float slipT, slipSaid;
+    if (slipT > 0) { slipT -= dt; want = Vector2Scale(want, 0.15f); }
+    float hk = in.x || in.y ? 4.5f : 6;
+    if (hice) hk = in.x || in.y ? 1.3f : 0.7f;
+    float hs = Vector2Length(h->vel);
+    if (hice && slipT <= 0 && hs > b->gallop * 0.68f && (in.x || in.y) && (h->vel.x * want.x + h->vel.y * want.y) < 0.15f * hs * Vector2Length(want)) {
+        slipT = 0.75f;
+        h->vel = Vector2Scale(h->vel, 0.4f);
+        sfx_at(SFX_thud, h->pos, 0.45f, 0.9f);
+        for (int k = 0; k < 6; k++) part_add(PA_DUST, (Vector2){h->pos.x + frange(-8, 8), h->pos.y + frange(-2, 3)}, vpolar(frange(0, 6.28f), frange(20, 50)), 0.5f, 2.2f, rgba(220, 240, 252, 255));
+        if (gtime - slipSaid > 6) { slipSaid = gtime; ui_msg("Your horse slips on the ice!"); }
+    }
+    h->vel = Vector2Lerp(h->vel, want, clampf(dt * hk, 0, 1));
     Vector2 before = h->pos;
     slide_ride(&h->pos, Vector2Scale(h->vel, dt), 6);
     int tx = (int)floorf(h->pos.x / TILE), ty = (int)floorf(h->pos.y / TILE);
@@ -997,7 +1037,10 @@ void player_update(float dt) {
             P.sprint = run && P.stam > 0 && (in.x || in.y) && P.carry < 0;
             if (P.sprint) P.stam -= dt * 20; else P.stam = fminf(100, P.stam + dt * 16);
             if (P.stam <= 0) P.stam = -10;
-            P.vel = Vector2Scale(in, player_speed());
+            Vector2 wantP = Vector2Scale(in, player_speed());
+            int px_ = (int)floorf(P.pos.x / TILE), py_ = (int)floorf(P.pos.y / TILE);
+            bool pice = px_ >= 0 && py_ >= 0 && px_ < MAP_W && py_ < MAP_H && ter[py_][px_] == T_ICE;
+            P.vel = pice ? Vector2Lerp(P.vel, wantP, clampf(dt * 2.4f, 0, 1)) : wantP;   // boots slide on the ice
             move_slide(&P.pos, Vector2Scale(P.vel, dt), 4);
             if (in.x || in.y) {
                 P.walkT += dt * (P.sprint ? 1.35f : 1);
@@ -1032,6 +1075,8 @@ void player_update(float dt) {
         if (!a->on || a->state != AS_CARRIED) P.carry = -1;
         else a->pos = P.pos;
     }
+    // 1.16.0: the tunnel between the countries
+    if (!P.dead && tunnel_at(P.pos)) country_cross();
     // say so when you cross into new country, and warn if it is over your head
     static const char *lastReg;
     static float regCd;
@@ -1145,6 +1190,8 @@ void player_draw(void) {
     bool behind = sinf(P.aim) < -0.45f;
     if (behind) player_weapon_draw();
     spr(base + frame, P.pos.x, P.pos.y, flip, WHITE);
+    spr_flap(base + frame, P.pos.x, P.pos.y, flip, WHITE, 12345u);
+    spr_snow(base + frame, P.pos.x, P.pos.y, flip, P.snow, 255);
     if (P.hurtFlash > 0) spr_solid(base + frame, P.pos.x, P.pos.y, flip, rgba(255, 60, 60, (int)(200 * P.hurtFlash / 0.35f)));
     if (P.carry >= 0) spr_rot_piv(CHSPR[ADEF[act[P.carry].type].ch], P.pos.x - P.face * 2, P.pos.y - 16, 8, 8, 1.5708f, false, rgba(230, 230, 230, 255));
     freight_draw_held();

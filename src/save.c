@@ -89,14 +89,14 @@ bool slot_summary(int s, char *out, int n) {
     FILE *f = fopen(file(slot_name(s)), "r");
     if (!f) return false;
     char line[400];
-    int ch = 0, money = 0, won = 0;
+    int ch = 0, money = 0, won = 0, ctry = 0;
     float play = 0, day = 0;
     while (fgets(line, sizeof line, f)) {
-        if (sscanf(line, "chapter=%d", &ch) == 1 || sscanf(line, "money=%d", &money) == 1 || sscanf(line, "won=%d", &won) == 1 || sscanf(line, "playtime=%f", &play) == 1 || sscanf(line, "day=%f", &day) == 1) continue;
+        if (sscanf(line, "chapter=%d", &ch) == 1 || sscanf(line, "money=%d", &money) == 1 || sscanf(line, "won=%d", &won) == 1 || sscanf(line, "playtime=%f", &play) == 1 || sscanf(line, "day=%f", &day) == 1 || sscanf(line, "country=%d", &ctry) == 1) continue;
     }
     fclose(f);
     int mins = (int)(play / 60);
-    const char *what = ch >= NCHAPTER ? "Story done" : ch < 0 ? "?" : CHAPTER_NAME[ch];
+    const char *what = ctry == 1 ? "Overland" : ch >= NCHAPTER ? "Story done" : ch < 0 ? "?" : CHAPTER_NAME[ch];
     snprintf(out, (size_t)n, "Ch.%d %s   $%d   Day %d   %dh %02dm", ch >= NCHAPTER ? NCHAPTER : ch + 1, what, money, (int)day + 1, mins / 60, mins % 60);
     return true;
 }
@@ -117,22 +117,25 @@ void save_write(void) {
     for (int i = 0; i < WEAR_COUNT; i++) if (wear_owned(i)) fprintf(f, "wear=%d\n", i);
     trailer_save(f);
     if (G.gateBlown) fprintf(f, "gate=1\n");
-    resources_save(f);
+    // 1.16.0: which country you're in; the cut trees and dug veins are the world in memory's, so they stay behind if you've just left it
+    fprintf(f, "country=%d\novseen=%d\nochapter=%d\n", G.country, G.ovSeen, G.ochapter);
+    if (worldCountry == G.country) resources_save(f);
     if (P.myHorse >= 0 && horses[P.myHorse].on) { Horse *h = &horses[P.myHorse]; fprintf(f, "horse=%d,%.1f,%.1f,%.1f\n", h->breed, h->pos.x, h->pos.y, h->hp); }
     if (P.myVeh >= 0 && veh[P.myVeh].on && veh[P.myVeh].dieT <= 0) { Vehicle *v = &veh[P.myVeh]; fprintf(f, "veh=%d,%.1f,%.1f,%.1f\n", v->kind, v->pos.x, v->pos.y, v->hp); }
     fprintf(f, "pardon=%d\n", G.pardonLoot);
     fprintf(f, "sightup=%d\nlampup=%d\nview=%d\n", P.sightUp, P.lampUp, P.viewLvl);
     fprintf(f, "chapter=%d\nhonor=%d\nlawearned=%d\nloot=%d\nkills=%d\ncaptures=%d\nheists=%d\nprice=%.1f\nhints=%u\nplaytime=%.0f\ndeaths=%d\nwon=%d\nwarwagon=%d\n",
             G.chapter, G.honor, G.lawEarned, G.loot, G.kills, G.captures, G.heists, G.bounty, G.hints, G.playTime, G.deaths, G.won, G.warWagon);
-    unsigned hb = 0, tb = 0, pb = 0;
+    unsigned hb = 0, tb = 0, tb2 = 0;
     for (int i = 0; i < NHEIST; i++) if (G.heistDone[i]) hb |= 1u << i;
-    for (int i = 0; i < NTOWN; i++) if (towns[i].found) tb |= 1u << i;
-    unsigned pb2 = 0, pb3 = 0, pb4 = 0;
-    for (int i = 0; i < npoi && i < 32; i++) if (pois[i].found) pb |= 1u << i;
-    for (int i = 32; i < npoi && i < 64; i++) if (pois[i].found) pb2 |= 1u << (i - 32);
-    for (int i = 64; i < npoi && i < 96; i++) if (pois[i].found) pb3 |= 1u << (i - 64);
-    for (int i = 96; i < npoi && i < 128; i++) if (pois[i].found) pb4 |= 1u << (i - 96);
-    fprintf(f, "heistbits=%u\ntownbits=%u\npoibits=%u\npoibits2=%u\npoibits3=%u\npoibits4=%u\n", hb, tb, pb, pb2, pb3, pb4);
+    for (int i = 0; i < NTOWN_MW; i++) if (towns[i].found) tb |= 1u << i;
+    for (int i = NTOWN_MW; i < NTOWN; i++) if (towns[i].found) tb2 |= 1u << (i - NTOWN_MW);
+    // the places you've found: the world in memory's from its pois, the other country's as they were left
+    for (int k = 0; k < 4; k++) G.poiBits[worldCountry][k] = 0;
+    for (int i = 0; i < npoi && i < 128; i++) if (pois[i].found) G.poiBits[worldCountry][i >> 5] |= 1u << (i & 31);
+    const unsigned *mb = G.poiBits[0], *ob = G.poiBits[1];
+    fprintf(f, "heistbits=%u\ntownbits=%u\ntownbits2=%u\npoibits=%u\npoibits2=%u\npoibits3=%u\npoibits4=%u\n", hb, tb, tb2, mb[0], mb[1], mb[2], mb[3]);
+    fprintf(f, "opoibits=%u,%u,%u,%u\n", ob[0], ob[1], ob[2], ob[3]);
     fprintf(f, "contracts=%d,%d\n", G.contract[0], G.contract[1]);
     mapline_save(f);
     for (int i = 0; i < MAX_BOUNTY; i++) {
@@ -149,6 +152,16 @@ void save_write(void) {
     snprintf(dst, sizeof dst, "%s", file(slot_name(saveSlot)));
     rename(tmp, dst);
     slot_remember();
+}
+
+int save_peek_country(void) {
+    FILE *f = fopen(file(slot_name(saveSlot)), "r");
+    if (!f) return 0;
+    char line[400];
+    int c = 0;
+    while (fgets(line, sizeof line, f)) if (sscanf(line, "country=%d", &c) == 1) break;
+    fclose(f);
+    return c == 1 ? 1 : 0;
 }
 
 bool save_read(void) {
@@ -224,11 +237,16 @@ bool save_read(void) {
         else if (!strcmp(line, "warwagon")) G.warWagon = iv != 0;
         else if (!strcmp(line, "pardon")) G.pardonLoot = iv;
         else if (!strcmp(line, "heistbits")) { for (int i = 0; i < NHEIST; i++) G.heistDone[i] = (iv >> i) & 1; }
-        else if (!strcmp(line, "townbits")) { for (int i = 0; i < NTOWN; i++) towns[i].found = (iv >> i) & 1; }
-        else if (!strcmp(line, "poibits")) { unsigned u = (unsigned)strtoul(v, NULL, 10); for (int i = 0; i < npoi && i < 32; i++) pois[i].found = (u >> i) & 1; }
-        else if (!strcmp(line, "poibits2")) { unsigned u = (unsigned)strtoul(v, NULL, 10); for (int i = 32; i < npoi && i < 64; i++) pois[i].found = (u >> (i - 32)) & 1; }
-        else if (!strcmp(line, "poibits3")) { unsigned u = (unsigned)strtoul(v, NULL, 10); for (int i = 64; i < npoi && i < 96; i++) pois[i].found = (u >> (i - 64)) & 1; }
-        else if (!strcmp(line, "poibits4")) { unsigned u = (unsigned)strtoul(v, NULL, 10); for (int i = 96; i < npoi && i < 128; i++) pois[i].found = (u >> (i - 96)) & 1; }
+        else if (!strcmp(line, "townbits")) { unsigned u = (unsigned)strtoul(v, NULL, 10); for (int i = 0; i < NTOWN_MW; i++) towns[i].found = (u >> i) & 1; }
+        else if (!strcmp(line, "townbits2")) { unsigned u = (unsigned)strtoul(v, NULL, 10); for (int i = NTOWN_MW; i < NTOWN; i++) towns[i].found = (u >> (i - NTOWN_MW)) & 1; }
+        else if (!strcmp(line, "poibits")) G.poiBits[0][0] = (unsigned)strtoul(v, NULL, 10);
+        else if (!strcmp(line, "poibits2")) G.poiBits[0][1] = (unsigned)strtoul(v, NULL, 10);
+        else if (!strcmp(line, "poibits3")) G.poiBits[0][2] = (unsigned)strtoul(v, NULL, 10);
+        else if (!strcmp(line, "poibits4")) G.poiBits[0][3] = (unsigned)strtoul(v, NULL, 10);
+        else if (!strcmp(line, "opoibits")) sscanf(v, "%u,%u,%u,%u", &G.poiBits[1][0], &G.poiBits[1][1], &G.poiBits[1][2], &G.poiBits[1][3]);
+        else if (!strcmp(line, "country")) G.country = iv == 1 ? 1 : 0;
+        else if (!strcmp(line, "ovseen")) G.ovSeen = iv != 0;
+        else if (!strcmp(line, "ochapter")) G.ochapter = iv;
         else if (!strcmp(line, "bounty")) {
             int i = 0, st = 0, tier = 0, town = 0, poi = 0, story = 0, spr_ = 0, rew = 0;
             float pd = 0;
@@ -251,6 +269,7 @@ bool save_read(void) {
     }
     fclose(f);
     if (!end) return false;
+    for (int i = 0; i < npoi && i < 128; i++) pois[i].found = (G.poiBits[worldCountry][i >> 5] >> (i & 31)) & 1;
     inv_tidy();
     mapline_tidy();
     if (P.viewLvl < 0 || P.viewLvl > P.sightUp) P.viewLvl = P.sightUp;

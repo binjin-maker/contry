@@ -16,6 +16,7 @@ Vector2 coachPt[2][MAX_CPT];
 int coachPtN[2];
 
 int roostGateX, roostGateY;
+int worldCountry;
 
 Town towns[NTOWN] = {
     {"Dry Gulch", TX_GULCH, TY_GULCH, 34, 1, 0}, {"Copperhead", TX_COPPER, TY_COPPER, 34, 2, 0}, {"San Lazaro", TX_LAZARO, TY_LAZARO, 34, 3, 0},
@@ -26,6 +27,11 @@ Town towns[NTOWN] = {
     {"Hellgate", WX(380), 116, 32, 5, 1}, {"Rimrock", 210, WY(300), 34, 4, 0}, {"Coldwater", 120, WY(520), 28, 4, 0},
     // 1.15.0: the Grand Canyon's south rim, its blue-green springs and its north rim lodge, and the dunes' one town
     {"Vermilion", 372, 1728, 34, 5, 0}, {"Havasu Springs", 66, 1070, 26, 5, 0}, {"Kaibab Lodge", 344, 262, 30, 5, 0}, {"Mirage", 1236, 1478, 30, 4, 0},
+    // 1.16.0: Overland Country, through the tunnel at the top of the North
+    {"Tamarack", 620, 2300, 34, 4, 0}, {"Kettle Creek", 240, 1990, 30, 4, 0}, {"Ironwood", 340, 1430, 34, 4, 0}, {"Whitecap", 980, 1500, 40, 5, 0},
+    {"Black Ice", 1170, 990, 32, 5, 1}, {"Fort Ermine", 380, 830, 24, 5, 0}, {"Northstar", 760, 320, 34, 5, 0},
+    {"Snowshoe", 510, 1600, 28, 4, 0}, {"Hoarfrost", 320, 1160, 32, 5, 0}, {"Caribou Crossing", 700, 1060, 32, 5, 0},
+    {"Last Chance", 1000, 615, 40, 5, 0}, {"Coldfoot", 210, 175, 28, 5, 1}, {"Ptarmigan", 950, 2110, 28, 4, 0},
 };
 
 static const struct { const char *name; short x, y; unsigned char kind, tier, story; } POIDEF[] = {
@@ -211,7 +217,7 @@ static int place_building(int kind, int x, int y, int town, int tint, bool peopl
             ter[ty][tx] = d->floor;
             tfl[ty][tx] = (tfl[ty][tx] & TF_TOWN) | TF_INSIDE | TF_KEEP;
             bldAt[ty][tx] = (unsigned short)(nbld + 1);
-            if (ch == '#') { wal[ty][tx] = d->wall + 1; continue; }
+            if (ch == '#') { wal[ty][tx] = d->wall + 1; if (r == d->h - 1 && (BLDWIN[kind] >> c) & 1) tfl[ty][tx] |= TF_WINDOW; continue; }
             if (ch == 'D') { tfl[ty][tx] |= TF_DOOR; if (b->doorX < 0) b->doorX = (short)tx; continue; }
             int pr = prop_for(ch);
             if (pr) { obj[ty][tx] = (unsigned char)pr; continue; }
@@ -376,7 +382,7 @@ static void gen_town(int ti, const int *rowA, int nA, const int *rowB, int nB, i
     street_furniture(ti, x0, x1, cy, by, !t->lawless);
     // houses in a loose ring
     static const int HK[3][3] = {{BK_HOUSEA, BK_HOUSEB, BK_HOUSEC}, {BK_ADOBEA, BK_ADOBEB, BK_ADOBEA}, {BK_CABIN, BK_HOUSEA, BK_CABIN}};
-    int set = ti == TN_LAZARO || ti == TN_CALAVERA || ti == TN_MIRAGE || ti == TN_HAVASU ? 1 : (ti == TN_PERDITION || ti == TN_HOLE || ti == TN_HELLGATE || ti == TN_KAIBAB) ? 2 : 0, placed = 0;
+    int set = ti == TN_LAZARO || ti == TN_CALAVERA || ti == TN_MIRAGE || ti == TN_HAVASU ? 1 : (ti == TN_PERDITION || ti == TN_HOLE || ti == TN_HELLGATE || ti == TN_KAIBAB || ti >= NTOWN_MW) ? 2 : 0, placed = 0;
     for (int tries = 0; tries < 200 && placed < 6; tries++) {
         int k = HK[set][wr() % 3];
         const BldDef *d = &BLD[k];
@@ -405,7 +411,11 @@ static void gen_town(int ti, const int *rowA, int nA, const int *rowB, int nB, i
     // a few more faces (placed without touching the world's dice, so the map stays as it was)
     static const short MORE[NTOWN][4] = {{AT_MAN2, AT_WOMAN1, AT_MAN4, AT_WOMAN3}, {AT_MINER, AT_MAN1, AT_WOMAN2, AT_MINER}, {AT_VAQUERO, AT_SENORA, AT_MAN3, AT_SENORA}, {AT_MAN5, AT_MAN3, AT_MAN1, AT_WOMAN4}, {AT_MAN2, AT_WOMAN1, AT_MAN4, AT_MAN5}, {AT_MAN5, AT_MAN3, AT_VAQUERO, AT_MAN2}, {AT_VAQUERO, AT_SENORA, AT_MAN5, AT_VAQUERO},
                                          {AT_MINER, AT_MAN3, AT_WOMAN2, AT_MAN5}, {AT_RICH, AT_WOMAN1, AT_RICH, AT_WOMAN4}, {AT_MAN1, AT_WOMAN2, AT_MAN2, AT_WOMAN1}, {AT_MAN3, AT_MAN4, AT_MINER, AT_WOMAN3}, {AT_MAN5, AT_MAN3, AT_MINER, AT_MAN2}, {AT_MAN3, AT_WOMAN2, AT_MINER, AT_WOMAN4}, {AT_MAN1, AT_WOMAN3, AT_MAN4, AT_WOMAN2},
-                                         {AT_MINER, AT_RICH, AT_WOMAN2, AT_MAN3}, {AT_MAN1, AT_WOMAN4, AT_MINER, AT_WOMAN1}, {AT_MAN4, AT_MAN3, AT_MINER, AT_WOMAN2}, {AT_VAQUERO, AT_SENORA, AT_MAN5, AT_WOMAN3}};
+                                         {AT_MINER, AT_RICH, AT_WOMAN2, AT_MAN3}, {AT_MAN1, AT_WOMAN4, AT_MINER, AT_WOMAN1}, {AT_MAN4, AT_MAN3, AT_MINER, AT_WOMAN2}, {AT_VAQUERO, AT_SENORA, AT_MAN5, AT_WOMAN3},
+                                         {AT_MAN3, AT_WOMAN1, AT_MINER, AT_WOMAN2}, {AT_MAN1, AT_WOMAN3, AT_MAN4, AT_WOMAN1}, {AT_MINER, AT_MINER, AT_MAN5, AT_WOMAN4}, {AT_RICH, AT_WOMAN2, AT_MAN2, AT_WOMAN1},
+                                         {AT_MAN5, AT_MAN3, AT_MAN2, AT_WOMAN4}, {AT_MAN3, AT_MAN4, AT_WOMAN2, AT_MAN1}, {AT_MINER, AT_MAN3, AT_WOMAN3, AT_RICH},
+                                         {AT_MAN3, AT_WOMAN2, AT_MAN5, AT_WOMAN1}, {AT_MAN4, AT_MAN1, AT_WOMAN3, AT_MAN3}, {AT_MAN2, AT_WOMAN4, AT_MAN5, AT_WOMAN2},
+                                         {AT_MINER, AT_RICH, AT_MINER, AT_WOMAN1}, {AT_MINER, AT_MAN5, AT_MINER, AT_MAN3}, {AT_MAN1, AT_WOMAN2, AT_MAN4, AT_WOMAN3}};
     for (int i = 0; i < 4; i++) {
         unsigned hv = (unsigned)(ti * 7919 + i * 104729 + 12345) * 2654435761u;
         add_spawn(MORE[ti][i], cx - half + (int)((hv >> 8) % (unsigned)(2 * half + 1)), cy + (int)((hv >> 20) % 3), -1, ti, 255, 0, SF_WANDER);
@@ -655,7 +665,7 @@ static float mesa_bias(int x, int y, int e) {
     if (ell(lx, ly, WSC(430), WSC(336), WSC(64), WSC(38)) < 1) b -= 0.7f;
     if (lx < WSC(120) && ly > WSC(250)) b -= 0.5f;
     if (ly > WSC(300) && lx > WSC(220) && lx < WSC(420)) b -= 0.3f;
-    for (int i = 0; i < NTOWN; i++) {
+    for (int i = 0; i < NTOWN_MW; i++) {
         float d = hypotf((float)(x - towns[i].x), (y - towns[i].y) * 1.3f) / (towns[i].r + 8.f);
         if (d < 1) b -= 2; else if (d < 1.5f) b -= (1.5f - d) * 1.2f;
     }
@@ -874,6 +884,11 @@ static void relief_build(void) {
             static const float RK_RED[3] = {178, 104, 76}, RK_STRATA[3] = {190, 102, 66}, RK_GRANITE[3] = {128, 124, 140};
             c = z == Z_GRAND ? RK_STRATA : (z == Z_BAND || z == Z_NORTH) ? RK_GRANITE : RK_RED;
             for (int k = 0; k < 3; k++) pal[cy][cx][k] = c[k];
+            if (worldCountry) {
+                static const float RK_SNOW[3] = {232, 238, 246};
+                float s = clampf((ov_snow(x, y) - 0.25f) / 0.4f, 0, 1);
+                for (int k = 0; k < 3; k++) pal[cy][cx][k] = RK_GRANITE[k] + (RK_SNOW[k] - RK_GRANITE[k]) * s;
+            }
         }
     for (int it = 0; it < 3; it++) {
         for (int cy = 0; cy < CH; cy++)
@@ -907,7 +922,8 @@ static Color rock_col(int x, int y) {
 static void gen_map_texture(void) {
     static const Color TC[T_COUNT] = {{217, 180, 122, 255}, {236, 208, 154, 255}, {203, 162, 122, 255}, {235, 230, 216, 255}, {189, 107, 72, 255}, {176, 164, 96, 255},
                                       {195, 154, 104, 255}, {150, 112, 72, 255}, {63, 149, 181, 255}, {122, 82, 50, 255}, {160, 140, 110, 255}, {140, 136, 130, 255}, {170, 100, 66, 255},
-                                      {143, 162, 87, 255}, {104, 112, 72, 255}, {74, 68, 80, 255}, {168, 164, 156, 255}};
+                                      {143, 162, 87, 255}, {104, 112, 72, 255}, {74, 68, 80, 255}, {168, 164, 156, 255}, {230, 236, 243, 255}, {244, 247, 251, 255},
+                                      {166, 210, 230, 255}, {198, 202, 210, 255}, {150, 148, 160, 255}};
     Image im = GenImageColor(MAP_W, MAP_H, BLACK);
     Color *px = (Color *)im.data;
     for (int y = 0; y < MAP_H; y++)
@@ -932,10 +948,11 @@ static void gen_map_texture(void) {
             else if (tfl[y][x] & TF_RAIL) c = (x & 1) ? rgba(90, 90, 100, 255) : rgba(70, 60, 56, 255);
             else if (obj[y][x] && PROPDEF[obj[y][x]].col == 4) c = rgba(150, 112, 86, 255);
             else if (obj[y][x] >= PR_CACTUS1 && obj[y][x] <= PR_PEAR) c = rgba(120, 160, 90, 255);
-            else if (obj[y][x] == PR_PINE || obj[y][x] == PR_SPRUCE) c = rgba(52, 92, 58, 255);
+            else if (obj[y][x] == PR_PINE || obj[y][x] == PR_SPRUCE || obj[y][x] == PR_BIRCH) c = rgba(52, 92, 58, 255);
+            else if (obj[y][x] == PR_SNOWPINE || obj[y][x] == PR_SNOWSPRUCE) c = rgba(70, 104, 84, 255);
             else if ((x + y) & 1) { c.r = (unsigned char)(c.r * 0.97f); c.g = (unsigned char)(c.g * 0.97f); c.b = (unsigned char)(c.b * 0.97f); }
             // until you have ridden into the Hole, the map shows only a mesa where it stands
-            if (!towns[TN_HOLE].found && wal[y][x] != W_CLIFF && abs(x - towns[TN_HOLE].x) < 40 && y > towns[TN_HOLE].y - 23 && y < towns[TN_HOLE].y + 31 && (tfl[y][x] & TF_TOWN || bldAt[y][x] || hole_inside(x, y)))
+            if (!worldCountry && !towns[TN_HOLE].found && wal[y][x] != W_CLIFF && abs(x - towns[TN_HOLE].x) < 40 && y > towns[TN_HOLE].y - 23 && y < towns[TN_HOLE].y + 31 && (tfl[y][x] & TF_TOWN || bldAt[y][x] || hole_inside(x, y)))
                 c = rgba(178, 104, 76, 255);
             px[y * MAP_W + x] = c;
         }
@@ -975,7 +992,7 @@ static void gen_map_texture(void) {
     }
     if (getenv("DG_MAPDUMP")) {
         for (int i = 0; i < npoi; i++) for (int d = -2; d <= 2; d++) { int x = pois[i].x + d, y = pois[i].y; if (x >= 0 && x < MAP_W) px[y * MAP_W + x] = rgba(255, 0, 255, 255); x = pois[i].x; y = pois[i].y + d; if (y >= 0 && y < MAP_H) px[y * MAP_W + x] = rgba(255, 0, 255, 255); }
-        for (int i = 0; i < NTOWN; i++) for (int d = -3; d <= 3; d++) { px[towns[i].y * MAP_W + towns[i].x + d] = rgba(0, 255, 0, 255); px[(towns[i].y + d) * MAP_W + towns[i].x] = rgba(0, 255, 0, 255); }
+        for (int i = TOWN_LO; i < TOWN_HI; i++) for (int d = -3; d <= 3; d++) { px[towns[i].y * MAP_W + towns[i].x + d] = rgba(0, 255, 0, 255); px[(towns[i].y + d) * MAP_W + towns[i].x] = rgba(0, 255, 0, 255); }
         ExportImage(im, getenv("DG_MAPDUMP"));
     }
     if (mapTex.id) UnloadTexture(mapTex);
@@ -1359,6 +1376,7 @@ static void coach_routes(void) {
 // the North on the far side, and the Back Country past the mountains to the West's west. Everything here is laid
 // after the West is finished, with its own dice, so the West comes out exactly as it always did.
 int zone_of(int x, int y) {
+    if (worldCountry) return ov_zone(x, y);
     if (y >= WEST_Y) return x >= WEST_X ? Z_WEST : Z_BACK;
     if (x < WEST_X) return Z_WILD;
     if (y >= DUNE_Y0 && y < DUNE_Y1 && x >= DUNE_X0) return Z_DUNES;
@@ -1478,7 +1496,7 @@ static float swing(float s, unsigned seed) {
 static float sstep(float t) { t = clampf(t, 0, 1); return t * t * (3 - 2 * t); }
 static float border_calm(float x, float y) {
     float d = 1;
-    for (int i = 0; i < NTOWN; i++) d = fminf(d, (hypotf(x - towns[i].x, y - towns[i].y) - towns[i].r - 18) / 55);
+    for (int i = 0; i < NTOWN_MW; i++) d = fminf(d, (hypotf(x - towns[i].x, y - towns[i].y) - towns[i].r - 18) / 55);
     for (int i = 0; i < NPOIDEF; i++) d = fminf(d, (hypotf(x - POIDEF[i].x, y - POIDEF[i].y) - 18) / 40);
     for (int i = 0; i < NPOIDEF2; i++) d = fminf(d, (hypotf(x - POIDEF2[i].x, y - POIDEF2[i].y) - 18) / 40);
     const Town *rr = &towns[TN_RUNNERS];
@@ -1546,7 +1564,7 @@ void borders_debug(void) {
     for (int x = 0; x < MAP_W; x += 32) fprintf(stderr, " %.1f", border_calm((float)x, WEST_Y));
     fprintf(stderr, "\n");
 }
-int zone_land(int x, int y) { int e; return tzone(x < 0 ? 0 : x >= MAP_W ? MAP_W - 1 : x, y < 0 ? 0 : y >= MAP_H ? MAP_H - 1 : y, &e); }
+int zone_land(int x, int y) { int e; if (worldCountry) return ov_zone(x, y); return tzone(x < 0 ? 0 : x >= MAP_W ? MAP_W - 1 : x, y < 0 ? 0 : y >= MAP_H ? MAP_H - 1 : y, &e); }
 
 static Vector2 runnersGate;   // the canyon line's south end, just inside the canyon mouth
 static Vector2 caveIn, caveOut;   // Goldmine Pass: the mine mouth in the West, and the way out into the North
@@ -1647,7 +1665,7 @@ static void expansion_layout(void) {
 // what the land does where the zones meet: towns and landmarks get open ground around them
 static float zone_bias(int x, int y) {
     float b = 0;
-    for (int i = TN_RUNNERS; i < NTOWN; i++) {
+    for (int i = TN_RUNNERS; i < NTOWN_MW; i++) {
         float d = hypotf((float)(x - towns[i].x), (y - towns[i].y) * 1.3f) / (towns[i].r + 10.f);
         if (d < 1) b -= 2; else if (d < 1.6f) b -= (1.6f - d) * 1.2f;
     }
@@ -2227,7 +2245,7 @@ static Vector2 road_spot(Vector2 p) {
             if (!inb(x, y) || zone_of(x, y) != z || wal[y][x] || ter[y][x] == T_WATER || bldAt[y][x] || (tfl[y][x] & TF_TOWN)) continue;
             bool ok = rail_dist((float)x, (float)y) >= 7;
             for (int i = 0; i < npoi && ok; i++) if (hypotf(pois[i].x - x, pois[i].y - y) < 26) ok = false;
-            for (int i = 0; i < NTOWN && ok; i++) if (hypotf(towns[i].x - x, (towns[i].y - y) * 1.3f) < towns[i].r + 12) ok = false;
+            for (int i = 0; i < NTOWN_MW && ok; i++) if (hypotf(towns[i].x - x, (towns[i].y - y) * 1.3f) < towns[i].r + 12) ok = false;
             if (ok) return (Vector2){(float)x, (float)y};
         }
     return p;
@@ -2755,11 +2773,14 @@ static void gen_west(void) {
 // screen can show how far along it is in between.
 #define WG_BAND 128
 static int wgStage, wgRow;
-void world_gen_begin(void) { wgStage = 0; wgRow = 0; worldReady = false; }
+void world_gen_begin(void) { wgStage = 0; wgRow = 0; worldReady = false; worldCountry = G.country; }
+static float ov_gen_step(const char **next);
+static void mw_tunnel(void);
 // does the next slice; says how far along the whole job is (1 when it's done) and what comes next
 float world_gen_step(const char **next) {
+    if (worldCountry) return ov_gen_step(next);
     static const char *LBL[] = {"Surveying the country", "Raising the mesas", "Cutting the canyons", "Building the towns", "Opening the North and the Back Country",
-                                "Laying the railroad", "Shading the mountains", "Drawing the map", "Seeding the ore veins", "Saddling up"};
+                                "Laying the railroad", "Seeding the ore veins", "Shading the mountains", "Drawing the map", "Saddling up"};
     static const float AT[] = {0.01f, 0.63f, 0.66f, 0.68f, 0.79f, 0.80f, 0.83f, 0.86f, 1.0f};
     switch (wgStage) {
     case 0:
@@ -2781,9 +2802,9 @@ float world_gen_step(const char **next) {
     case 3: gen_west(); break;
     case 4: gen_expansion(); break;
     case 5: rail_build(); coach_routes(); road_routes(); caravans_init(); worldReady = true; break;
-    case 6: relief_build(); break;
-    case 7: gen_map_texture(); break;
-    case 8: resources_place(); break;
+    case 6: resources_place(); break;
+    case 7: mw_tunnel(); relief_build(); break;
+    case 8: gen_map_texture(); break;
     default: if (next) *next = LBL[9]; return 1;
     }
     float done = AT[wgStage];
@@ -2797,16 +2818,16 @@ void world_gen(void) {
 }
 
 int town_at(Vector2 p) {
-    if (p.y / TILE > RAIL_Y + 1 && p.x / TILE > WX(WSC(318)) && p.x / TILE < WX(WSC(420)) && p.y / TILE < WY(WSC(180))) return fabsf(p.x / TILE - towns[TN_HOLE].x) < towns[TN_HOLE].r && fabsf(p.y / TILE - towns[TN_HOLE].y - 3) < towns[TN_HOLE].r * 0.72f ? TN_HOLE : -1;   // south of the tracks is the Hole's country, not Copperhead's
-    for (int i = 0; i < NTOWN; i++)
+    if (!worldCountry && p.y / TILE > RAIL_Y + 1 && p.x / TILE > WX(WSC(318)) && p.x / TILE < WX(WSC(420)) && p.y / TILE < WY(WSC(180))) return fabsf(p.x / TILE - towns[TN_HOLE].x) < towns[TN_HOLE].r && fabsf(p.y / TILE - towns[TN_HOLE].y - 3) < towns[TN_HOLE].r * 0.72f ? TN_HOLE : -1;   // south of the tracks is the Hole's country, not Copperhead's
+    for (int i = TOWN_LO; i < TOWN_HI; i++)
         if (fabsf(p.x / TILE - towns[i].x) < towns[i].r && fabsf(p.y / TILE - towns[i].y - 3) < towns[i].r * 0.72f) return i;
     return -1;
 }
 
 int nearest_town(Vector2 p, bool lawful) {
-    int best = 0;
+    int best = TOWN_LO;
     float bd = 1e9f;
-    for (int i = 0; i < NTOWN; i++) {
+    for (int i = TOWN_LO; i < TOWN_HI; i++) {
         if (lawful && towns[i].lawless) continue;
         float d = hypotf(p.x / TILE - towns[i].x, p.y / TILE - towns[i].y);
         if (d < bd) { bd = d; best = i; }
@@ -2814,9 +2835,11 @@ int nearest_town(Vector2 p, bool lawful) {
     return best;
 }
 
+static int ov_region(Vector2 p);
 static int region_of(Vector2 p) {
     static signed char rz[NREG];
     static bool rzSet;
+    if (worldCountry) return ov_region(p);
     if (!rzSet) { for (int i = 0; i < NREG; i++) rz[i] = (signed char)zone_of(REG[i].x, REG[i].y); rzSet = true; }
     int z = zone_of((int)(p.x / TILE), (int)(p.y / TILE));
     bool newCountry = z == Z_GRAND || z == Z_DUNES;
@@ -2830,9 +2853,9 @@ static int region_of(Vector2 p) {
     }
     return best;
 }
-int region_tier(Vector2 p) { return REG[region_of(p)].tier; }
+int region_tier(Vector2 p);
 int region_index(Vector2 p) { return region_of(p); }
-const char *region_name(Vector2 p) { return REG[region_of(p)].name; }
+const char *region_name(Vector2 p);
 
 int road_point_near(Vector2 p, float mind, float maxd) {
     int best = -1, n = 0;
@@ -2845,3 +2868,8 @@ int road_point_near(Vector2 p, float mind, float maxd) {
     }
     return best;
 }
+
+#include "overland.inc"
+
+int region_tier(Vector2 p) { return worldCountry ? OVREG[ov_region(p)].tier : REG[region_of(p)].tier; }
+const char *region_name(Vector2 p) { return worldCountry ? OVREG[ov_region(p)].name : REG[region_of(p)].name; }

@@ -15,7 +15,8 @@ static Occ occ[MAX_OCC];
 static int nocc;
 static unsigned char used[SG_H][SG_W];
 
-static inline bool tall(int tx, int ty) { return thigh(tx, ty); }
+// a window lets the eye through, both ways
+static inline bool tall(int tx, int ty) { return thigh(tx, ty) && !(tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H && (tfl[ty][tx] & TF_WINDOW)); }
 
 // walk the tiles the segment crosses; the last tile (where the target stands) doesn't count
 static bool clear_to(Vector2 q) {
@@ -46,6 +47,8 @@ bool sight_point(Vector2 q) {
 }
 
 bool sight_body(Vector2 p, float hw) {
+    float wv = weather_vis();   // nobody shows through a blizzard past arm's length or so
+    if (wv < 5000 && vdist(p, P.pos) > wv && G.state == ST_PLAY) return false;
     if (!sightOn) return true;
     if (vdist(p, L) < 12) return true;
     return clear_to((Vector2){p.x, p.y - 2}) || clear_to((Vector2){p.x - hw, p.y - 2}) || clear_to((Vector2){p.x + hw, p.y - 2});

@@ -160,6 +160,19 @@ int item_price(int item, int town) {
         {1.25f, 1.20f, 1.30f, 1.20f, 1.0f},  // Havasu Springs, at the bottom of the canyon
         {1.15f, 0.95f, 0.80f, 1.05f, 1.0f},  // Kaibab Lodge has the forest at its back door
         {1.10f, 1.15f, 1.35f, 1.00f, 1.0f},  // Mirage, in the sand
+        {1.10f, 1.00f, 0.75f, 1.05f, 1.0f},  // Tamarack has the woods
+        {1.05f, 1.00f, 1.00f, 0.95f, 1.0f},  // Kettle Creek
+        {1.10f, 0.80f, 1.10f, 1.05f, 1.0f},  // Ironwood digs its own
+        {1.15f, 1.10f, 1.15f, 1.15f, 1.0f},  // Whitecap pays city prices
+        {0.85f, 1.10f, 0.90f, 0.95f, 1.0f},  // Black Ice
+        {1.25f, 0.95f, 1.30f, 1.10f, 1.0f},  // the fort buys hides and firewood
+        {1.35f, 1.20f, 1.40f, 1.25f, 1.0f},  // Northstar: everything comes up on a sled
+        {0.80f, 1.15f, 1.00f, 1.10f, 1.0f},  // Snowshoe: trappers by the dozen
+        {1.10f, 1.05f, 0.75f, 1.10f, 1.0f},  // Hoarfrost cuts the timber
+        {0.90f, 1.05f, 1.10f, 1.00f, 1.0f},  // Caribou Crossing
+        {1.30f, 0.85f, 1.35f, 1.35f, 1.2f},  // Last Chance: boomtown prices
+        {0.95f, 0.85f, 1.25f, 1.30f, 1.1f},  // Coldfoot
+        {1.05f, 1.10f, 1.00f, 0.90f, 1.0f},  // Ptarmigan feeds the road
     };
     float m = town >= 0 && town < NTOWN ? MUL[town][ITEM[item].kind] : 1;
     int p = (int)roundf(ITEM[item].value * m);
@@ -560,7 +573,7 @@ void resources_place(void) {
     static int rq[MAP_W * MAP_H];
     memset(reach, 0, sizeof reach);
     {
-        int qh = 0, qt = 0, sx = towns[0].x, sy = towns[0].y + 1;
+        int qh = 0, qt = 0, sx = towns[TOWN_LO].x, sy = towns[TOWN_LO].y + 1;
         reach[sy][sx] = 1; rq[qt++] = sy * MAP_W + sx;
         while (qh < qt) {
             int cx = rq[qh] % MAP_W, cy = rq[qh] / MAP_W; qh++;
@@ -593,6 +606,10 @@ void resources_place(void) {
             unsigned h = rhash((unsigned)x * 73856093u ^ (unsigned)y * 19349663u ^ 0x0e5a11u);
             int reg = region_index((Vector2){x * TILE + 8.f, y * TILE + 8.f});
             int dens = DENS[reg];
+            // Overland: coal and iron in the green hills, more and richer the further into the winter
+            static const unsigned char OVMIX[4][5] = {{45, 10, 40, 5, 0}, {30, 15, 35, 15, 5}, {15, 15, 25, 30, 15}, {5, 10, 20, 35, 30}};
+            int oz = worldCountry ? ov_zone(x, y) - Z_GREEN : 0;
+            if (worldCountry) dens = 10 + oz * 5;
             // rock country and the foot of a cliff are where it shows
             bool rocky = ter[y][x] == T_ROCK || ter[y][x] == T_HARD;
             for (int dy = -2; dy <= 2 && !rocky; dy++) for (int dx = -2; dx <= 2; dx++) {
@@ -606,7 +623,8 @@ void resources_place(void) {
             for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) nb += !nav_pass(x + dx, y + dy);
             if (nb > 3) continue;
             int r = (int)((h >> 14) % 100), k = 0;
-            while (k < 4 && r >= MIX[reg][k]) { r -= MIX[reg][k]; k++; }
+            const unsigned char *mix = worldCountry ? OVMIX[oz] : MIX[reg];
+            while (k < 4 && r >= mix[k]) { r -= mix[k]; k++; }
             obj[y][x] = (unsigned char)(PR_ORE_COAL + k);
             ost[y][x] = 0;
             placed++;
@@ -656,8 +674,26 @@ void wild_update(float dt) {
     int tx = (int)(c.x / TILE), ty = (int)(c.y / TILE);
     if (!ground_free(tx, ty) || on_screen(c, 60) || ter[ty][tx] == T_CAVE) return;
     for (int i = 0; i < npoi; i++) if (hypotf(pois[i].x - tx, pois[i].y - ty) < 26 && pois[i].kind != PO_REST && pois[i].kind != PO_OASIS && pois[i].kind != PO_HORSES) return;
-    for (int i = 0; i < NTOWN; i++) if (hypotf(towns[i].x - tx, towns[i].y - ty) < towns[i].r + 14) return;
+    for (int i = TOWN_LO; i < TOWN_HI; i++) if (hypotf(towns[i].x - tx, towns[i].y - ty) < towns[i].r + 14) return;
     int reg = region_index(c);
+    if (worldCountry) {   // Overland: hares and boar down in the woods, wolf packs and bears up in the snow
+        int z = ov_zone(tx, ty);
+        static const short OT[4][4] = {{AT_RABBIT, AT_BOAR, AT_RABBIT, AT_BEAR}, {AT_RABBIT, AT_WOLF, AT_BOAR, AT_BEAR}, {AT_RABBIT, AT_WOLF, AT_WOLF, AT_BEAR}, {AT_WOLF, AT_WOLF, AT_BEAR, AT_RABBIT}};
+        int type = OT[z - Z_GREEN][rand() % 4];
+        int n = type == AT_WOLF ? irange(3, 5) : type == AT_BOAR ? irange(1, 3) : type == AT_RABBIT ? irange(1, 2) : 1;
+        static unsigned char bunchO;
+        bunchO = (unsigned char)(bunchO % 250 + 1);
+        for (int j = 0; j < n; j++) {
+            Vector2 p = find_free((Vector2){c.x + frange(-46, 46), c.y + frange(-34, 34)}, 40);
+            if (on_screen(p, 30) || !ground_free((int)(p.x / TILE), (int)(p.y / TILE))) continue;
+            int ai = actor_spawn(type, p);
+            if (ai < 0) return;
+            Actor *a = &act[ai];
+            a->wild = bunchO; a->home = p; a->seed = (unsigned)rand(); a->face = rand() & 1 ? 1 : -1;
+            a->state = AS_IDLE; a->stT = frange(0.5f, 4);
+        }
+        return;
+    }
     // rabbit pronghorn boar bison bear, out of 100
     static const unsigned char MIX[NREG][5] = {
         {34, 38, 12, 16, 0}, {26, 36, 8, 30, 0}, {34, 36, 14, 12, 4}, {26, 28, 20, 4, 22}, {50, 14, 34, 0, 2},

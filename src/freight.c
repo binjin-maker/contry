@@ -92,7 +92,7 @@ static bool has_store(int t) {
 int freight_offers(int town, int *dest, int *n, int *goods, int *pay, int max) {
     if (town < 0 || town >= NTOWN || towns[town].lawless) return 0;
     int cand[NTOWN], nc = 0;
-    for (int t = 0; t < NTOWN; t++) {
+    for (int t = TOWN_LO; t < TOWN_HI; t++) {
         if (t == town || towns[t].lawless || !has_store(t)) continue;
         float d = hypotf((float)(towns[t].x - towns[town].x), (float)(towns[t].y - towns[town].y));
         if (d >= 90 && d <= 1150) cand[nc++] = t;
