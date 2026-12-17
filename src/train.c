@@ -1580,6 +1580,7 @@ void train_crack_vault(void) {
 }
 
 const char *gold_hud(void) {
+    if (worldCountry) return NULL;   // the gold train is Meerwood's business
     if (trains[2].on) {
         Train *g = &trains[2];
         if (g->u < 0) return "THE GOLD RUSH SPECIAL - coming out of the west tunnel";

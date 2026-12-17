@@ -701,6 +701,17 @@ static void say_work(void) {
     unsigned h = hash32(a->seed + (unsigned)(G.day * 11) + (unsigned)TK.asked * 13u);
     char b[260];
     bool bad = a->faction == FA_OUTLAW || outlaw_town(a->town);
+    if (worldCountry && bad && a->faction != FA_LAW) {
+        static const char *OVHINT[] = {
+            "The Whitecap bank ships its gold out by sled. Sleds tip over, and the drivers can't shoot in mittens.",
+            "Last Chance's big bank holds the dust from every creek in the hills. Two vaults. Bring dynamite.",
+            "Hoarfrost's bank keeps the loggers' pay. Payday's when the safe is full.",
+            "Tamarack's bank is the first one out of the tunnel. Nobody up here expects a thing.",
+            "The stores out here keep their cash in a coffee tin under the counter. Show a gun and they'll hand it over.",
+        };
+        set_line(PICK(OVHINT, h >> 3));
+        return;
+    }
     if (bad && a->faction != FA_LAW) {
         static const char *HINT[NHEIST] = {
             "The Dry Gulch store keeps a fat till and a nervous keeper. Point a gun at him and he'll fill your hat.",
@@ -735,7 +746,18 @@ static void say_work(void) {
     }
     if (a->faction == FA_LAW) {
         static const char *LW[] = {"Every sheriff's office keeps a board. Take a poster, bring the face. Alive pays full, dead pays half.", "The big money's on the Vultures. Crane's men. Nobody else has the nerve."};
-        set_line(PICK(LW, h >> 2)); return;
+        static const char *OLW[] = {"Every sheriff's office keeps a board. Take a poster, bring the face. Alive pays full, dead pays half.", "The big money up here's on the White Wolves. Nobody else has the nerve."};
+        set_line(worldCountry ? PICK(OLW, h >> 2) : PICK(LW, h >> 2)); return;
+    }
+    if (worldCountry) {
+        static const char *OJOBS[] = {
+            "The store buys furs and meat. Wolf, fox, bear. A good trapper eats well all winter.",
+            "Ore pays, if you've a pickaxe and a strong back. The hills up here are full of it.",
+            "Firewood sells everywhere up here. Nobody ever has enough. An axe pays for itself the first afternoon.",
+            "Haul tied men in a cart, four at a time, and the sheriff pays for each. Saves a lot of cold riding.",
+        };
+        set_line(PICK(OJOBS, h >> 4));
+        return;
     }
     static const char *JOBS[] = {
         "The store buys hides, meat and bones. If you can shoot straight, the prairie's full of money.",

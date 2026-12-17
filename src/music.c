@@ -65,6 +65,27 @@ static const CueDef CUE[CUE_COUNT] = {
     [CUE_BOSS] = {"boss", {MU_BOSS1, MU_BOSS2, NO}, 2, 0, 0.3f, 0.3f},
     [CUE_FINAL] = {"colonel crane", {MU_FINAL, MU_BOSS2, NO}, 2, 0, 0.3f, 0.3f},
     [CUE_DUEL] = {"duel", {MU_DUEL, NO, NO}, 2, 0, 0.5f, 0.5f},
+    // 1.16.1: up through the tunnel, the winter's own
+    [CUE_OV_VALE] = {"overland valleys", {MU_W_VALE1, MU_W_VALE2, MU_W_VALE3}, 0, 0, 4, 9},
+    [CUE_OV_TAIGA] = {"snowy pines", {MU_W_TAIGA1, MU_W_TAIGA2, MU_W_TAIGA3}, 0, 0, 4, 9},
+    [CUE_OV_SNOW] = {"snowfields", {MU_W_SNOW1, MU_W_SNOW2, MU_W_SNOW3}, 0, 0, 5, 10},
+    [CUE_OV_ICE] = {"icefields", {MU_W_ICE1, MU_W_ICE2, MU_W_ICE3}, 0, 0, 5, 11},
+    [CUE_OV_NIGHT] = {"winter night", {MU_W_N1, MU_W_N2, MU_W_N3}, 0, 0, 6, 13},
+    [CUE_OV_STORM] = {"blizzard", {MU_W_STORM1, MU_W_STORM2, MU_W_STORM3}, 0, 0, 2, 5},
+    [CUE_OV_TOWN] = {"snow town", {MU_W_TOWN1, MU_W_TOWN2, MU_W_TOWN3}, 1, 0, 2, 4},
+    [CUE_OV_TOWNBIG] = {"winter town", {MU_W_BIG1, MU_W_BIG2, NO}, 1, 0, 2, 4},
+    [CUE_OV_BOOM] = {"last chance", {MU_W_BOOM1, MU_W_BOOM2, MU_W_BOOM3}, 1, 0, 2, 4},
+    [CUE_OV_LAWLESS] = {"lawless north", {MU_W_LAWL1, MU_W_LAWL2, NO}, 1, 0, 2, 4},
+    [CUE_OV_FORT] = {"fort ermine", {MU_W_FORT1, MU_W_FORT2, NO}, 1, 0, 3, 6},
+    [CUE_OV_SALOON] = {"north saloon", {MU_W_SAL1, MU_W_SAL2, MU_W_SAL3}, 1, 0, 1.5f, 3},
+    [CUE_OV_SALOON_P] = {"rough saloon", {MU_W_SALP1, MU_W_SALP2, NO}, 1, 0, 1.5f, 3},
+    [CUE_OV_CHURCH] = {"snow church", {MU_W_CHURCH1, MU_W_CHURCH2, NO}, 1, 0, 3, 6},
+    [CUE_OV_CAMP] = {"cabin fire", {MU_W_CAMP1, MU_W_CAMP2, MU_W_CAMP3}, 1, 0, 0, 0},
+    [CUE_OV_GHOST] = {"frozen ghosts", {MU_W_GHOST1, MU_W_GHOST2, MU_W_GHOST3}, 1, 0, 4, 8},
+    [CUE_OV_OUTLAW] = {"wolves' camp", {MU_W_OUTLAW1, MU_W_OUTLAW2, NO}, 1, 0, 3, 6},
+    [CUE_OV_FIGHT] = {"winter fight", {MU_W_FIGHT1, MU_W_FIGHT2, NO}, 2, 0, 0.3f, 0.3f},
+    [CUE_OV_WANTED] = {"winter wanted", {MU_W_WANT1, MU_W_WANT2, NO}, 2, 0, 0.3f, 0.3f},
+    [CUE_OV_HUNTED] = {"winter hunted", {MU_W_HUNT1, MU_W_HUNT2, NO}, 2, 0, 0.3f, 0.3f},
 };
 
 static Music mus[MU_COUNT];
@@ -180,11 +201,15 @@ static int place_cue(void) {
     static int inPoi = -1;
     if (P.inside && P.curBld >= 0 && P.curBld < nbld) {
         const Building *b = &bld[P.curBld];
+        bool law = !(b->town < NTOWN && towns[b->town].lawless);
+        if (worldCountry && b->kind == BK_CHURCH) return CUE_OV_CHURCH;
+        if (worldCountry && b->role == RO_SALOON) return law ? CUE_OV_SALOON : CUE_OV_SALOON_P;
         if (b->kind == BK_CHURCH) return b->town < NTOWN ? CUE_CHURCH : CUE_MISSION;
-        if (b->role == RO_SALOON) return b->kind == BK_CANTINA ? CUE_CANTINA : b->town < NTOWN && towns[b->town].lawless ? CUE_SALOON_P : CUE_SALOON;
+        if (b->role == RO_SALOON) return b->kind == BK_CANTINA ? CUE_CANTINA : !law ? CUE_SALOON_P : CUE_SALOON;
     }
-    if (G.state == ST_PLAY && ui_resting()) return CUE_CAMP;
-    if (P.campOn && vdist(P.pos, P.camp) < 64) return CUE_CAMP;
+    int campC = worldCountry ? CUE_OV_CAMP : CUE_CAMP;
+    if (G.state == ST_PLAY && ui_resting()) return campC;
+    if (P.campOn && vdist(P.pos, P.camp) < 64) return campC;
     static const float RAD[] = {[PO_CAMP] = 20, [PO_BIGCAMP] = 24, [PO_RANCH] = 17, [PO_GHOST] = 24, [PO_MISSION] = 25, [PO_DEPOT] = 22, [PO_MINE] = 22, [PO_SALT] = 24, [PO_OASIS] = 13, [PO_ROOST] = 32, [PO_REST] = 9, [PO_HORSES] = 18, [PO_CAVE] = 10, [PO_HIDEOUT] = 18, [PO_RUINS] = 20, [PO_LOOKOUT] = 10};
     int best = -1;
     float bd = 1e9f;
@@ -196,7 +221,13 @@ static int place_cue(void) {
     if (best >= 0) {
         const Poi *p = &pois[best];
         Vector2 c = {p->x * TILE + 8.f, p->y * TILE + 8.f};
-        switch (p->kind) {
+        if (worldCountry) switch (p->kind) {
+            case PO_GHOST: return CUE_OV_GHOST;
+            case PO_REST: return CUE_OV_CAMP;
+            case PO_RANCH: case PO_HORSES: break;
+            default: if (hostiles_near(c, (RAD[p->kind] + 2) * TILE)) return CUE_OV_OUTLAW; break;
+        }
+        else switch (p->kind) {
         case PO_GHOST: return CUE_GHOST;
         case PO_MISSION: return CUE_MISSION;
         case PO_OASIS: return CUE_OASIS;
@@ -211,15 +242,22 @@ static int place_cue(void) {
         static const int TC[NTOWN] = {[TN_GULCH] = CUE_T_DRY, [TN_COPPER] = CUE_T_COP, [TN_LAZARO] = CUE_T_SAN, [TN_PERDITION] = CUE_T_PER, [TN_FORT] = CUE_T_FORT, [TN_HOLE] = CUE_T_PER, [TN_CALAVERA] = CUE_T_SAN,
                                       [TN_RUNNERS] = CUE_T_DRY, [TN_BONANZA] = CUE_T_COP, [TN_ELK] = CUE_T_DRY, [TN_TIMBER] = CUE_T_FORT, [TN_HELLGATE] = CUE_T_PER, [TN_RIMROCK] = CUE_T_SAN, [TN_COLDWATER] = CUE_T_DRY,
                                       [TN_VERMILION] = CUE_T_FORT, [TN_HAVASU] = CUE_T_SAN, [TN_KAIBAB] = CUE_T_FORT, [TN_MIRAGE] = CUE_T_PER,
-                                      [TN_TAMARACK] = CUE_T_DRY, [TN_KETTLE] = CUE_T_DRY, [TN_IRONWOOD] = CUE_T_COP, [TN_WHITECAP] = CUE_T_COP, [TN_BLACKICE] = CUE_T_PER,
-                                      [TN_ERMINE] = CUE_T_FORT, [TN_NORTHSTAR] = CUE_T_FORT, [TN_SNOWSHOE] = CUE_T_DRY, [TN_HOARFROST] = CUE_T_COP, [TN_CARIBOU] = CUE_T_DRY,
-                                      [TN_LASTCHANCE] = CUE_T_SAN, [TN_COLDFOOT] = CUE_T_PER, [TN_PTARMIGAN] = CUE_T_DRY};
+                                      [TN_TAMARACK] = CUE_OV_TOWN, [TN_KETTLE] = CUE_OV_TOWN, [TN_IRONWOOD] = CUE_OV_TOWNBIG, [TN_WHITECAP] = CUE_OV_TOWNBIG, [TN_BLACKICE] = CUE_OV_LAWLESS,
+                                      [TN_ERMINE] = CUE_OV_FORT, [TN_NORTHSTAR] = CUE_OV_FORT, [TN_SNOWSHOE] = CUE_OV_TOWN, [TN_HOARFROST] = CUE_OV_TOWNBIG, [TN_CARIBOU] = CUE_OV_TOWN,
+                                      [TN_LASTCHANCE] = CUE_OV_BOOM, [TN_COLDFOOT] = CUE_OV_LAWLESS, [TN_PTARMIGAN] = CUE_OV_TOWN};
         return TC[G.curTown];
     }
     return -1;
 }
 
 static int country_cue(void) {
+    if (worldCountry) {
+        // the winter: storms over everything, then by night, then by how far north
+        if (weather_storm() > 0.5f) return CUE_OV_STORM;
+        if (G.clock < 5.5f || G.clock > 19.5f) return CUE_OV_NIGHT;
+        int z = ov_zone((int)(P.pos.x / TILE), (int)(P.pos.y / TILE));
+        return z == Z_GREEN ? CUE_OV_VALE : z == Z_TAIGA ? CUE_OV_TAIGA : z == Z_SNOW ? CUE_OV_SNOW : CUE_OV_ICE;
+    }
     static const int RC[NREG] = {CUE_FRONTIER, CUE_FRONTIER, CUE_FRONTIER, CUE_HILLS, CUE_DESERT, CUE_SOUTH, CUE_HILLS, CUE_DESERT, CUE_BADLANDS, CUE_MESA, CUE_SOUTH,
                                  CUE_DESERT, CUE_DESERT, CUE_DESERT, CUE_NIGHT, CUE_FRONTIER, CUE_FRONTIER, CUE_HILLS, CUE_BADLANDS, CUE_HILLS, CUE_MESA, CUE_FRONTIER, CUE_MESA,
                                  CUE_HILLS, CUE_MESA, CUE_MESA, CUE_BADLANDS, CUE_SOUTH, CUE_BADLANDS, CUE_MESA, CUE_MESA, CUE_BADLANDS, CUE_DESERT, CUE_DESERT};
@@ -242,8 +280,8 @@ static int want_cue(int *variant) {
         *variant = G.bossType < 0 ? 1 : (G.bossType - AT_PETE) & 1;
         return CUE_BOSS;
     }
-    if (G.heat > 0) return G.heat >= 4 ? CUE_HUNTED : CUE_WANTED;
-    if (G.combatT > 0) return CUE_FIGHT;
+    if (G.heat > 0) return G.heat >= 4 ? (worldCountry ? CUE_OV_HUNTED : CUE_HUNTED) : (worldCountry ? CUE_OV_WANTED : CUE_WANTED);
+    if (G.combatT > 0) return worldCountry ? CUE_OV_FIGHT : CUE_FIGHT;
     if (P.holdupTgt >= 0) return CUE_HEIST;
     if (P.masked && P.inside && P.curBld >= 0 && P.curBld < nbld && bld[P.curBld].role == RO_BANK) return CUE_HEIST;
     if (sticky >= 0) return sticky;
@@ -273,7 +311,7 @@ void music_think(float dt) {
     int wc = CUE[want].cls, cc = curCue >= 0 ? CUE[curCue].cls : 1;
     if (wc == 2) {
         // trouble cuts in at once; a plain fight only takes over from bigger trouble once that has really passed
-        if (cc != 2 || want != CUE_FIGHT || wantT > 3.5f) cue_start(want, variant, 0.5f, 0.25f);
+        if (cc != 2 || (want != CUE_FIGHT && want != CUE_OV_FIGHT) || wantT > 3.5f) cue_start(want, variant, 0.5f, 0.25f);
     }
     else if (cc == 2) { if (wantT > 0.8f) cue_start(want, variant, 2.4f, 2.2f); }
     else if (wc == 1 || cc == 1) { if (wantT > 1.1f || curCue < 0) cue_start(want, variant, 1.5f, 1.2f); }
@@ -322,5 +360,6 @@ void music_update(float dt) {
 }
 
 void music_debug(char *out, int n) {
-    snprintf(out, n, "cue %s track %s vol %.2f gap %.1f sting %s", music_cue_name(), curTr >= 0 ? TR[curTr].title : "-", curTr >= 0 ? musVol[curTr] : 0.f, gapT > 1e8f ? -1.f : gapT, sting >= 0 && musOn[sting] ? TR[sting].title : "-");
+    int v, w = want_cue(&v);
+    snprintf(out, n, "want %s cue %s track %s vol %.2f gap %.1f sting %s", CUE[w].name, music_cue_name(), curTr >= 0 ? TR[curTr].title : "-", curTr >= 0 ? musVol[curTr] : 0.f, gapT > 1e8f ? -1.f : gapT, sting >= 0 && musOn[sting] ? TR[sting].title : "-");
 }

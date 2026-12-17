@@ -93,7 +93,7 @@ Rename `Drygulch.ex_` to `Drygulch.exe` after downloading, then run it. It check
 - **Map lines.** Hold the right mouse button on the big map and drag to draw a red line: a road you mean to take, a trail you followed, a boundary. It shows on the big map, on the minimap and on the ground itself. Hover over a line and press X to rub it out. Lines are saved with your game.
 - **Your jobs.** The journal beside the big map lists every job you have: the story, your posters and contracts, a fare, a freight load, each with a box. Click a box to uncheck it and that job keeps out of the way: no line at the bottom of the screen, no arrow, no marker on the maps. Click again to bring it back. The sheriff will still tell you what's next if you ask.
 - **Duels.** Call out the house gunslinger in any saloon and the two of you step out into the street. Rest your cursor on them, keep your finger off the button until the bell rings and DRAW flashes, then click. One nervous early click is forgiven; the second gets you shot.
-- **Music.** Every region, town, saloon and landmark has its own tune, and so does trouble: gunfights, the law on your tail, hold-ups, duels and each boss.
+- **Music.** Every region, town, saloon and landmark has its own tune, and so does trouble: gunfights, the law on your tail, hold-ups, duels and each boss. Overland has a winter soundtrack of its own, nearly as big as Meerwood's: its valleys, pines, snowfields and icefields each have their own tunes, and so do its nights, its blizzards, its towns, saloons and camps, and its fights.
 - **Dynamite** thrown in through a doorway lands inside the building, under its roof.
 - **Nobody's as good as new.** People you've robbed, knocked down, tied up or run off stay gone for a day after you leave, the dead stay gone for days, and a horse or motor you steal (or wreck) from outside a saloon, hotel, bank or motor works isn't replaced for two days.
 - **Dying** costs a tenth of what you're carrying (and the price on your head, if there is one) and wakes you at the nearest doctor. Money in the bank is safe.
@@ -211,9 +211,9 @@ which only the outlaw towns sell. The pipe guns are homemade and cheap, and now 
 
 ## Soundtrack
 
-52 tracks, each tied to a place or a situation. Open country and night rotate through small pools with a pause between tunes; fights, chases and bosses cut in at once and hand back to whatever was playing. The pause menu shows what is playing, and the title menu has a credits page.
+103 tracks, each tied to a place or a situation. Overland has a winter soundtrack of its own, 51 of them: celesta, sleigh bells, music boxes, fiddles and slow strings for its valleys, pines, snowfields, icefields, nights and blizzards, its towns, saloons and camps, and its fights. Open country and night rotate through small pools with a pause between tunes; fights, chases and bosses cut in at once and hand back to whatever was playing. The pause menu shows what is playing, and the title menu has a credits page.
 
-Everything is free to share: Creative Commons Attribution, CC0 or public domain. Each track was cut to length (most run about 75 seconds), levelled and re-encoded as Ogg Vorbis for the game. *Maple Leaf Rag* (1899) and *The Entertainer* (1902) are by Scott Joplin, and *Garryowen* and *Amazing Grace* are traditional; the recordings are credited below.
+Everything is free to share: Creative Commons Attribution, CC0 or public domain. Each track was cut to length (most run about 75 seconds), levelled and re-encoded as Ogg Vorbis for the game. *Maple Leaf Rag* (1899) and *The Entertainer* (1902) are by Scott Joplin, and *Garryowen* and *Amazing Grace* are traditional, as are *Jingle Bells*, *Deck the Halls*, *Adeste Fideles*, *It Came Upon a Midnight Clear*, *Pat-a-pan* and *Greensleeves*; the recordings are credited below.
 
 | Where it plays | Track | By | Licence |
 | --- | --- | --- | --- |
@@ -269,6 +269,57 @@ Everything is free to share: Creative Commons Attribution, CC0 or public domain.
 | Mustang Valley | [Hoedown](https://audionautix.com/free-music/country) | Jason Shaw | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | Chapter complete | [Wild West Stinger 1](https://opengameart.org/content/wild-west-stinger-1) | Kresiek The Furry | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | Riding into Fort Caldwell | [First Call](https://incompetech.filmmusic.io/song/3761-first-call/) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Overland, the green valleys by day | [Appalachian Sunrise](https://opengameart.org/content/appalachian-sunrise) | hencefox | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Overland, the green valleys by day | [Cattails](https://incompetech.filmmusic.io/song/3482-cattails/) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Overland, the green valleys by day | [Treats for the Julbock](https://opengameart.org/content/frosty-winter-holiday-comfy-storybook-theme-music-full-moon-over-yuletide-eve) | Elyvilon | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Overland, the snowy pines by day | [Tundra Biome](https://opengameart.org/content/tundra-biome) | joeBaxterWebb | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Overland, the snowy pines by day | [At Home](https://opengameart.org/content/at-home-orchestral) | Ted Kerr (Wolfgang_) | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Overland, the snowy pines by day | [Adeste Fideles Waltz](https://incompetech.com/music/royalty-free/music.html) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Overland, the snowfields by day | [Frost Waltz](https://incompetech.filmmusic.io/song/3781-frost-waltz/) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Overland, the snowfields by day | [Fairytale Waltz](https://incompetech.com/music/royalty-free/music.html) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Overland, the snowfields by day | [Enchanted Valley](https://incompetech.filmmusic.io/song/3709-enchanted-valley/) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Overland, the icefields by day | [Frozen Star](https://incompetech.filmmusic.io/song/3782-frozen-star/) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Overland, the icefields by day | [Kingdom of Icereach](https://opengameart.org/content/kingdom-of-icereach) | Tsorthan Grove | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Overland, the icefields by day | [Frost Waltz (Alternate)](https://incompetech.filmmusic.io/song/3780-frost-waltz-alternate/) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Overland at night | [Winter Chimes](https://incompetech.filmmusic.io/song/4631-winter-chimes/) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Overland at night | [Christmas Eve (celeste)](https://opengameart.org/content/christmas-eve-celeste-version) | Michael Spect | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Overland at night | [Jingle Bells (Calm)](https://incompetech.filmmusic.io/song/3943-jingle-bells-calm/) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Overland in a blizzard | [A Blizzard For Two](https://opengameart.org/content/a-blizzard-for-two) | Tsorthan Grove | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Overland in a blizzard | [Long Winter](https://opengameart.org/content/long-winter) | Indieteur | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Overland in a blizzard | [Night Vigil](https://incompetech.filmmusic.io/song/5746-night-vigil/) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Tamarack, Kettle Creek, Snowshoe, Ptarmigan, Caribou Crossing | [Snowland](https://opengameart.org/content/snowland-town) | Matthew Pablo | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Tamarack, Kettle Creek, Snowshoe, Ptarmigan, Caribou Crossing | [Snowy Village](https://opengameart.org/content/snowy-village) | Louswan | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Tamarack, Kettle Creek, Snowshoe, Ptarmigan, Caribou Crossing | [Wintery Loop](https://opengameart.org/content/wintery-loop) | Emma_MA | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Whitecap, Ironwood, Hoarfrost | [Morning Frost](https://opengameart.org/content/morning-frost-rpg-orchestral-essentials-village-music) | Jonathan Shaw | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Whitecap, Ironwood, Hoarfrost | [The Lady of Greene Sleeves](https://opengameart.org/content/frosty-winter-holiday-comfy-storybook-theme-music-full-moon-over-yuletide-eve) | Elyvilon | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Last Chance | [Nouvelle Noel](https://incompetech.filmmusic.io/song/4147-nouvelle-noel/) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Last Chance | [Deck the Halls B](https://incompetech.filmmusic.io/song/3631-deck-the-halls-b/) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Last Chance | [Tonttu](https://opengameart.org/content/frosty-winter-holiday-comfy-storybook-theme-music-full-moon-over-yuletide-eve) | Elyvilon | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Black Ice, Coldfoot | [Miri's Magic Dance](https://incompetech.com/music/royalty-free/music.html) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Black Ice, Coldfoot | [Duet Musette](https://incompetech.filmmusic.io/song/3685-duet-musette/) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Fort Ermine, Northstar | [A misty Winter Morning](https://opengameart.org/content/a-misty-winter-morning) | Viktor Kraus | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Fort Ermine, Northstar | [Longing and Concern](https://incompetech.filmmusic.io/song/3999-longing-and-concern/) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Overland saloons | [Galway](https://incompetech.filmmusic.io/song/3795-galway/) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Overland saloons | [Pat-a-pan](https://opengameart.org/content/frosty-winter-holiday-comfy-storybook-theme-music-full-moon-over-yuletide-eve) | Elyvilon | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Overland saloons | [Hillbilly Swing](https://incompetech.filmmusic.io/song/5705-hillbilly-swing/) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| The saloons in Black Ice and Coldfoot | [Achaidh Cheide](https://incompetech.com/music/royalty-free/music.html) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| The saloons in Black Ice and Coldfoot | [Celtic Impulse](https://incompetech.filmmusic.io/song/3484-celtic-impulse/) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Whitecap's church | [It Came Upon a Midnight Clear](https://incompetech.filmmusic.io/song/3931-it-came-upon-a-midnight-clear/) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Whitecap's church | [Snowy Winter's Night](https://opengameart.org/content/snowy-winters-night) | Ted Kerr (Wolfgang_) | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Overland campfires, resting and the lodges | [A Warm Fireplace](https://opengameart.org/content/snowy-cozyness-calm-pianoguitar) | MouthlessGames | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Overland campfires, resting and the lodges | [Midnight Tale](https://incompetech.filmmusic.io/song/4710-midnight-tale/) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Overland campfires, resting and the lodges | [I Never Came Home Again](https://opengameart.org/content/snowy-cozyness-calm-pianoguitar) | MouthlessGames | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Overland's ghost places | [Ghost Processional](https://incompetech.filmmusic.io/song/3804-ghost-processional/) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Overland's ghost places | [A Cold Wind](https://opengameart.org/content/a-cold-wind) | Umplix | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Overland's ghost places | [Darkest Child](https://incompetech.filmmusic.io/song/3615-darkest-child/) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Overland outlaw camps, while they shoot back | [Mysterioso March](https://incompetech.filmmusic.io/song/4106-mysterioso-march/) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Overland outlaw camps, while they shoot back | [Cold Sanctuary](https://opengameart.org/content/cold-sanctuary-rpg-orchestral-essentials-dungeon-music) | Jonathan Shaw | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Overland fights | [Battle in the Winter](https://opengameart.org/content/battle-in-the-winter) | jobromedia | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Overland fights | [Minima](https://incompetech.com/music/royalty-free/music.html) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Overland, wanted, one to three stars | [The Snow Queen](https://incompetech.filmmusic.io/song/4511-the-snow-queen/) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Overland, wanted, one to three stars | [Moonlight Hall](https://incompetech.com/music/royalty-free/music.html) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Overland, wanted, four and five stars | [When Snow Become Ashes](https://opengameart.org/content/when-snow-become-ashes) | Alexandr Zhelanov | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Overland, wanted, four and five stars | [The Ice Giants](https://incompetech.filmmusic.io/song/5745-the-ice-giants/) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
 ## Sound effects
 

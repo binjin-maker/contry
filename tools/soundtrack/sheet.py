@@ -20,6 +20,13 @@ def an(slug):
     return f'{DL}/an/{slug}/track.mp3'
 
 
+def oga(d, ext):
+    return f'{DL}/oga/{d}/track.{ext}'
+
+
+EV = ('Elyvilon', 'CC BY 4.0', OGA + 'frosty-winter-holiday-comfy-storybook-theme-music-full-moon-over-yuletide-eve')
+
+
 # id, source file, title, (artist, licence, url), options
 # options: start, len (None = to the natural end), loop (seamless, untouched), fin, fout, mono, lufs, q
 T = [
@@ -83,4 +90,56 @@ T = [
     # ---------------------------------------------------------------- stings
     ('st_win', f'{DL}/oga/wild_west_stinger_1_wildweststinger/track.ogg', 'Wild West Stinger 1', ('Kresiek The Furry', 'CC0', OGA + 'wild-west-stinger-1'), dict(lufs=-16.5)),
     ('st_bugle', inc('first_call'), 'First Call', KM, dict(lufs=-18, mono=True)),
+    # ---------------------------------------------------------------- 1.16.1: Overland, the winter
+    ('w_vale1', oga('appalachian_sunrise_appalachiansunrise_s2', 'mp3'), 'Appalachian Sunrise', ('hencefox', 'CC BY 3.0', OGA + 'appalachian-sunrise'), dict(len=78, lufs=-19, q=1)),
+    ('w_vale2', inc('cattails'), 'Cattails', KM, dict(len=76, lufs=-19, q=1)),
+    ('w_vale3', oga('elyvilon_07_treats_for_the_julboc', 'mp3'), 'Treats for the Julbock', EV, dict(len=76, lufs=-19, q=1)),
+    ('w_taiga1', oga('tundra_biome_tundra_biome_sketch', 'mp3'), 'Tundra Biome', ('joeBaxterWebb', 'CC BY 4.0', OGA + 'tundra-biome'), dict(len=78, lufs=-19, q=1)),
+    ('w_taiga2', oga('at_home_orchestral_cinematic_calm', 'wav'), 'At Home', ('Ted Kerr (Wolfgang_)', 'CC0', OGA + 'at-home-orchestral'), dict(lufs=-19.5, q=1)),
+    ('w_taiga3', inc('adeste_fideles_waltz'), 'Adeste Fideles Waltz', KM, dict(len=76, lufs=-19.5, q=1)),
+    ('w_snow1', inc('frost_waltz'), 'Frost Waltz', KM, dict(len=78, lufs=-19.5, q=1)),
+    ('w_snow2', inc('fairytale_waltz'), 'Fairytale Waltz', KM, dict(lufs=-19.5, q=1)),
+    ('w_snow3', inc('enchanted_valley'), 'Enchanted Valley', KM, dict(len=76, lufs=-19.5, q=1)),
+    ('w_ice1', inc('frozen_star'), 'Frozen Star', KM, dict(len=78, lufs=-20, q=1)),
+    ('w_ice2', oga('kingdom_of_icereach_kingdom_of_icereach', 'ogg'), 'Kingdom of Icereach', ('Tsorthan Grove', 'CC0', OGA + 'kingdom-of-icereach'), dict(len=80, lufs=-20, mono=True, q=1)),
+    ('w_ice3', inc('frost_waltz_alternate'), 'Frost Waltz (Alternate)', KM, dict(len=78, lufs=-20, q=1)),
+    ('w_n1', inc('winter_chimes'), 'Winter Chimes', KM, dict(len=78, lufs=-20.5, mono=True, q=1)),
+    ('w_n2', oga('christmas_eve_celeste_version_christmas_eve_07_just_celeste', 'ogg'), 'Christmas Eve (celeste)', ('Michael Spect', 'CC BY 3.0', OGA + 'christmas-eve-celeste-version'), dict(lufs=-20.5, mono=True, q=1)),
+    ('w_n3', inc('jingle_bells_calm'), 'Jingle Bells (Calm)', KM, dict(len=78, lufs=-20.5, mono=True, q=1)),
+    ('w_storm1', oga('a_blizzard_for_two_a_blizzard_for_two', 'wav'), 'A Blizzard For Two', ('Tsorthan Grove', 'CC0', OGA + 'a-blizzard-for-two'), dict(lufs=-19.5, mono=True, q=1)),
+    ('w_storm2', oga('long_winter_long_winter', 'mp3'), 'Long Winter', ('Indieteur', 'CC0', OGA + 'long-winter'), dict(len=78, lufs=-19.5, mono=True, q=1)),
+    ('w_storm3', inc('night_vigil'), 'Night Vigil', KM, dict(len=78, lufs=-19.5, mono=True, q=1)),
+    ('w_town1', oga('snowland_town_snowland_1', 'mp3'), 'Snowland', ('Matthew Pablo', 'CC BY 3.0', OGA + 'snowland-town'), dict(len=80, lufs=-18.5, q=1)),
+    ('w_town2', oga('snowy_village_snowy_village_3', 'ogg'), 'Snowy Village', ('Louswan', 'CC BY 3.0', OGA + 'snowy-village'), dict(len=80, lufs=-18.5, q=1)),
+    ('w_town3', oga('wintery_loop_wintery_loop', 'wav'), 'Wintery Loop', ('Emma_MA', 'CC0', OGA + 'wintery-loop'), dict(lufs=-18.5, q=1)),
+    ('w_big1', oga('morning_frost_rpg_orchestral_essentials_village_music_morning_frost_mp3', 'mp3'), 'Morning Frost', ('Jonathan Shaw', 'CC BY 3.0', OGA + 'morning-frost-rpg-orchestral-essentials-village-music'), dict(len=80, lufs=-18.5, q=1)),
+    ('w_big2', oga('elyvilon_08_the_lady_of_greene_sl', 'mp3'), 'The Lady of Greene Sleeves', EV, dict(len=78, lufs=-18.5, q=1)),
+    ('w_boom1', inc('nouvelle_noel'), 'Nouvelle Noel', KM, dict(len=76, lufs=-18, q=1)),
+    ('w_boom2', inc('deck_the_halls_b'), 'Deck the Halls B', KM, dict(len=72, lufs=-18, q=1)),
+    ('w_boom3', oga('elyvilon_02_tonttu', 'mp3'), 'Tonttu', EV, dict(len=76, lufs=-18, q=1)),
+    ('w_lawl1', inc('miri_s_magic_dance'), "Miri's Magic Dance", KM, dict(lufs=-18.5, mono=True, q=1)),
+    ('w_lawl2', inc('duet_musette'), 'Duet Musette', KM, dict(len=76, lufs=-18.5, mono=True, q=1)),
+    ('w_fort1', oga('a_misty_winter_morning_viktor_kraus_a_misty_winter_morning', 'wav'), 'A misty Winter Morning', ('Viktor Kraus', 'CC BY 3.0', OGA + 'a-misty-winter-morning'), dict(len=80, lufs=-18, q=1)),
+    ('w_fort2', inc('longing_and_concern'), 'Longing and Concern', KM, dict(lufs=-18.5, q=1)),
+    ('w_sal1', inc('galway'), 'Galway', KM, dict(len=72, lufs=-19, mono=True, q=1)),
+    ('w_sal2', oga('elyvilon_03_pat_a_pan', 'mp3'), 'Pat-a-pan', EV, dict(len=72, lufs=-19, mono=True, q=1)),
+    ('w_sal3', inc('hillbilly_swing'), 'Hillbilly Swing', KM, dict(len=72, lufs=-19, mono=True, q=1)),
+    ('w_salp1', inc('achaidh_cheide'), 'Achaidh Cheide', KM, dict(len=72, lufs=-19, mono=True, q=1)),
+    ('w_salp2', inc('celtic_impulse'), 'Celtic Impulse', KM, dict(len=72, lufs=-19, mono=True, q=1)),
+    ('w_church1', inc('it_came_upon_a_midnight_clear'), 'It Came Upon a Midnight Clear', KM, dict(len=76, lufs=-20, mono=True, q=1)),
+    ('w_church2', oga('snowy_winters_night_chillwinterloopable', 'wav'), "Snowy Winter's Night", ('Ted Kerr (Wolfgang_)', 'CC BY 3.0', OGA + 'snowy-winters-night'), dict(len=80, lufs=-20, mono=True, q=1)),
+    ('w_camp1', oga('snowy_cozyness_calm_pianoguitar_a_warm_fireplace', 'ogg'), 'A Warm Fireplace', ('MouthlessGames', 'CC BY 3.0', OGA + 'snowy-cozyness-calm-pianoguitar'), dict(lufs=-20.5, mono=True, q=1)),
+    ('w_camp2', inc('midnight_tale'), 'Midnight Tale', KM, dict(len=76, lufs=-20.5, mono=True, q=1)),
+    ('w_camp3', oga('snowy_cozyness_calm_pianoguitar_i_never_came_home_again', 'ogg'), 'I Never Came Home Again', ('MouthlessGames', 'CC BY 3.0', OGA + 'snowy-cozyness-calm-pianoguitar'), dict(lufs=-20.5, mono=True, q=1)),
+    ('w_ghost1', inc('ghost_processional'), 'Ghost Processional', KM, dict(lufs=-19.5, mono=True, q=1)),
+    ('w_ghost2', oga('a_cold_wind_a_cold_wind', 'wav'), 'A Cold Wind', ('Umplix', 'CC0', OGA + 'a-cold-wind'), dict(lufs=-19.5, mono=True, q=1)),
+    ('w_ghost3', inc('darkest_child'), 'Darkest Child', KM, dict(len=76, lufs=-19.5, mono=True, q=1)),
+    ('w_outlaw1', inc('mysterioso_march'), 'Mysterioso March', KM, dict(len=76, lufs=-19, q=1)),
+    ('w_outlaw2', oga('cold_sanctuary_rpg_orchestral_essentials_dungeon_music_cold_sanctuary_mp3', 'mp3'), 'Cold Sanctuary', ('Jonathan Shaw', 'CC BY 3.0', OGA + 'cold-sanctuary-rpg-orchestral-essentials-dungeon-music'), dict(len=80, lufs=-19, q=1)),
+    ('w_fight1', oga('battle_in_the_winter_battle_in_the_winter', 'mp3'), 'Battle in the Winter', ('jobromedia', 'CC BY 3.0', OGA + 'battle-in-the-winter'), dict(len=76, lufs=-16, q=1)),
+    ('w_fight2', inc('minima'), 'Minima', KM, dict(len=72, lufs=-16, q=1)),
+    ('w_want1', inc('the_snow_queen'), 'The Snow Queen', KM, dict(len=76, lufs=-16.5, q=1)),
+    ('w_want2', inc('moonlight_hall'), 'Moonlight Hall', KM, dict(len=72, lufs=-16.5, q=1)),
+    ('w_hunt1', oga('when_snow_become_ashes_when_snow_become_ashes', 'ogg'), 'When Snow Become Ashes', ('Alexandr Zhelanov', 'CC BY 4.0', OGA + 'when-snow-become-ashes'), dict(len=76, lufs=-16, q=1)),
+    ('w_hunt2', inc('the_ice_giants'), 'The Ice Giants', KM, dict(lufs=-16, q=1)),
 ]
