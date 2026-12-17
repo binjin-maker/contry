@@ -812,9 +812,13 @@ void actor_overlay(Actor *a) {
         DrawLineV((Vector2){h.x - icam.x, h.y - icam.y}, (Vector2){e.x - icam.x, e.y - icam.y}, rgba(255, 60, 60, (int)(60 + 180 * k)));
     }
     if (a->barkT > 0 && a->bark[0]) {
-        int w = text_w(a->bark, 10);
+        // long lines go onto two or three rows, and the box stays on the screen
+        int w = 0, maxw = (int)fminf(170, VW - 12);
+        int h = text_wrap_ex(a->bark, 0, 0, maxw, 10, WHITE, false, &w, false);
         float al = fminf(1, a->barkT * 2);
-        DrawRectangle(x - w / 2 - 2, y - 13 - (target ? 11 : 0), w + 4, 11, rgba(20, 14, 30, (int)(170 * al)));
-        text(a->bark, x - w / 2, y - 12 - (target ? 11 : 0), 10, rgba(240, 232, 214, (int)(255 * al)));
+        float bx = clampf(x - w / 2.f, 4, VW - w - 4), by = y - 1 - h - (target ? 11 : 0);
+        if (by < 2) by = 2;
+        DrawRectangle((int)bx - 2, (int)by - 1, w + 4, h + 1, rgba(20, 14, 30, (int)(170 * al)));
+        text_wrap_ex(a->bark, bx + w / 2.f, by, maxw, 10, rgba(240, 232, 214, (int)(255 * al)), true, NULL, true);
     }
 }

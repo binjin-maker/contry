@@ -565,26 +565,34 @@ bool on_screen(Vector2 p, float m) {
     return p.x > cam.x - m && p.y > cam.y - m && p.x < cam.x + WVW + m && p.y < cam.y + WVH + m;
 }
 
-int text_wrap(const char *s, float x, float y, int w, int size, Color c, bool draw) {
-    char line[200];
+// wraps to a width; also says how wide the widest line came out, when asked
+int text_wrap_ex(const char *s, float x, float y, int w, int size, Color c, bool draw, int *widest, bool center);
+int text_wrap(const char *s, float x, float y, int w, int size, Color c, bool draw) { return text_wrap_ex(s, x, y, w, size, c, draw, NULL, false); }
+int text_wrap_ex(const char *s, float x, float y, int w, int size, Color c, bool draw, int *widest, bool center) {
+    char line[400];
     int n = 0, lines = 0, lastSp = -1;
+    if (widest) *widest = 0;
     const char *p = s, *lineStart = s;
     while (1) {
         char ch = *p;
         if (ch == ' ') lastSp = n;
-        if (ch && ch != '\n') { if (n < 198) line[n++] = ch; }
+        if (ch && ch != '\n') { if (n < 398) line[n++] = ch; }
         line[n] = 0;
         bool brk = ch == 0 || ch == '\n';
         if (!brk && text_w(line, size) > w && lastSp > 0) {
             line[lastSp] = 0;
-            if (draw) text(line, x, y + lines * (size + 2), size, c);
+            int lw = text_w(line, size);
+            if (widest && lw > *widest) *widest = lw;
+            if (draw) text(line, center ? x - lw / 2 : x, y + lines * (size + 2), size, c);
             lines++;
             p = lineStart + lastSp + 1;
             lineStart = p; n = 0; lastSp = -1;
             continue;
         }
         if (brk) {
-            if (draw) text(line, x, y + lines * (size + 2), size, c);
+            int lw = text_w(line, size);
+            if (widest && lw > *widest) *widest = lw;
+            if (draw) text(line, center ? x - lw / 2 : x, y + lines * (size + 2), size, c);
             lines++;
             if (!ch) break;
             lineStart = p + 1; n = 0; lastSp = -1;

@@ -166,8 +166,8 @@ void taxi_update(float dt) {
             F.state = FS_NONE; F.a = -1; F.nextT = frange(20, 40); return;
         }
         if (vdist(a->pos, v->pos) < 24) { start_ride(F.veh, false); return; }
-        a->state = AS_IDLE; a->stT = 30;
-        ai_walk_to(a, v->pos, ADEF[a->type].speed, dt);
+        a->state = AS_IDLE; a->stT = 30; a->extT = 0.25f;
+        ai_walk_to(a, v->pos, ADEF[a->type].speed * 1.15f, dt);
         if (fabsf(a->vel.x) > 4) a->face = a->vel.x > 0 ? 1 : -1;
         return;
     }
@@ -265,6 +265,7 @@ bool taxi_objective(char *buf, int n, Vector2 *pos) {
 }
 
 void taxi_debug(void) {
+    if (F.a >= 0) { Actor *a = &act[F.a]; fprintf(stderr, "TAXI actor at %.0f,%.0f vel %.1f,%.1f state %d ext %.2f veh %d at %.0f,%.0f d %.0f\n", a->pos.x, a->pos.y, a->vel.x, a->vel.y, a->state, a->extT, F.veh, F.veh >= 0 ? veh[F.veh].pos.x : 0, F.veh >= 0 ? veh[F.veh].pos.y : 0, F.veh >= 0 ? vdist(a->pos, veh[F.veh].pos) : 0); }
     fprintf(stderr, "TAXI state %d actor %d dest %d (%s) base %.0f now %d fights %d hail %.1f next %.1f\n", F.state, F.a, F.dest, F.dest >= 0 && F.dest < NTOWN ? towns[F.dest].name : "-", F.base, F.state == FS_RIDE ? fare_now() : 0, F.fights, F.hailT, F.nextT);
 }
 void taxi_force(void) { F.nextT = 0; hail_try(); }

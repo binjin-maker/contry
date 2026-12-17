@@ -296,7 +296,7 @@ void inv_draw(void) {
         const char *v = d->kind == IKD_TOOL ? "" : TextFormat("sells for about $%d each", d->value);
         text(v, px + 306 - text_w(v, 10), dy + 2, 10, UI_DIM);
         text_wrap(d->desc, px + 10, dy + 14, 296, 10, UI_TXT, true);
-    } else text(inv_used() || cart_used() ? "Empty." : "Nothing yet. Skin what you shoot, or buy a pickaxe or an axe.", px + 10, dy + 2, 10, UI_DIM);
+    } else text_wrap(inv_used() || cart_used() ? "Empty." : "Nothing yet. Skin what you shoot, or buy a pickaxe or an axe.", px + 10, dy + 2, 296, 10, UI_DIM, true);
     float by = dy + 40;
     DrawRectangle((int)px + 6, (int)by - 3, 304, 1, UI_BD);
     if (invCart) {

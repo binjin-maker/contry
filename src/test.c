@@ -356,6 +356,16 @@ void test_cmd(const char *c) {
         if (best >= 0) { talk_start(best); talk_test(-1); }
     }
     else if (!strcmp(c, "freight")) freight_debug();
+    else if (!strncmp(c, "sayedge=", 8)) {
+        int best = -1; float bx = -1e9f;
+        for (int i = 0; i < MAX_ACT; i++) if (act[i].on && act[i].alive && ADEF[act[i].type].ch >= 0 && on_screen(act[i].pos, -10) && act[i].pos.x > bx) { bx = act[i].pos.x; best = i; }
+        if (best >= 0) { actor_say(&act[best], c + 8); act[best].barkT = 30; }
+    }
+    else if (!strncmp(c, "hint=", 5)) { snprintf(G.hint, sizeof G.hint, "%s", c + 5); G.hintT = 30; }
+    else if (!strncmp(c, "msg=", 4)) { ui_msg(c + 4); G.msgT = 30; }
+    else if (!strncmp(c, "banner=", 7)) { char tb[200]; snprintf(tb, sizeof tb, "%s", c + 7); char *bar = strchr(tb, '|'); if (bar) *bar = 0; ui_banner(tb, bar ? bar + 1 : ""); G.bannerT = 3.1f; }
+    else if (sscanf(c, "uisel:%d", &n) == 1) G.uiSel = n;
+    else if (!strncmp(c, "tw=", 3)) fprintf(stderr, "TW %d '%s' (VW %d UW %d)\n", text_w(c + 3, 10), c + 3, VW, UW);
     else if (!strcmp(c, "raid")) train_raid_force();
     else if (!strcmp(c, "cinfo")) for (int k = 0; k < NCHAIN; k++) { Bounty *b = &bounties[CSLOT(k)]; fprintf(stderr, "CONTRACT %d step %d state %d name '%s' poi %d '%s' reward %d actor %d hp %.0f\n", k, G.contract[k], b->state, b->name, b->poi, b->poi < npoi ? pois[b->poi].name : "-", b->reward, b->actor, b->actor >= 0 ? act[b->actor].hp : -1.f); }
     else if (!strcmp(c, "tpproof")) { for (int i = 0; i < MAX_PICK; i++) if (pick[i].on && pick[i].kind == PK_PROOF) { P.pos = pick[i].pos; update_camera(0, true); break; } }

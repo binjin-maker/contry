@@ -213,6 +213,7 @@ static void ai_civ(Actor *a, float dt) {
     bool stay = a->role != RO_NONE || (s && (s->flags & (SF_INSIDE | SF_SIT)));
     switch (a->state) {
     case AS_IDLE: case AS_SIT: {
+        if (a->extT > 0) { a->extT -= dt; break; }
         a->vel = (Vector2){0, 0};
         a->stT -= dt;
         float dp = vdist(a->pos, P.pos);

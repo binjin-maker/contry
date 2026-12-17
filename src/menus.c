@@ -1,4 +1,5 @@
 #include "game.h"
+#include <ctype.h>
 
 static const Color UI_BG = {30, 22, 26, 232};
 static const Color UI_BD = {134, 98, 62, 255};
@@ -9,7 +10,7 @@ static const Color UI_GOLD = {255, 214, 90, 255};
 enum { IK_LEAVE, IK_AMMO_P, IK_AMMO_R, IK_AMMO_S, IK_TONIC, IK_KNIVES, IK_DYN, IK_VIGOR, IK_EYE, IK_WEAPON, IK_HORSE, IK_HORSE_GET, IK_VEH, IK_VEH_GET, IK_REPAIR,
        IK_TRAVEL, IK_ROOM, IK_DRINK, IK_HEAL, IK_DEPOSIT, IK_WITHDRAW, IK_TURNIN, IK_PAYBOUNTY, IK_BOARD, IK_NEXT, IK_SELLGOLD, IK_REST_MORN, IK_REST_NIGHT, IK_DUEL, IK_BRIBE,
        IK_GUNS, IK_BACK, IK_TOOL, IK_SACK, IK_SELL, IK_SELLALL, IK_COOK, IK_WEAR, IK_ARMOR, IK_MEND, IK_CLOTHES, IK_CART, IK_CART_GET, IK_HITCH, IK_UNHITCH, IK_UNLOAD, IK_CARGO, IK_PARDON, IK_AMMO_X, IK_SELLHORSE, IK_SELLVEH, IK_SIGHT, IK_LAMP, IK_DONATE, IK_FREIGHT, IK_FREIGHTX, IK_CONTRACT };
-typedef struct { char name[44], desc[100]; int price, kind, arg, spr; bool ok; } Item;
+typedef struct { char name[64], desc[260]; int price, kind, arg, spr; bool ok; } Item;
 #define MAX_ITEMS 64
 #define SHOP_VIS 11
 static Item items[MAX_ITEMS];
@@ -135,7 +136,7 @@ static void build(void) {
             int fd[3], fn[3], fg[3], fp[3], k = freight_offers(t, fd, fn, fg, fp, 3);
             for (int i = 0; i < k; i++)
                 add(IK_FREIGHT, i, 0, TextFormat("Haul %d crate%s to %s ($%d)", fn[i], fn[i] > 1 ? "s" : "", towns[fd[i]].name, fp[i]),
-                    TextFormat("%s, sealed. Drop one, wreck the ride, or leave them behind, and you're paid nothing.%s", freight_goods_name(fg[i]), fg[i] == 7 ? " Powder: it goes off if dropped." : ""), true);
+                    TextFormat("%c%s, sealed. Drop one, wreck the ride, or leave them behind, and you're paid nothing.%s", toupper((unsigned char)freight_goods_name(fg[i])[0]), freight_goods_name(fg[i]) + 1, fg[i] == 7 ? " Powder: it goes off if dropped." : ""), true);
         }
         {
             // what you have to sell: hides, meat, ore, wood
@@ -686,11 +687,18 @@ void ui_update(void) {
     if (ok && G.uiT > 0.2f) buy(G.uiSel);
 }
 
+// the tallest description on the list, so the panel always has room for whichever row is under the cursor
+static int shop_desc_h(int pw) {
+    int h = 12;
+    for (int i = 0; i < nitems; i++) { int d = text_wrap(items[i].desc, 0, 0, pw - 16, 10, WHITE, false); if (d > h) h = d; }
+    return h > 72 ? 72 : h;
+}
+
 static void draw_shop(void) {
     int pw, vis;
     float px, py, ly;
     shop_layout(&px, &py, &ly, &vis, &pw);
-    int ph = (int)(ly - py) + 16 + vis * 13 + 28;
+    int ph = (int)(ly - py) + 16 + vis * 13 + 4 + shop_desc_h(pw) + (nitems > vis ? 6 : 0);
     DrawRectangle(0, 0, VW, VH, rgba(10, 6, 12, 120));
     panel(px, py, (float)pw, (float)ph, UI_BG, UI_BD);
     text_sh(uiTitle, px + 8, py + 6, 10, UI_GOLD);
@@ -759,18 +767,32 @@ static void draw_board(void) {
         if (sel) DrawRectangleLines((int)x - 1, (int)y - 3, 66, 92, UI_GOLD);
     }
     Bounty *b = &bounties[bslot(t, G.uiSel % BOARD_N)];
-    float px = VW / 2.f - 150, py = 132;
-    panel(px, py, 300, 80, UI_BG, UI_BD);
+    float pw = fminf(320, VW - 16), px = VW / 2.f - pw / 2, py = 132;
+    int tw = (int)pw - 16, ph = 80;
     if (b->state != BS_NONE && b->state != BS_DONE) {
-        text_sh(b->name, px + 8, py + 6, 10, UI_GOLD);
-        text(TextFormat("Wanted for: %s", b->crime), px + 8, py + 20, 10, UI_TXT);
-        text(TextFormat("Last seen: %s (%s)", pois[b->poi].name, region_name((Vector2){pois[b->poi].x * TILE, pois[b->poi].y * TILE})), px + 8, py + 32, 10, UI_TXT);
-        text(TextFormat("Reward: $%d alive, $%d dead", b->reward, b->reward / 2), px + 8, py + 44, 10, rgba(140, 240, 140, 255));
+        const char *wf = TextFormat("Wanted for: %s", b->crime);
+        char ls[160];
+        snprintf(ls, sizeof ls, "Last seen: %s (%s)", pois[b->poi].name, region_name((Vector2){pois[b->poi].x * TILE, pois[b->poi].y * TILE}));
+        char wfb[160];
+        snprintf(wfb, sizeof wfb, "%s", wf);
+        int h1 = text_wrap(wfb, 0, 0, tw, 10, WHITE, false), h2 = text_wrap(ls, 0, 0, tw, 10, WHITE, false);
+        ph = 20 + h1 + h2 + 12 * 3 + 6;
+        panel(px, py, pw, (float)ph, UI_BG, UI_BD);
+        float y = py + 6;
+        text_sh(b->name, px + 8, y, 10, UI_GOLD); y += 14;
+        text_wrap(wfb, px + 8, y, tw, 10, UI_TXT, true); y += h1;
+        text_wrap(ls, px + 8, y, tw, 10, UI_TXT, true); y += h2;
+        text(TextFormat("Reward: $%d alive, $%d dead", b->reward, b->reward / 2), px + 8, y, 10, rgba(140, 240, 140, 255)); y += 12;
         const char *dg = b->tier <= 1 ? "Danger: low" : b->tier == 2 ? "Danger: moderate" : b->tier == 3 ? "Danger: high" : b->tier == 4 ? "Danger: extreme" : "Danger: deadly";
-        text(dg, px + 8, py + 56, 10, b->tier >= 3 ? rgba(255, 120, 100, 255) : UI_DIM);
-        text(b->state == BS_POSTED ? "[Click] Take this poster" : "You're on this one.", px + 8, py + 67, 10, UI_DIM);
-    } else text("Somebody already collected on this one. Check back tomorrow.", px + 8, py + 30, 10, UI_DIM);
-    text_c("[Esc] Close", VW / 2.f, py + 86, 10, UI_DIM);
+        text(dg, px + 8, y, 10, b->tier >= 3 ? rgba(255, 120, 100, 255) : UI_DIM); y += 12;
+        text(b->state == BS_POSTED ? "[Click] Take this poster" : "You're on this one.", px + 8, y, 10, UI_DIM);
+    } else {
+        const char *cl = "Somebody already collected on this one. Check back tomorrow.";
+        ph = 16 + text_wrap(cl, 0, 0, tw, 10, WHITE, false);
+        panel(px, py, pw, (float)ph, UI_BG, UI_BD);
+        text_wrap(cl, px + 8, py + 8, tw, 10, UI_DIM, true);
+    }
+    text_c("[Esc] Close", VW / 2.f, py + ph + 6, 10, UI_DIM);
 }
 
 static void draw_dialog(void) {
@@ -787,10 +809,10 @@ static void draw_dialog(void) {
         tx = px + 64;
         text_sh(G.dlgWho, tx, py + 6, 10, UI_GOLD);
     }
-    char buf[220];
+    char buf[700];
     int n = (int)dlgChars, len = (int)strlen(G.dlg[G.dlgI]);
     if (n > len) n = len;
-    if (n > 218) n = 218;
+    if (n > 698) n = 698;
     memcpy(buf, G.dlg[G.dlgI], (size_t)n);
     buf[n] = 0;
     text_wrap(buf, tx, py + (narr ? 10 : 19), (int)(px + pw - tx - 8), 10, UI_TXT, true);

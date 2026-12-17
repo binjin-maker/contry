@@ -426,11 +426,13 @@ void ui_hud(void) {
     if (ob[0] && G.ui == UI_NONE) {
         bool has = objective_pos(&o);
         const char *line = has ? TextFormat("%s  (%d yd)", ob, (int)(vdist(o, P.pos) / 8)) : ob;
-        int tw = text_w(line, 10);
-        if (tw > VW - 124) { line = ob; tw = text_w(line, 10); }
-        DrawRectangle(4, VH - 17, tw + 16, 13, rgba(20, 14, 18, 170));
+        int tw = text_w(line, 10), room = VW - 124;
+        if (tw > room) { line = ob; tw = text_w(line, 10); }
+        int lh = 12;
+        if (tw > room) lh = text_wrap_ex(line, 0, 0, room, 10, WHITE, false, &tw, false);
+        DrawRectangle(4, VH - 5 - lh, tw + 16, lh + 1, rgba(20, 14, 18, 170));
         spr_ui(SP_MINI + MI_TARGET, 6, VH - 14, WHITE);
-        text(line, 15, VH - 15, 10, rgba(244, 226, 200, 240));
+        text_wrap(line, 15, VH - 3 - lh, room, 10, rgba(244, 226, 200, 240), true);
         if (has && !on_screen(o, -20)) {
             float a = angle_to(P.pos, o);
             float ex = VW / 2.f + cosf(a) * (VW / 2.f - 26), ey = VH / 2.f + sinf(a) * (VH / 2.f - 26);
@@ -472,17 +474,26 @@ void ui_overlay(void) {
         if (G.bannerT > 0 && G.ui == UI_NONE && !G.paused && !G.duel && !G.devOpen) {
             float a = fminf(1, fminf(G.bannerT * 2, (3.2f - G.bannerT) * 4));
             int by = VH * 34 / 100;
-            DrawRectangle(0, by - 5, VW, 43, rgba(14, 9, 12, (int)(96 * a)));
-            text_csh(G.banner, VW / 2.f, (float)by, 20, cfade(UI_GOLD, a));
-            text_csh(G.banner2, VW / 2.f, by + 24.f, 10, cfade(UI_TXT, a));
+            // a title too wide for the screen comes down a size; the line under it wraps
+            int ts = text_w(G.banner, 20) <= VW - 16 ? 20 : 10;
+            int sw = (int)fminf(VW - 24, 380), sh = G.banner2[0] ? text_wrap(G.banner2, 0, 0, sw, 10, WHITE, false) : 0;
+            DrawRectangle(0, by - 5, VW, (ts == 20 ? 24 : 14) + sh + 7, rgba(14, 9, 12, (int)(96 * a)));
+            text_csh(G.banner, VW / 2.f, (float)by, ts, cfade(UI_GOLD, a));
+            if (sh) {
+                text_wrap_ex(G.banner2, VW / 2.f + 1, by + (ts == 20 ? 24.f : 14.f) + 1, sw, 10, cfade(rgba(20, 12, 28, 255), a), true, NULL, true);
+                text_wrap_ex(G.banner2, VW / 2.f, by + (ts == 20 ? 24.f : 14.f), sw, 10, cfade(UI_TXT, a), true, NULL, true);
+            }
         }
         if (G.msgT > 0 && !G.paused && !G.devOpen) {
             G.msgT -= dt;
             float a = fminf(1, G.msgT * 2);
-            int w = text_w(G.msg, 10);
+            // long messages wrap onto more rows, growing upward, instead of running off the sides
+            int w = 0, mw = (int)fminf(VW - 24, 400);
+            int h = text_wrap_ex(G.msg, 0, 0, mw, 10, WHITE, false, &w, false);
             int my = G.ui == UI_SHOP ? 0 : G.ui == UI_BOARD ? VH - 30 : G.ui == UI_DIALOG ? VH - 92 : VH - 62;
-            DrawRectangle(VW / 2 - w / 2 - 5, my, w + 10, 14, rgba(20, 14, 18, (int)(G.ui == UI_NONE ? 190 * a : 255 * a)));
-            text(G.msg, VW / 2.f - w / 2, my + 2.f, 10, cfade(UI_TXT, a));
+            if (G.ui != UI_SHOP) my -= h - 12;
+            DrawRectangle(VW / 2 - w / 2 - 5, my, w + 10, h + 2, rgba(20, 14, 18, (int)(G.ui == UI_NONE ? 190 * a : 255 * a)));
+            text_wrap_ex(G.msg, VW / 2.f, my + 2.f, mw, 10, cfade(UI_TXT, a), true, NULL, true);
         }
         if (G.hintT > 0 && G.ui == UI_NONE && !G.paused && !G.duel) {
             G.hintT -= dt;

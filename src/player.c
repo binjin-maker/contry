@@ -5,7 +5,7 @@ extern Vector2 testMove;
 enum { IN_NONE, IN_TALK, IN_MOUNT, IN_VEH, IN_TIE, IN_PICKUP, IN_DROP, IN_LOOT, IN_BOARD, IN_REST, IN_EXIT, IN_COACH, IN_CHAT, IN_HARVEST, IN_CART, IN_CARTLOAD, IN_TRAIN, IN_TRAINOFF, IN_EXPRESS, IN_GOLDGRAB, IN_VAULT, IN_TRAINDRIVE, IN_FARE, IN_FREIGHT };
 void coach_loot(Vehicle *v);
 static void minigun_think(float dt);
-static struct { int kind, idx, tx, ty, sub; char text[48]; } IT;
+static struct { int kind, idx, tx, ty, sub; char text[96]; } IT;
 
 int cur_wpn(void) {
     if (P.veh >= 0 && veh[P.veh].kind == VK_WAR) return WP_GATLING;

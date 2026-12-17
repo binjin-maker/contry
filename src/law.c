@@ -410,7 +410,7 @@ static void iron_update(float dt) {
     // he keeps an eye on you: stops his rounds and comes over
     if (c->state == AS_IDLE || c->state == AS_WANDER || c->state == AS_RETURN) {
         c->state = AS_IDLE; c->stT = fmaxf(c->stT, 2);
-        if (vdist(c->pos, P.pos) > 64) actor_walk_to(c, P.pos, dt);
+        if (vdist(c->pos, P.pos) > 64) { c->extT = 0.25f; actor_walk_to(c, P.pos, dt); }
     }
     float limit = G.honor <= -30 ? 6 : 10;
     if (!respected && ironCopT > limit * 0.6f && ironCopT - dt <= limit * 0.6f) actor_say(c, "I said holster it. Last time.");

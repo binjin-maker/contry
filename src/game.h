@@ -9,7 +9,7 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.15.0"
+#define GAME_VERSION "1.15.1"
 #define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
@@ -281,8 +281,9 @@ typedef struct {
     unsigned seed;
     unsigned char hitBy, skinned, wild;   // what last hit it (1 ball, 2 buckshot, 3 blast), carcass already skinned, came with the wild herds
     char name[28];
-    char bark[40];
+    char bark[100];
     short chaseH;   // the horse an outlaw is running to, +1
+    float extT;     // being walked somewhere from outside (a fare going to your motor, a lawman coming over): the idle AI leaves them be
 } Actor;
 
 typedef struct {
@@ -465,7 +466,7 @@ typedef struct {
     Color flashCol;
     int fadeAction;
     float bannerT, msgT, titleT, deathT, hintT;
-    char banner[64], banner2[96], msg[120], hint[160];
+    char banner[80], banner2[200], msg[240], hint[360];
     int menuSel, menuPage;
     int devOpen, devSel, devGod;
     char devBuf[8];
@@ -593,6 +594,7 @@ void text_sh(const char *s, float x, float y, int size, Color c);
 void text_csh(const char *s, float x, float y, int size, Color c);
 int text_w(const char *s, int size);
 int text_wrap(const char *s, float x, float y, int w, int size, Color c, bool draw);
+int text_wrap_ex(const char *s, float x, float y, int w, int size, Color c, bool draw, int *widest, bool center);
 void panel(float x, float y, float w, float h, Color bg, Color border);
 bool on_screen(Vector2 p, float m);
 
