@@ -9,7 +9,7 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.11.0"
+#define GAME_VERSION "1.11.1"
 #define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
@@ -165,7 +165,7 @@ typedef struct {
     Vector2 pos, vel, home;
     float hp, hpMax, stam, animT, t, spook, callT, callD, callChk;
     int face, rider;
-    short town;
+    short town, park;   // park: the building it's tied up outside (+1), 0 none
 } Horse;
 enum { HO_WILD, HO_PLAYER, HO_TOWN, HO_NPC, HO_SALE };
 typedef struct { const char *name, *desc; unsigned char coat; short price; float speed, gallop, stam, hp; unsigned char tier; } BreedDef;
@@ -177,6 +177,7 @@ typedef struct {
     unsigned char kind, owner;
     Vector2 pos, dir;
     float spd, hp, hpMax, animT, t, smokeT, fireCd, dieT, engT, stuckT, drvT;
+    short park;   // the building it's parked outside (+1), 0 none
     int face, driver, route, wp;
     short cargo[2];
 } Vehicle;
@@ -223,6 +224,7 @@ typedef struct {
     short doorX, keeper;
     float robbedDay, alarmT;
     bool vaultOpen;
+    float horseUntil, parkUntil;   // a stolen or dead horse, a stolen or wrecked motor: not replaced till then
 } Building;
 
 typedef struct {

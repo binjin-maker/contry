@@ -328,6 +328,7 @@ void horses_update(float dt) {
         }
         if (h->hp <= 0) {
             h->on = false;
+            if (h->park > 0) { bld[h->park - 1].horseUntil = G.day + 2; h->park = 0; }
             dust_puff(h->pos, 8, 40);
             if (i == P.myHorse) { P.myHorse = -1; ui_msg("Your horse is dead."); }
         }
@@ -497,6 +498,7 @@ void vehs_update(float dt) {
             if (frand() < dt * 30) part_add(PA_SMOKE, (Vector2){v->pos.x + frange(-8, 8), v->pos.y - 12}, (Vector2){frange(-8, 8), -30}, 0.8f, 4, rgba(40, 36, 44, 255));
             if (v->dieT <= 0) {
                 v->on = false;
+                if (v->park > 0) { bld[v->park - 1].parkUntil = G.day + 2; v->park = 0; }
                 explode((Vector2){v->pos.x, v->pos.y - 6}, 56, 90, v->owner == 1);
                 if (i == P.myVeh) P.myVeh = -1;
                 if (P.veh == i) P.veh = -1;

@@ -75,7 +75,7 @@ void actor_die(Actor *a, bool byPlayer) {
     a->roped = 0;
     const ActorDef *d = &ADEF[a->type];
     sfx_at(a->faction == FA_ANIMAL ? SFX_die_mon : SFX_die_hum, a->pos, 0.5f, frange(0.9f, 1.1f));
-    if (a->spawn >= 0) spawns[a->spawn].deadUntil = G.day + (a->faction == FA_OUTLAW ? 2.5f : a->faction == FA_LAW ? 0.8f : 1.2f);
+    if (a->spawn >= 0) spawns[a->spawn].deadUntil = G.day + (a->faction == FA_OUTLAW ? 3.0f : a->faction == FA_LAW ? 1.5f : 2.0f);
     if (a->faction != FA_ANIMAL && !(a->flags & AF_NOLOOT)) {
         if (a->cash > 0) cash_burst(a->pos, a->cash);
         if ((d->flags & AF_ARMED) && rand() % 100 < 50) pickup_add(PK_AMMO_P + WDEF[d->wpn].ammo % 3, a->pos, 0);
@@ -730,10 +730,12 @@ static void spawn_town_horses(int ti) {
     for (int i = 0; i < nbld; i++) {
         Building *b = &bld[i];
         if (b->town != ti || (b->role != RO_SALOON && b->role != RO_BANK)) continue;
+        if (G.day < b->horseUntil) continue;
         int n = b->role == RO_SALOON ? 2 : 1;
+        for (int k = 0; k < MAX_HORSE; k++) if (horses[k].on && horses[k].park == i + 1) n--;
         for (int k = 0; k < n; k++) {
             int h = horse_spawn(1 + rand() % 3, (Vector2){(b->doorX - 3 + k * 6) * TILE + 8.f, (b->y + b->h + 2) * TILE + 6.f}, HO_TOWN);
-            if (h >= 0) horses[h].town = (short)ti;
+            if (h >= 0) { horses[h].town = (short)ti; horses[h].park = (short)(i + 1); }
         }
     }
     // somebody's motor parked outside the works, the hotel and the big bank
@@ -741,11 +743,12 @@ static void spawn_town_horses(int ti) {
         Building *b = &bld[i];
         if (b->town != ti) continue;
         int kind = b->role == RO_GARAGE ? (t->tier >= 3 ? VK_MOTOR : VK_BUGGY) : b->role == RO_HOTEL ? VK_MOTOR : b->kind == BK_BIGBANK ? VK_RUNABOUT : (b->role == RO_SALOON && t->lawless) ? VK_DUNE : -1;
-        if (kind < 0) continue;
+        if (kind < 0 || G.day < b->parkUntil) continue;
         bool have = false;
         Vector2 p = {(b->role == RO_GARAGE ? b->x + 1 : b->doorX + 4) * TILE + 8.f, (b->y + b->h + 2) * TILE + 6.f};
         for (int k = 0; k < MAX_VEH; k++) if (veh[k].on && veh[k].owner == 2 && vdist(veh[k].pos, p) < 60) have = true;
-        if (!have) veh_spawn(kind, find_free(p, 40), 2);
+        for (int k = 0; k < MAX_VEH; k++) if (veh[k].on && veh[k].park == i + 1) have = true;
+        if (!have) { int v = veh_spawn(kind, find_free(p, 40), 2); if (v >= 0) veh[v].park = (short)(i + 1); }
     }
     if (!t->stableX) return;
     int n = 0;
@@ -772,7 +775,12 @@ void spawns_update(void) {
         if (s->actor >= 0) {
             Actor *a = &act[s->actor];
             if (!a->on || a->spawn != i) { s->actor = -1; continue; }
-            if (d > 1000 && vdist(a->pos, P.pos) > 900 && a->state != AS_CARRIED) { a->on = false; s->actor = -1; }
+            if (d > 1000 && vdist(a->pos, P.pos) > 900 && a->state != AS_CARRIED) {
+                // somebody you knocked down, tied up, ran off or robbed doesn't come straight back as good as new
+                bool spent = a->state == AS_DOWN || a->state == AS_TIED || a->state == AS_SURRENDER || a->state == AS_FLEE || a->state == AS_COWER || a->koed || (a->flags & AF_ROBBED) || a->hp < a->hpMax * 0.6f;
+                if (spent && !(a->flags & AF_TARGET)) s->deadUntil = G.day + 1.0f;
+                a->on = false; s->actor = -1;
+            }
             continue;
         }
         if (G.day < s->deadUntil || d > 660) continue;

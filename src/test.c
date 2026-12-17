@@ -323,6 +323,7 @@ void test_cmd(const char *c) {
     }
     else if (!strcmp(c, "trains")) trains_debug();
     else if (!strcmp(c, "goldtrain")) gold_force_start();
+    else if (!strcmp(c, "stealpark")) { for (int i = 0; i < MAX_VEH; i++) if (veh[i].on && veh[i].park > 0) { P.pos = veh[i].pos; player_enter_veh(i); fprintf(stderr, "STOLE %d park cleared %d until %.2f\n", i, veh[i].park, bld[0].parkUntil); break; } }
     else if (!strncmp(c, "spawndrv:", 9)) {
         int ty = AT_DEPUTY, vk = VK_MOTOR, dx = 200, dy = 0;
         sscanf(c + 9, "%d,%d,%d,%d", &ty, &vk, &dx, &dy);
@@ -420,7 +421,7 @@ void test_cmd(const char *c) {
         fprintf(stderr, "TOWN %s stable %d,%d doc %d,%d jail %d,%d\n", towns[nt].name, towns[nt].stableX, towns[nt].stableY, towns[nt].docX, towns[nt].docY, towns[nt].jailX, towns[nt].jailY);
     }
     else if (!strcmp(c, "vehs")) {
-        for (int i = 0; i < MAX_VEH; i++) if (veh[i].on) fprintf(stderr, "VEH %d kind %d at tile %.0f,%.0f spd %.0f driver %d fireCd %.1f t %.1f wp %d\n", i, veh[i].kind, veh[i].pos.x / TILE, veh[i].pos.y / TILE, veh[i].spd, veh[i].driver, veh[i].fireCd, veh[i].t, veh[i].wp);
+        for (int i = 0; i < MAX_VEH; i++) if (veh[i].on) fprintf(stderr, "VEH %d kind %d at tile %.0f,%.0f spd %.0f driver %d fireCd %.1f t %.1f wp %d owner %d park %d\n", i, veh[i].kind, veh[i].pos.x / TILE, veh[i].pos.y / TILE, veh[i].spd, veh[i].driver, veh[i].fireCd, veh[i].t, veh[i].wp, veh[i].owner, veh[i].park);
         for (int i = 0; i < MAX_HORSE; i++) if (horses[i].on) fprintf(stderr, "HORSE %d breed %d owner %d at tile %.0f,%.0f rider %d\n", i, horses[i].breed, horses[i].owner, horses[i].pos.x / TILE, horses[i].pos.y / TILE, horses[i].rider);
     }
     else if (sscanf(c, "balbot:%d", &n) == 1) tBal = n;

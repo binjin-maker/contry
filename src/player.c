@@ -79,6 +79,7 @@ void player_mount(int hi) {
     if (h->rider != -1) return;
     if (h->owner == HO_SALE) { ui_msg("That one's for sale. Talk to the stablemaster."); return; }
     if (h->owner == HO_TOWN) crime(CR_HORSE, h->pos);
+    if (h->park > 0) { bld[h->park - 1].horseUntil = G.day + 2; h->park = 0; }
     if (hi != P.myHorse) {
         if (P.myHorse >= 0 && horses[P.myHorse].on) horses[P.myHorse].owner = HO_WILD;
         if (h->owner == HO_WILD && h->breed != BREED[0].coat) { h->spook = 4.2f; P.bal = 1; P.balT = 0.7f; P.balPush = 0; ui_msg("Hold on! Lean the way the arrow shows - A or D!"); }
@@ -109,6 +110,7 @@ void player_enter_veh(int vi) {
     Vehicle *v = &veh[vi];
     if (v->driver != -1 || v->dieT > 0) return;
     if (v->owner == 2) { crime(CR_MOTOR, v->pos); honor_add(-4); }
+    if (v->park > 0) { bld[v->park - 1].parkUntil = G.day + 2; v->park = 0; }
     if (P.myVeh != vi) {
         if (P.myVeh >= 0 && veh[P.myVeh].on) veh[P.myVeh].owner = 0;
         if (v->owner != 1) ui_msg(TextFormat("The %s is yours now.", VDEF[v->kind].name));

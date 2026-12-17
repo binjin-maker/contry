@@ -231,27 +231,32 @@ void ui_hud(void) {
     stat_bar(8, 32 + oy, 2, P.stam < 0 ? 0 : P.stam, 100, rgba(110, 208, 112, 255), false);
     // money and law
     bool wanted = G.heat > 0 || G.bounty >= 1;
-    panel(4, 47 + oy, 92, wanted ? 43 : 29, UI_BG, G.heat > 0 ? rgba(230, 70, 60, 255) : UI_BD);
+    // how the law sees you right now
+    const char *ls; Color lc;
+    if (G.heat > 0) { ls = "HUNTED"; lc = rgba(255, 90, 70, 255); }
+    else if (masked_safe() && (G.bounty >= 1 || notorious())) { ls = "UNRECOGNIZED"; lc = rgba(150, 180, 230, 255); }
+    else if (notorious()) { ls = "NOTORIOUS"; lc = rgba(240, 96, 60, 255); }
+    else if (G.bounty >= 1) { ls = "WANTED"; lc = rgba(255, 160, 80, 255); }
+    else if (G.honor <= -30) { ls = "UNFRIENDLY"; lc = rgba(232, 200, 90, 255); }
+    else if (G.honor >= 35) { ls = "RESPECTED"; lc = rgba(140, 232, 140, 255); }
+    else { ls = "NEUTRAL"; lc = rgba(206, 200, 190, 255); }
+    int lawX = 8 + text_w("LAW", 10) + 6;
+    float pw = fmaxf(92, lawX + text_w(ls, 10) + 6 - 4);
+    if (P.tonics > 0) pw = fmaxf(pw, 71 + text_w(TextFormat("%d", P.tonics), 10) + 6 - 4);
+    if (G.bounty >= 1) pw = fmaxf(pw, 56 + text_w(TextFormat("$%d", (int)G.bounty), 10) + 6 - 4);
+    pw = fmaxf(pw, 18 + text_w(TextFormat("%d", P.money), 10) + 40);
+    panel(4, 47 + oy, pw, wanted ? 43 : 29, UI_BG, G.heat > 0 ? rgba(230, 70, 60, 255) : UI_BD);
     spr_ui(SP_ICON + 3, 8, 51 + oy, WHITE);
     text(TextFormat("%d", P.money), 18, 50 + oy, 10, rgba(140, 240, 140, 255));
-    if (P.tonics > 0) { spr_ui(SP_PICK + PK_TONIC - 1, 62, 50 + oy, WHITE); text(TextFormat("%d", P.tonics), 71, 50 + oy, 10, UI_TXT); }
+    if (P.tonics > 0) { float tx = fmaxf(62, 18 + text_w(TextFormat("%d", P.money), 10) + 8); spr_ui(SP_PICK + PK_TONIC - 1, tx, 50 + oy, WHITE); text(TextFormat("%d", P.tonics), tx + 9, 50 + oy, 10, UI_TXT); }
     if (wanted) {
         for (int i = 0; i < 5; i++) spr_ui(SP_WSTAR + (i < G.heat ? (((int)(gtime * 4) & 1) && G.seenT < 1 ? 2 : 0) : 1), 7 + i * 9, 63 + oy, WHITE);
         if (G.bounty >= 1) text(TextFormat("$%d", (int)G.bounty), 56, 63 + oy, 10, rgba(255, 110, 90, 255));
     }
     {
-        // how the law sees you right now
-        const char *ls; Color lc;
-        if (G.heat > 0) { ls = "HUNTED"; lc = rgba(255, 90, 70, 255); }
-        else if (masked_safe() && (G.bounty >= 1 || notorious())) { ls = "UNRECOGNIZED"; lc = rgba(150, 180, 230, 255); }
-        else if (notorious()) { ls = "NOTORIOUS"; lc = rgba(240, 96, 60, 255); }
-        else if (G.bounty >= 1) { ls = "WANTED"; lc = rgba(255, 160, 80, 255); }
-        else if (G.honor <= -30) { ls = "UNFRIENDLY"; lc = rgba(232, 200, 90, 255); }
-        else if (G.honor >= 35) { ls = "RESPECTED"; lc = rgba(140, 232, 140, 255); }
-        else { ls = "NEUTRAL"; lc = rgba(206, 200, 190, 255); }
         float ly = (wanted ? 76 : 62) + oy;
         text("LAW", 8, ly, 10, UI_DIM);
-        text(ls, 34, ly, 10, lc);
+        text(ls, (float)lawX, ly, 10, lc);
     }
     if (P.masked) text(hooded() ? (WEAR[P.wear[WR_MASK]].a == MK_GAS ? "GAS MASK" : "HOODED") : masked_safe() ? "MASKED" : "MASKED - SEEN", 8, (wanted ? 93 : 79) + oy, 10, rgba(255, 120, 100, 255));
     if (surrendering()) text_csh("HANDS UP - THE LAW IS COMING", VW / 2.f, 26, 10, rgba(255, 230, 160, 255));
