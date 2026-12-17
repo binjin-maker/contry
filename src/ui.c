@@ -102,6 +102,7 @@ void minimap_draw(float x, float y, int size) {
         float hx = TRL.pos.x / TILE - sx, hy = TRL.pos.y / TILE - sy;
         if (hx > 2 && hy > 2 && hx < size - 2 && hy < size - 2) map_icon(MI_CART, x + hx, y + hy);
     }
+    mapline_map(x - sx, y - sy, 1, 1);
     trains_map(x - sx, y - sy, 1, false);
     caravans_map(x - sx, y - sy, 1);
     gold_map(x - sx, y - sy, 1, false, x, y, (float)size, (float)size);
@@ -116,6 +117,37 @@ void minimap_draw(float x, float y, int size) {
     float cx = x + size / 2.f, cy = y + size / 2.f;
     DrawRectangle((int)cx - 2, (int)cy - 2, 4, 4, rgba(20, 12, 28, 255));
     DrawRectangle((int)cx - 1, (int)cy - 1, 2, 2, WHITE);
+}
+
+// ---------------------------------------------------------------- the journal's job boxes
+#define MAX_JROW 24
+static struct { int id; Rectangle r; } jrow[MAX_JROW];
+static int njrow;
+static bool job_tracked(int id) { return id == -2 ? !(trackOff & TRK_TAXI) : id == -3 ? !(trackOff & TRK_FREIGHT) : id >= 0 ? !bounties[id].hide : false; }
+static void job_toggle(int id) {
+    if (id == -2) trackOff ^= TRK_TAXI;
+    else if (id == -3) trackOff ^= TRK_FREIGHT;
+    else if (id >= 0) bounties[id].hide = !bounties[id].hide;
+    sfx(SFX_menu_sel, 0.4f, job_tracked(id) ? 1.1f : 0.9f);
+}
+// one job: its box, its line (wrapped), and where it is underneath; how tall it came out
+static float job_row(int id, const char *line, const char *where, float x, float y, int w) {
+    bool on = job_tracked(id);
+    float y0 = y;
+    int tw = 0;
+    float h = (float)text_wrap_ex(line, 0, 0, w - 11, 10, WHITE, false, &tw, false);
+    if (where) h += 12;
+    bool hover = mouseV.x >= x - 2 && mouseV.x < x + w && mouseV.y >= y0 - 1 && mouseV.y < y0 + h;
+    if (hover) DrawRectangle((int)x - 2, (int)y0 - 1, w + 2, (int)h + 1, rgba(255, 255, 255, 18));
+    Color bc = hover ? rgba(255, 226, 150, 255) : on ? UI_GOLD : rgba(130, 114, 104, 255);
+    DrawRectangleLines((int)x, (int)y0 + 1, 7, 7, bc);
+    if (on) DrawRectangle((int)x + 2, (int)y0 + 3, 3, 3, bc);
+    Color tc = id == 0 ? rgba(255, 190, 150, 255) : UI_TXT;
+    if (!on) tc = rgba(140, 126, 116, 255);
+    text_wrap(line, x + 11, y0, w - 11, 10, tc, true);
+    if (where) text(where, x + 15, y0 + h - 12, 10, on ? UI_DIM : rgba(120, 108, 100, 255));
+    if (njrow < MAX_JROW) { jrow[njrow].id = id; jrow[njrow].r = (Rectangle){x - 2, y0 - 1, (float)w + 2, h + 1}; njrow++; }
+    return h + (where ? 0 : 3);
 }
 
 // The big map follows you by default; the wheel zooms from close in out to the whole territory,
@@ -136,6 +168,19 @@ static void bigmap_frame(float *mx, float *my, float *pw, float *ph, bool *side)
 static float bigmap_fit(float pw, float ph) { return fminf(pw / MAP_W, ph / MAP_H); }
 
 void bigmap_open(void) { bmFollow = true; bmDrag = false; }
+// the window, the zoom and the tile at the window's top-left corner
+static void bigmap_view(float *mx, float *my, float *mw, float *mh, float *bs, float *sx, float *sy) {
+    bool side;
+    bigmap_frame(mx, my, mw, mh, &side);
+    float fit = bigmap_fit(*mw, *mh);
+    if (bmZoom < fit) bmZoom = fit;
+    if (bmFollow) bmC = (Vector2){P.pos.x / TILE, P.pos.y / TILE};
+    *bs = bmZoom;
+    float vw = *mw / *bs, vh = *mh / *bs;
+    float cx = vw >= MAP_W ? MAP_W / 2.f : clampf(bmC.x, vw / 2, MAP_W - vw / 2);
+    float cy = vh >= MAP_H ? MAP_H / 2.f : clampf(bmC.y, vh / 2, MAP_H - vh / 2);
+    *sx = cx - vw / 2; *sy = cy - vh / 2;
+}
 void bigmap_test(float z, float cx, float cy) { bmZoom = z; if (cx >= 0) { bmFollow = false; bmC = (Vector2){cx, cy}; } else bmFollow = true; }
 
 void bigmap_input(void) {
@@ -156,6 +201,8 @@ void bigmap_input(void) {
         bmZoom = nz;
     }
     if (mpress(MOUSE_BUTTON_LEFT) && mouseV.x >= mx && mouseV.y >= my && mouseV.x < mx + pw && mouseV.y < my + ph) { bmDrag = true; bmDragM = mouseV; bmDragC = bmC; }
+    else if (mpress(MOUSE_BUTTON_LEFT) && side)
+        for (int i = 0; i < njrow; i++) if (CheckCollisionPointRec(mouseV, jrow[i].r)) { job_toggle(jrow[i].id); break; }
     if (bmDrag) {
         if (!mdown(MOUSE_BUTTON_LEFT)) bmDrag = false;
         else if (vdist(mouseV, bmDragM) > 2 || !bmFollow) {
@@ -169,6 +216,14 @@ void bigmap_input(void) {
     if (kpress(KEY_SPACE) || kpress(KEY_C)) bmFollow = true;
     bmC.x = clampf(bmC.x, 0, MAP_W);
     bmC.y = clampf(bmC.y, 0, MAP_H);
+    // lines: the right button draws, X rubs out the one under the cursor; a right click off the map closes it
+    {
+        float vx, vy, vw, vh, bs, sx, sy;
+        bigmap_view(&vx, &vy, &vw, &vh, &bs, &sx, &sy);
+        bool inside = mouseV.x >= vx && mouseV.y >= vy && mouseV.x < vx + vw && mouseV.y < vy + vh;
+        if (mpress(MOUSE_BUTTON_RIGHT) && !inside && !mapline_busy()) { ui_close(); return; }
+        mapline_input((Vector2){sx + (mouseV.x - vx) / bs, sy + (mouseV.y - vy) / bs}, inside, bs);
+    }
 }
 
 void bigmap_draw(void) {
@@ -176,16 +231,11 @@ void bigmap_draw(void) {
     float mx, my, mw, mh;
     bool side;
     bigmap_frame(&mx, &my, &mw, &mh, &side);
-    float fit = bigmap_fit(mw, mh);
-    if (bmZoom < fit) bmZoom = fit;
-    if (bmFollow) bmC = (Vector2){P.pos.x / TILE, P.pos.y / TILE};
-    float bs = bmZoom;
     // what part of the territory is in the window; a view wider than the map just centers it
+    float bs, sx, sy;
+    bigmap_view(&mx, &my, &mw, &mh, &bs, &sx, &sy);
     float vw = mw / bs, vh = mh / bs;
-    float cx = vw >= MAP_W ? MAP_W / 2.f : clampf(bmC.x, vw / 2, MAP_W - vw / 2);
-    float cy = vh >= MAP_H ? MAP_H / 2.f : clampf(bmC.y, vh / 2, MAP_H - vh / 2);
-    float sx = cx - vw / 2, sy = cy - vh / 2;
-    text_sh("NEW CANAAN TERRITORY", mx, my - 14, 10, UI_GOLD);
+    text_sh("MEERWOOD COUNTRY", mx, my - 14, 10, UI_GOLD);
     panel(mx - 2, my - 2, mw + 4, mh + 4, rgba(20, 14, 18, 255), UI_BD);
     {
         float x0 = fmaxf(sx, 0), y0 = fmaxf(sy, 0), x1 = fminf(sx + vw, MAP_W), y1 = fminf(sy + vh, MAP_H);
@@ -195,6 +245,7 @@ void bigmap_draw(void) {
         SetTextureFilter(mapTex, TEXTURE_FILTER_POINT);
     }
     BeginScissorMode((int)mx, (int)my, (int)mw, (int)mh);
+    mapline_map(mx - sx * bs, my - sy * bs, bs, 2);
 #define TXX(tx) (mx + ((tx) - sx) * bs)
 #define TYY(ty) (my + ((ty) - sy) * bs)
 #define MX(wx) TXX((wx) / TILE)
@@ -217,12 +268,12 @@ void bigmap_draw(void) {
     {
         Vector2 fp;
         char fb[8];
-        if (taxi_objective(fb, sizeof fb, &fp)) map_icon(MI_TARGET, MX(fp.x), MY(fp.y));
-        if (freight_objective(fb, sizeof fb, &fp)) map_icon(MI_TARGET, MX(fp.x), MY(fp.y));
+        if (taxi_objective(fb, sizeof fb, &fp) && !(trackOff & TRK_TAXI)) map_icon(MI_TARGET, MX(fp.x), MY(fp.y));
+        if (freight_objective(fb, sizeof fb, &fp) && !(trackOff & TRK_FREIGHT)) map_icon(MI_TARGET, MX(fp.x), MY(fp.y));
     }
     for (int i = 0; i < MAX_BOUNTY; i++) {
         Bounty *b = &bounties[i];
-        if (b->state != BS_ACTIVE) continue;
+        if (b->state != BS_ACTIVE || b->hide) continue;
         float bx = b->poi < npoi ? pois[b->poi].x : towns[TN_PERDITION].x, by = b->poi < npoi ? pois[b->poi].y : towns[TN_PERDITION].y;
         map_icon(i == 0 ? MI_STORY : MI_TARGET, TXX(bx), TYY(by) - (i == 0 ? 6 : 0));
         if (i == 0) map_icon(MI_TARGET, TXX(bx), TYY(by));
@@ -251,12 +302,19 @@ void bigmap_draw(void) {
     text(TextFormat("%s  $%d", law_rank(), G.lawEarned), tx, y, 10, UI_TXT); y += 11;
     if (G.chapter < NCHAPTER) { text(TextFormat("Ch.%d %s", G.chapter + 1, CHAPTER_NAME[G.chapter]), tx, y, 10, UI_TXT); y += 11; }
     else { text("The Vultures are finished.", tx, y, 10, rgba(160, 255, 160, 255)); y += 11; }
-    y += text_wrap(objective_text(), tx, y, ww, 10, rgba(255, 190, 150, 255), true) + 3;
-    for (int i = 1; i < MAX_BOUNTY && y < jy + mh - 80; i++) {
-        Bounty *b = &bounties[i];
-        if (b->state != BS_ACTIVE && b->state != BS_ALIVE && b->state != BS_DEAD) continue;
-        y += text_wrap(TextFormat("$%d %s", b->reward, b->name), tx, y, ww, 10, UI_TXT, true);
-        text(b->state == BS_ACTIVE ? pois[b->poi].name : "Deliver to a sheriff", tx + 4, y, 10, UI_DIM); y += 12;
+    // the jobs, each with a box: uncheck one and it keeps out of the way (no line on the screen, no marker on the maps)
+    njrow = 0;
+    {
+        char jb[120];
+        if (taxi_objective(jb, sizeof jb, NULL)) y += job_row(-2, jb, NULL, tx, y, ww);
+        if (freight_objective(jb, sizeof jb, NULL)) y += job_row(-3, jb, NULL, tx, y, ww);
+        if (G.chapter < NCHAPTER) y += job_row(0, objective_line(0), NULL, tx, y, ww);
+        for (int i = 1; i < MAX_BOUNTY && y < jy + mh - 80; i++) {
+            Bounty *b = &bounties[i];
+            if (!bounty_live(i)) continue;
+            y += job_row(i, TextFormat("$%d %s", b->reward, b->name), b->state == BS_ACTIVE ? pois[b->poi].name : "Deliver to a sheriff", tx, y, ww);
+        }
+        if (njrow && y < jy + mh - 70) { text("Click a box to hide a job", tx, y, 10, rgba(150, 132, 120, 255)); y += 11; }
     }
     y += 4;
     text("OUTLAW", tx, y, 10, rgba(255, 120, 100, 255)); y += 11;
@@ -268,7 +326,19 @@ void bigmap_draw(void) {
     }
     const char *hn = G.honor >= 60 ? "Honor: Legend" : G.honor >= 25 ? "Honor: Respected" : G.honor > -25 ? "Honor: Drifter" : G.honor > -60 ? "Honor: Feared" : "Honor: Notorious";
     text(hn, tx, jy + mh - 9, 10, G.honor >= 25 ? rgba(160, 255, 160, 255) : G.honor > -25 ? UI_DIM : rgba(255, 120, 100, 255));
-    text_c(bmFollow ? "[Wheel] Zoom   [Drag] Pan   [M] Close" : "[Wheel] Zoom   [Drag] Pan   [Space] Back to you   [M] Close", mx + mw / 2, my + mh + 6, 10, UI_DIM);
+    {
+        // the controls along the bottom, as many as fit under the map
+        const char *part[5] = {mapline_hover() >= 0 ? "[X] Rub out line" : "[Right-drag] Draw", "[Wheel] Zoom", "[Drag] Pan", bmFollow ? "" : "[Space] Back to you", "[M] Close"};
+        char hb[160] = "";
+        for (int k = 0; k < 5; k++) {
+            if (!part[k][0]) continue;
+            char tb[160];
+            snprintf(tb, sizeof tb, "%s%s%s", hb, hb[0] ? "  " : "", part[k]);
+            if (text_w(tb, 10) > mw) continue;
+            snprintf(hb, sizeof hb, "%s", tb);
+        }
+        text_c(hb, mx + mw / 2, my + mh + 6, 10, mapline_hover() >= 0 ? rgba(255, 150, 130, 255) : UI_DIM);
+    }
 #undef TXX
 #undef TYY
 }

@@ -65,7 +65,7 @@ void draw_entity(int kind, int idx) {
 }
 
 static void intro_done(void) {
-    ui_banner("DRY GULCH", "New Canaan Territory, 1899");
+    ui_banner("DRY GULCH", "Meerwood Country, 1899");
     ui_hint(0, "WASD move - Mouse aim - LMB shoot - R reload - E interact / mount");
 }
 
@@ -86,6 +86,7 @@ static void reset_state(void) {
     traffic_reset();
     taxi_reset();
     freight_reset();
+    mapline_reset();
     world_gen();
     quests_init();
     trailer_reset();
@@ -215,6 +216,7 @@ int main(void) {
         Vector2 m = GetMousePosition();
         mouseV = (Vector2){m.x / USCALE, m.y / USCALE};
         mouseWV = (Vector2){m.x / WSCALE, m.y / WSCALE};
+        { extern bool testMouseVOn; extern Vector2 testMouseV; if (testMouseVOn) mouseV = testMouseV; }
         if (testMode && getenv("DG_AIM")) { float ax = 0, ay = 0; sscanf(getenv("DG_AIM"), "%f,%f", &ax, &ay); mouseWV = (Vector2){WVW / 2.f + ax, WVH / 2.f + ay}; }
         if (testMode && strstr(testMode, "bot") && G.state != ST_TITLE) test_bot();
         if (testAimOn) mouseWV = (Vector2){testAimW.x - cam.x, testAimW.y - cam.y};

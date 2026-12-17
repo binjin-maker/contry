@@ -486,6 +486,7 @@ void world_draw(void) {
             if (o && (PROPDEF[o].flags & PF_FLAT)) spr(PROPDEF[o].spr, x * TILE + 8, y * TILE + 13, false, WHITE);
         }
     rail_draw_bends(tx0 * TILE, ty0 * TILE, (tx1 + 1) * TILE, (ty1 + 1) * TILE);
+    mapline_world();
     train_draw_interiors();
     for (int i = 0; i < nbld; i++) {
         Building *b = &bld[i];

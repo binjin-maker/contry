@@ -94,9 +94,10 @@ const VehDef VDEF[VK_COUNT] = {
     [VK_ARMORED] = {"Armored Express", "The express company's rolling strongroom. Bullets just ring off it.", 6800, 228, 80, 2.0f, 720, 0.4f},
     [VK_CARRIAGE] = {"Carriage", "A black phaeton and a matched pair. Quiet, and it goes where a horse goes.", 1800, 214, 92, 2.5f, 230, 0.5f},
     [VK_WAGON] = {"Freight wagon", "", 0, 60, 30, 1.4f, 260, 0.5f},
+    [VK_SAND] = {"Sand Buggy", "Mesa Motor Company make: balloon tyres, a striped sun top and a petrol engine. The survey crews and the mail swear by it.", 1950, 248, 110, 2.8f, 210, 1.0f},
 };
 bool veh_horsed(int kind) { return kind == VK_COACH || kind == VK_CARRIAGE || kind == VK_WAGON; }
-static bool veh_gas(int kind) { return kind == VK_MOTOR || kind == VK_RUNABOUT || kind == VK_DUNE || kind == VK_TOURING || kind == VK_SPEEDSTER || kind == VK_ARMORED; }
+static bool veh_gas(int kind) { return kind == VK_MOTOR || kind == VK_RUNABOUT || kind == VK_DUNE || kind == VK_TOURING || kind == VK_SPEEDSTER || kind == VK_ARMORED || kind == VK_SAND; }
 // a closed body: whoever is aboard rides inside, and only a gun barrel shows at the window
 bool veh_closed(int kind) { return kind == VK_ARMORED || kind == VK_LANDAU; }
 static bool veh_wide(int kind) { return kind == VK_WAR || kind == VK_COACH || kind == VK_ARMORED || kind == VK_LANDAU || kind == VK_CARRIAGE || kind == VK_WAGON; }
@@ -161,7 +162,7 @@ Actor *actor_near(Vector2 p, float maxd, bool (*f)(Actor *)) {
     Actor *best = NULL;
     for (int i = 0; i < MAX_ACT; i++) {
         Actor *a = &act[i];
-        if (!a->on) continue;
+        if (!a->on || train_actor_hidden(i)) continue;   // nobody inside a train you're not on is in reach
         float d = vdist((Vector2){a->pos.x, a->pos.y - 5}, p);
         if (d >= maxd || (f && !f(a))) continue;
         maxd = d; best = a;
@@ -535,7 +536,7 @@ static void veh_sounds(Vehicle *v, int i, float dt) {
     bool running = v->driver != -1 && v->dieT <= 0;
     v->engT = running ? fminf(1, v->engT + dt * 1.1f) : 0;
     if (running && veh_gas(v->kind)) {
-        float base = v->kind == VK_RUNABOUT ? 1.1f : v->kind == VK_DUNE ? 1.28f : v->kind == VK_SPEEDSTER ? 1.22f : v->kind == VK_ARMORED ? 0.72f : v->kind == VK_TOURING ? 0.86f : 0.92f;
+        float base = v->kind == VK_RUNABOUT ? 1.1f : v->kind == VK_DUNE ? 1.28f : v->kind == VK_SAND ? 1.16f : v->kind == VK_SPEEDSTER ? 1.22f : v->kind == VK_ARMORED ? 0.72f : v->kind == VK_TOURING ? 0.86f : 0.92f;
         loop_at(LP_eng_gas, i, v->pos, (0.34f + 0.5f * t) * (0.25f + 0.75f * v->engT), base * (0.8f + 0.55f * t) * (0.6f + 0.4f * v->engT));
     } else if (running && (v->kind == VK_BUGGY || v->kind == VK_WAR || v->kind == VK_LANDAU)) {
         float base = v->kind == VK_WAR ? 0.78f : 1.f, m = clampf(v->spd / 25.f, 0, 1);
@@ -667,8 +668,8 @@ void vehs_update(float dt) {
                 bool steam = v->kind == VK_BUGGY || v->kind == VK_WAR || v->kind == VK_LANDAU;
                 v->smokeT = steam ? 0.12f : 0.3f;
                 // where the stack or the exhaust is on each machine
-                float ex = v->kind == VK_WAR ? 14 : v->kind == VK_DUNE ? 17 : v->kind == VK_LANDAU ? -12 : v->kind == VK_TOURING ? 18 : v->kind == VK_SPEEDSTER ? 19 : v->kind == VK_ARMORED ? 20 : 11;
-                float ey = v->kind == VK_BUGGY ? 22 : v->kind == VK_WAR ? 28 : v->kind == VK_DUNE ? 19 : v->kind == VK_LANDAU ? 26 : 6;
+                float ex = v->kind == VK_WAR ? 14 : v->kind == VK_DUNE ? 17 : v->kind == VK_SAND ? 19 : v->kind == VK_LANDAU ? -12 : v->kind == VK_TOURING ? 18 : v->kind == VK_SPEEDSTER ? 19 : v->kind == VK_ARMORED ? 20 : 11;
+                float ey = v->kind == VK_BUGGY ? 22 : v->kind == VK_WAR ? 28 : v->kind == VK_DUNE ? 19 : v->kind == VK_SAND ? 11 : v->kind == VK_LANDAU ? 26 : 6;
                 Vector2 e = {v->pos.x - v->face * ex, v->pos.y - ey};
                 part_add(PA_SMOKE, e, (Vector2){frange(-6, 6), -18}, 0.6f, 2.6f, steam ? rgba(230, 230, 236, 255) : rgba(70, 66, 74, 255));
             }

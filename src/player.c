@@ -126,8 +126,8 @@ void player_enter_veh(int vi) {
     P.reloadT = 0;
     v->engT = 0;
     if (v->kind == VK_CARRIAGE) sfx(SFX_swing, 0.45f, 0.7f);   // a flick of the reins
-    else if (v->kind == VK_MOTOR || v->kind == VK_RUNABOUT || v->kind == VK_DUNE || v->kind == VK_TOURING || v->kind == VK_SPEEDSTER || v->kind == VK_ARMORED)
-        sfx(SFX_engine_start, 0.7f, v->kind == VK_RUNABOUT ? 1.1f : v->kind == VK_DUNE ? 1.28f : v->kind == VK_SPEEDSTER ? 1.22f : v->kind == VK_ARMORED ? 0.72f : 0.92f);
+    else if (v->kind == VK_MOTOR || v->kind == VK_RUNABOUT || v->kind == VK_DUNE || v->kind == VK_TOURING || v->kind == VK_SPEEDSTER || v->kind == VK_ARMORED || v->kind == VK_SAND)
+        sfx(SFX_engine_start, 0.7f, v->kind == VK_RUNABOUT ? 1.1f : v->kind == VK_DUNE ? 1.28f : v->kind == VK_SAND ? 1.16f : v->kind == VK_SPEEDSTER ? 1.22f : v->kind == VK_ARMORED ? 0.72f : 0.92f);
     else sfx(SFX_steam_start, 0.55f, v->kind == VK_WAR ? 0.8f : 1.f);
     ui_hint(2, "WASD steers. Motors fly on roads and salt, and crawl through sand.");
 }

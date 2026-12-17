@@ -106,6 +106,13 @@ static float vnoise(float x, float y, unsigned s) {
     return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
 }
 static float fbm(float x, float y, unsigned s) { return vnoise(x, y, s) * 0.55f + vnoise(x * 2.1f, y * 2.1f, s + 7) * 0.3f + vnoise(x * 4.3f, y * 4.3f, s + 13) * 0.15f; }
+// The mountains along every county's edge wander in and out instead of running in even bands: this is how far, here,
+// the edge counts as nearer (+) or further (-). The edge itself always keeps two tiles of rock.
+static float edge_wob(int x, int y) { return (vnoise(x / 85.f, y / 85.f, 7011) - 0.5f) * 36 + (fbm(x / 24.f, y / 24.f, 7001) - 0.5f) * 40 + (vnoise(x / 6.f, y / 6.f, 7003) - 0.5f) * 5; }
+static bool edge_solid(int e, int x, int y, float band) { return e < 2 || e - edge_wob(x, y) * 0.6f < band; }
+// near a county's edge the rock takes over, strongly at the edge and fading inward over a distance that wanders;
+// a town's or a landmark's own clearing still wins
+static float edge_push(int e, int x, int y, float band) { float ee = e - edge_wob(x, y); return ee < band ? (band - ee) * 0.09f : 0; }
 static bool inb(int x, int y) { return x >= 0 && y >= 0 && x < MAP_W && y < MAP_H; }
 #define LX(x) ((x) - WEST_X)
 #define LY(y) ((y) - WEST_Y)
@@ -637,13 +644,10 @@ static void gen_pois(void) {
 
 
 // ---------------------------------------------------------------- terrain
-static float mesa_bias(int x, int y) {
+static float mesa_bias(int x, int y, int e) {
     float b = 0;
     int lx = LX(x), ly = LY(y);
-    int e = lx < ly ? lx : ly;
-    if (WEST_W - 1 - lx < e) e = WEST_W - 1 - lx;
-    if (WEST_H - 1 - ly < e) e = WEST_H - 1 - ly;
-    if (e < 13) b += (13 - e) * 0.07f;
+    b += edge_push(e, x, y, 9);
     if (ly < WSC(56)) b += 0.09f;
     if (lx > WSC(396) && ly < WSC(292)) b += 0.13f;
     if (lx > WSC(440) && ly < WSC(130)) b += 0.08f;
@@ -663,18 +667,20 @@ static float mesa_bias(int x, int y) {
     return b;
 }
 
-static void zone_terrain(int x, int y, unsigned char *solid);
+static void borders_build(void);
+static int tzone(int x, int y, int *e);
+static int tzE;   // the edge distance tzone() gave the tile being laid
+static void zone_terrain(int x, int y, int z, unsigned char *solid);
 
 static void gen_terrain(void) {
     static unsigned char m[MAP_H][MAP_W], m2[MAP_H][MAP_W];
+    borders_build();
     for (int y = 0; y < MAP_H; y++)
         for (int x = 0; x < MAP_W; x++) {
-            if (!in_west(x, y)) { zone_terrain(x, y, &m[y][x]); continue; }
+            int e, z = tzone(x, y, &e);
+            if (z != Z_WEST) { tzE = e; zone_terrain(x, y, z, &m[y][x]); continue; }
             int lx = LX(x), ly = LY(y);
-            int e = lx < ly ? lx : ly;
-            if (WEST_W - 1 - lx < e) e = WEST_W - 1 - lx;
-            if (WEST_H - 1 - ly < e) e = WEST_H - 1 - ly;
-            m[y][x] = e < 4 || fbm(lx / 26.f, ly / 26.f, 11) + mesa_bias(x, y) > 0.665f;
+            m[y][x] = e < 2 || fbm(lx / 26.f, ly / 26.f, 11) + mesa_bias(x, y, e) > 0.665f;
             int t = T_SAND;
             float n1 = fbm(lx / 34.f, ly / 34.f, 23), n2 = fbm(lx / 18.f, ly / 18.f, 41), n3 = vnoise(lx / 6.f, ly / 6.f, 57);
             if (n2 > 0.63f) t = T_HARD;
@@ -743,7 +749,7 @@ static void scatter(int x0, int y0, int x1, int y1) {
         for (int x = x0 < 3 ? 3 : x0; x < x1 && x < MAP_W - 3; x++) {
             if (wal[y][x] || obj[y][x] || (tfl[y][x] & (TF_KEEP | TF_ROAD | TF_RAIL | TF_INSIDE)) || bldAt[y][x]) continue;
             int t = ter[y][x];
-            int zn = zone_of(x, y);
+            int zn = zone_land(x, y);
             if (t >= T_GRASS || zn == Z_NORTH || zn == Z_BACK || zn == Z_GRAND || zn == Z_DUNES) { scatter_zone(x, y); continue; }
             if (t > T_ROAD) continue;
             float r = h2(LX(x), LY(y), 101), r2 = h2(LX(x), LY(y), 202);
@@ -808,6 +814,93 @@ static bool hole_inside(int x, int y) {
     return l && r;
 }
 
+// The map draws the rock as mountains: higher the further it is from open ground, with a little noise for ridges,
+// lit from the north-west. The rock's colour drifts from red to grey and back across the territory instead of
+// changing at the counties' edges. The heights are worked out once, when the world is made.
+static unsigned char *reliefH;
+static unsigned char reliefPal[MAP_H / 16 + 2][MAP_W / 16 + 2][3];
+static void relief_build(void) {
+    if (!reliefH) reliefH = malloc((size_t)MAP_W * MAP_H);
+    unsigned short *d = malloc(sizeof(unsigned short) * MAP_W * MAP_H);
+    if (!reliefH || !d) { free(d); return; }
+    // how far into the rock: a chamfer distance, two passes
+    for (int y = 0; y < MAP_H; y++) for (int x = 0; x < MAP_W; x++) d[y * MAP_W + x] = wal[y][x] == W_CLIFF ? 60000 : 0;
+    for (int y = 0; y < MAP_H; y++)
+        for (int x = 0; x < MAP_W; x++) {
+            unsigned short *c = &d[y * MAP_W + x];
+            if (!*c) continue;
+            int v = *c;
+            if (x > 0 && d[y * MAP_W + x - 1] + 2 < v) v = d[y * MAP_W + x - 1] + 2;
+            if (y > 0) {
+                if (d[(y - 1) * MAP_W + x] + 2 < v) v = d[(y - 1) * MAP_W + x] + 2;
+                if (x > 0 && d[(y - 1) * MAP_W + x - 1] + 3 < v) v = d[(y - 1) * MAP_W + x - 1] + 3;
+                if (x < MAP_W - 1 && d[(y - 1) * MAP_W + x + 1] + 3 < v) v = d[(y - 1) * MAP_W + x + 1] + 3;
+            }
+            *c = (unsigned short)v;
+        }
+    for (int y = MAP_H - 1; y >= 0; y--)
+        for (int x = MAP_W - 1; x >= 0; x--) {
+            unsigned short *c = &d[y * MAP_W + x];
+            if (!*c) continue;
+            int v = *c;
+            if (x < MAP_W - 1 && d[y * MAP_W + x + 1] + 2 < v) v = d[y * MAP_W + x + 1] + 2;
+            if (y < MAP_H - 1) {
+                if (d[(y + 1) * MAP_W + x] + 2 < v) v = d[(y + 1) * MAP_W + x] + 2;
+                if (x < MAP_W - 1 && d[(y + 1) * MAP_W + x + 1] + 3 < v) v = d[(y + 1) * MAP_W + x + 1] + 3;
+                if (x > 0 && d[(y + 1) * MAP_W + x - 1] + 3 < v) v = d[(y + 1) * MAP_W + x - 1] + 3;
+            }
+            *c = (unsigned short)v;
+        }
+    for (int y = 0; y < MAP_H; y++)
+        for (int x = 0; x < MAP_W; x++) {
+            int v = d[y * MAP_W + x];
+            if (!v) { reliefH[y * MAP_W + x] = 0; continue; }
+            float dd = fminf(v * 0.5f, 30);
+            float h = 6 + dd * 2.6f + vnoise(x / 41.f, y / 41.f, 7101) * 70 + vnoise(x / 13.f, y / 13.f, 7103) * 26 + vnoise(x / 4.f, y / 4.f, 7107) * 6;
+            reliefH[y * MAP_W + x] = (unsigned char)clampf(h, 1, 255);
+        }
+    free(d);
+    // the rock's colour, cell by cell, then smoothed so it drifts rather than switches
+    static float pal[MAP_H / 16 + 2][MAP_W / 16 + 2][3], tmp[MAP_H / 16 + 2][MAP_W / 16 + 2][3];
+    int CW = MAP_W / 16 + 2, CH = MAP_H / 16 + 2;
+    for (int cy = 0; cy < CH; cy++)
+        for (int cx = 0; cx < CW; cx++) {
+            int x = cx * 16 + 8 < MAP_W ? cx * 16 + 8 : MAP_W - 1, y = cy * 16 + 8 < MAP_H ? cy * 16 + 8 : MAP_H - 1;
+            int z = zone_land(x, y);
+            const float *c;
+            static const float RK_RED[3] = {178, 104, 76}, RK_STRATA[3] = {190, 102, 66}, RK_GRANITE[3] = {128, 124, 140};
+            c = z == Z_GRAND ? RK_STRATA : (z == Z_BAND || z == Z_NORTH) ? RK_GRANITE : RK_RED;
+            for (int k = 0; k < 3; k++) pal[cy][cx][k] = c[k];
+        }
+    for (int it = 0; it < 3; it++) {
+        for (int cy = 0; cy < CH; cy++)
+            for (int cx = 0; cx < CW; cx++)
+                for (int k = 0; k < 3; k++) {
+                    float s = 0; int n = 0;
+                    for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++) { int ax = cx + dx, ay = cy + dy; if (ax < 0 || ay < 0 || ax >= CW || ay >= CH) continue; s += pal[ay][ax][k]; n++; }
+                    tmp[cy][cx][k] = s / n;
+                }
+        memcpy(pal, tmp, sizeof pal);
+    }
+    for (int cy = 0; cy < CH; cy++) for (int cx = 0; cx < CW; cx++) for (int k = 0; k < 3; k++) reliefPal[cy][cx][k] = (unsigned char)clampf(pal[cy][cx][k], 0, 255);
+}
+static Color rock_col(int x, int y) {
+    float fx = x / 16.f - 0.5f, fy = y / 16.f - 0.5f;
+    int cx = (int)floorf(fx), cy = (int)floorf(fy);
+    float tx = fx - cx, ty = fy - cy;
+    if (cx < 0) { cx = 0; tx = 0; }
+    if (cy < 0) { cy = 0; ty = 0; }
+    int CW = MAP_W / 16 + 2, CH = MAP_H / 16 + 2;
+    if (cx > CW - 2) { cx = CW - 2; tx = 1; }
+    if (cy > CH - 2) { cy = CH - 2; ty = 1; }
+    float c[3];
+    for (int k = 0; k < 3; k++) {
+        float a = reliefPal[cy][cx][k] * (1 - tx) + reliefPal[cy][cx + 1][k] * tx, b = reliefPal[cy + 1][cx][k] * (1 - tx) + reliefPal[cy + 1][cx + 1][k] * tx;
+        c[k] = a * (1 - ty) + b * ty;
+    }
+    return (Color){(unsigned char)c[0], (unsigned char)c[1], (unsigned char)c[2], 255};
+}
+
 static void gen_map_texture(void) {
     static const Color TC[T_COUNT] = {{217, 180, 122, 255}, {236, 208, 154, 255}, {203, 162, 122, 255}, {235, 230, 216, 255}, {189, 107, 72, 255}, {176, 164, 96, 255},
                                       {195, 154, 104, 255}, {150, 112, 72, 255}, {63, 149, 181, 255}, {122, 82, 50, 255}, {160, 140, 110, 255}, {140, 136, 130, 255}, {170, 100, 66, 255},
@@ -817,12 +910,19 @@ static void gen_map_texture(void) {
     for (int y = 0; y < MAP_H; y++)
         for (int x = 0; x < MAP_W; x++) {
             Color c = TC[ter[y][x]];
-            if (wal[y][x] == W_CLIFF) {
-                bool edge = y + 1 < MAP_H && wal[y + 1][x] != W_CLIFF;
-                int zz = zone_of(x, y);
-                if (zz == Z_GRAND) c = edge ? rgba(120, 52, 38, 255) : (y > 0 && wal[y - 1][x] != W_CLIFF) ? rgba(236, 210, 160, 255) : ((y / 3) & 1) ? rgba(204, 120, 78, 255) : rgba(176, 92, 62, 255);
-                else if (y < WEST_Y && zz != Z_DUNES) c = edge ? rgba(70, 66, 80, 255) : (y > 0 && wal[y - 1][x] != W_CLIFF) ? rgba(184, 180, 194, 255) : rgba(132, 128, 144, 255);
-                else c = edge ? rgba(108, 54, 44, 255) : (y > 0 && wal[y - 1][x] != W_CLIFF) ? rgba(226, 150, 108, 255) : rgba(178, 104, 76, 255);
+            if (wal[y][x] == W_CLIFF && reliefH) {
+                // mountains: the rock's own colour, lit from the north-west; cliff faces dark, rims light
+                bool edge = y + 1 < MAP_H && wal[y + 1][x] != W_CLIFF, rim = y > 0 && wal[y - 1][x] != W_CLIFF;
+                Color b = rock_col(x, y);
+                int i0 = y * MAP_W + x;
+                float hn = reliefH[(y > 1 ? y - 2 : y) * MAP_W + (x > 1 ? x - 2 : x)], hs = reliefH[(y < MAP_H - 2 ? y + 2 : y) * MAP_W + (x < MAP_W - 2 ? x + 2 : x)];
+                float sh = clampf(1.0f + (hn - hs) * 0.011f, 0.62f, 1.3f);
+                if (zone_land(x, y) == Z_GRAND && ((reliefH[i0] / 9) & 1)) sh *= 0.93f;   // the canyon's rock lies in bands
+                if (edge) sh *= 0.62f;
+                else if (rim) sh = fmaxf(sh, 1.18f);
+                c = rgba((int)clampf(b.r * sh, 0, 255), (int)clampf(b.g * sh, 0, 255), (int)clampf(b.b * sh, 0, 255), 255);
+            } else if (wal[y][x] == W_CLIFF) {
+                c = rgba(160, 110, 84, 255);
             } else if (bldAt[y][x]) c = rgba(96, 60, 44, 255);
             else if (wal[y][x] && y == roostGateY && x >= roostGateX && x < roostGateX + 3) c = rgba(232, 178, 42, 255);   // the barred gate
             else if (wal[y][x]) c = rgba(84, 60, 44, 255);
@@ -1359,6 +1459,92 @@ void canyon_stations(RailStation *st) {
 typedef struct { const char *name; short x, y; unsigned char kind, tier, story; } PoiDef2;
 static PoiDef2 POIDEF2[40];
 static int NPOIDEF2;
+
+// ---------------------------------------------------------------- 1.15.2: the counties' borders
+// The lines between the counties don't run ruler-straight. Each swings back and forth across its line, so the land on
+// one side bulges into the rock of the other and the rock into the land. zone_of() keeps the straight lines (the law,
+// the towns and the story go by those); the land is laid by these. Where two counties' open country meets, a wall of
+// rock stands along the swung line, and the passes are cut through it afterwards just the same. The swing dies away
+// near a town or a landmark, and the canyon's lake and the dune gap's end stay where they were.
+static short bdWX[MAP_H], bdD0[MAP_H], bdWY[MAP_W], bdNY[MAP_W], bdDY0[MAP_W], bdDY1[MAP_W], bdOut[4][MAP_H];
+static float swing(float s, unsigned seed) {
+    float p1 = h2((int)seed, 1, 977) * 6.283f, p2 = h2((int)seed, 2, 977) * 6.283f, p3 = h2((int)seed, 3, 977) * 6.283f;
+    float v = 0.52f * sinf(s / 118.f + p1) + 0.27f * sinf(s / 51.f + p2) + 0.11f * sinf(s / 21.f + p3) + (vnoise(s / 73.f, 0.37f, seed) - 0.5f) * 0.6f;
+    return clampf(v * 1.15f, -1, 1);
+}
+static float sstep(float t) { t = clampf(t, 0, 1); return t * t * (3 - 2 * t); }
+static float border_calm(float x, float y) {
+    float d = 1;
+    for (int i = 0; i < NTOWN; i++) d = fminf(d, (hypotf(x - towns[i].x, y - towns[i].y) - towns[i].r - 18) / 55);
+    for (int i = 0; i < NPOIDEF; i++) d = fminf(d, (hypotf(x - POIDEF[i].x, y - POIDEF[i].y) - 18) / 40);
+    for (int i = 0; i < NPOIDEF2; i++) d = fminf(d, (hypotf(x - POIDEF2[i].x, y - POIDEF2[i].y) - 18) / 40);
+    const Town *rr = &towns[TN_RUNNERS];
+    d = fminf(d, (hypotf(x - (DUNE_X0 + 32), y - (rr->y + 14)) - 30) / 60);
+    return sstep(d);
+}
+static void borders_build(void) {
+    if (getenv("DG_FLATBORDERS")) {
+        for (int y = 0; y < MAP_H; y++) { bdWX[y] = WEST_X; bdD0[y] = DUNE_X0; bdOut[0][y] = bdOut[1][y] = 0; }
+        for (int x = 0; x < MAP_W; x++) { bdWY[x] = WEST_Y; bdNY[x] = BAND_Y; bdDY0[x] = DUNE_Y0; bdDY1[x] = DUNE_Y1; if (x < MAP_H) bdOut[2][x] = bdOut[3][x] = 0; }
+        return;
+    }
+    for (int y = 0; y < MAP_H; y++) {
+        // the far west's east line: held in where the canyon meets the North, kept short of Goldmine Pass's caves
+        float a = 16 + 34 * sstep((y - (BAND_Y - 40)) / 80.f) - 16 * sstep((y - (WEST_Y - 40)) / 80.f);
+        float s = swing((float)y, 101) * a * border_calm(WEST_X, (float)y);
+        if (y >= BAND_Y - 40 && y < WEST_Y + 40) s = fminf(s, 10);
+        if (y >= WEST_Y + 40) s = clampf(s, -34, 24);   // the passes to the Back Country still reach across
+        bdWX[y] = (short)roundf(WEST_X + s);
+        // the dunes' west line, never nearer the canyon than it was
+        float d0 = DUNE_X0 + swing((float)y, 103) * 36 * border_calm(DUNE_X0, (float)y);
+        float lim = canyon_cx((float)y) + canyon_hw((float)y) + 44;
+        if (lim > d0 && border_calm(DUNE_X0, (float)y) > 0.5f) d0 = fminf(lim, DUNE_X0 + 26.f);
+        bdD0[y] = (short)roundf(d0);
+        // and the map's own west and east edges: the open land stops two to fourteen tiles short of them
+        bdOut[0][y] = (short)roundf(15 + 14 * swing((float)y, 141));
+        bdOut[1][y] = (short)roundf(15 + 14 * swing((float)y, 143));
+    }
+    for (int x = 0; x < MAP_W; x++) {
+        // the line under the canyon and Runner's Canyon: the canyon country only ever bulges south, so its lake stays
+        float sw = swing((float)x, 107) * 52, sg = (0.5f + 0.5f * swing((float)x, 109)) * 46, k = sstep((x - (WEST_X - 30)) / 60.f);
+        bdWY[x] = (short)roundf(WEST_Y + (sg * (1 - k) + sw * k) * border_calm((float)x, WEST_Y));
+        bdNY[x] = (short)roundf(BAND_Y + swing((float)x, 113) * 56 * border_calm((float)x, BAND_Y));
+        bdDY0[x] = (short)roundf(DUNE_Y0 + swing((float)x, 127) * 44 * border_calm((float)x, DUNE_Y0));
+        bdDY1[x] = (short)roundf(fminf(DUNE_Y1 + swing((float)x, 131) * 34 * border_calm((float)x, DUNE_Y1), bdWY[x] - 30.f));
+        if (x < MAP_H) { bdOut[2][x] = (short)roundf(15 + 14 * swing((float)x, 147)); bdOut[3][x] = (short)roundf(15 + 14 * swing((float)x, 149)); }
+    }
+}
+static int min4(int a, int b, int c, int d) { int m = a < b ? a : b; if (c < m) m = c; return d < m ? d : m; }
+// which county's land this tile is, by the swung borders, and how far it lies inside that county's edge. Where two
+// counties' open country meet, the edge counts three tiles nearer, so the wall between them is never thin.
+static int tzone(int x, int y, int *e) {
+    int xw = bdWX[y], yw = bdWY[x];
+    int ow = x - bdOut[0][y], oe = MAP_W - 1 - x - bdOut[1][y], on = y - bdOut[2][x], os = MAP_H - 1 - y - bdOut[3][x];
+    if (y >= yw) {
+        if (x >= xw) { *e = min4(y - yw, x - xw - 3, oe, os); return Z_WEST; }
+        *e = min4(y - yw - 3, xw - 1 - x - 3, ow, os); return Z_BACK;
+    }
+    if (x < xw) { *e = min4(ow, on, xw - 1 - x - (y < BAND_Y ? 3 : 0), yw - 1 - y - 3); return Z_GRAND; }
+    int d0 = bdD0[y], dy0 = bdDY0[x], dy1 = bdDY1[x];
+    if (x >= d0 && y >= dy0 && y < dy1) { *e = min4(x - d0, y - dy0, dy1 - 1 - y, oe); return Z_DUNES; }
+    int yn = bdNY[x];
+    if (y >= yn) { *e = 0; return Z_BAND; }
+    *e = min4(x - xw - 3, on, oe, yn - 1 - y);
+    return Z_NORTH;
+}
+void borders_debug(void) {
+    fprintf(stderr, "BORDER WY:");
+    for (int x = 0; x < MAP_W; x += 32) fprintf(stderr, " %d", bdWY[x] - WEST_Y);
+    fprintf(stderr, "\nBORDER NY:");
+    for (int x = 0; x < MAP_W; x += 32) fprintf(stderr, " %d", bdNY[x] - BAND_Y);
+    fprintf(stderr, "\nBORDER WX:");
+    for (int y = 0; y < MAP_H; y += 64) fprintf(stderr, " %d", bdWX[y] - WEST_X);
+    fprintf(stderr, "\nBORDER calm WY:");
+    for (int x = 0; x < MAP_W; x += 32) fprintf(stderr, " %.1f", border_calm((float)x, WEST_Y));
+    fprintf(stderr, "\n");
+}
+int zone_land(int x, int y) { int e; return tzone(x < 0 ? 0 : x >= MAP_W ? MAP_W - 1 : x, y < 0 ? 0 : y >= MAP_H ? MAP_H - 1 : y, &e); }
+
 static Vector2 runnersGate;   // the canyon line's south end, just inside the canyon mouth
 static Vector2 caveIn, caveOut;   // Goldmine Pass: the mine mouth in the West, and the way out into the North
 // how far a tile is from the nearest railroad, in tiles (sampled, good to a tile or so)
@@ -1472,14 +1658,12 @@ static float zone_bias(int x, int y) {
 
 static void north_tile(int x, int y, unsigned char *solid) {
     int nx = x - WEST_X, ny = y;
-    int e = nx < ny ? nx : ny;
-    if (WEST_W - 1 - nx < e) e = WEST_W - 1 - nx;
-    if (NORTH_H - 1 - ny < e) e = NORTH_H - 1 - ny;
-    float b = e < 13 ? (13 - e) * 0.07f : 0;
+    int e = tzE;
+    float b = edge_push(e, x, y, 9);
     b += zone_bias(x, y);
     float edge;
     bool open = canyon_open(x, y, &edge);
-    *solid = !open && (e < 4 || fbm(nx / 30.f, ny / 30.f, 611) + b > 0.71f);
+    *solid = !open && (e < 2 || fbm(nx / 30.f, ny / 30.f, 611) + b > 0.71f);
     if (ell(nx, ny, 0, 215, 31, 36) + (vnoise(nx / 5.f, ny / 5.f, 613) - 0.5f) * 0.3f < 1) *solid = 1;
     float n1 = fbm(nx / 34.f, ny / 34.f, 623), n2 = fbm(nx / 18.f, ny / 18.f, 641), n3 = vnoise(nx / 6.f, ny / 6.f, 657), n4 = fbm(nx / 70.f, ny / 70.f, 671);
     int t = T_GRASS;
@@ -1504,16 +1688,14 @@ static void north_tile(int x, int y, unsigned char *solid) {
 
 static void back_tile(int x, int y, unsigned char *solid) {
     int bx = x, by = y - WEST_Y;
-    int e = bx < by ? bx : by;
-    if (BACK_W - 1 - bx < e) e = BACK_W - 1 - bx;
-    if (WEST_H - 1 - by < e) e = WEST_H - 1 - by;
-    float b = e < 16 ? (16 - e) * 0.07f : 0;
+    int e = tzE;
+    float b = edge_push(e, x, y, 11);
     b += zone_bias(x, y);
     // broad valleys where the folk live, and the trails between them
     if (ell(bx, by, 210, 300, 120, 70) < 1) b -= 0.35f;
     if (ell(bx, by, 130, 520, 110, 60) < 1) b -= 0.3f;
     if (ell(bx, by, 300, 120, 90, 60) < 1) b -= 0.2f;
-    *solid = e < 4 || fbm(bx / 22.f, by / 22.f, 811) + b > 0.56f;
+    *solid = e < 2 || fbm(bx / 22.f, by / 22.f, 811) + b > 0.56f;
     float n1 = fbm(bx / 30.f, by / 30.f, 823), n2 = fbm(bx / 16.f, by / 16.f, 841), n3 = vnoise(bx / 6.f, by / 6.f, 857);
     int t = T_HARD;
     if (n2 > 0.56f) t = T_ROCK;
@@ -1574,9 +1756,7 @@ static void grand_steps(float y, int side, float *g1, float *r1, float *rim) {
 }
 #define GRAND_LAKE_Y 1890
 static void grand_tile(int x, int y, unsigned char *solid) {
-    int e = x < y ? x : y;
-    if (WEST_X - 1 - x < e) e = WEST_X - 1 - x;
-    if (WEST_Y - 1 - y < e) e = WEST_Y - 1 - y;
+    int e = tzE;
     float rx = grand_river_x((float)y), s = x - rx, d = fabsf(s);
     int side = s > 0 ? 1 : 0;
     float n1 = fbm(x / 30.f, y / 30.f, 3021), n2 = fbm(x / 14.f, y / 14.f, 3031), n3 = vnoise(x / 5.f, y / 5.f, 3041);
@@ -1616,9 +1796,9 @@ static void grand_tile(int x, int y, unsigned char *solid) {
     if (lk < 1) { t = T_WATER; wall = false; }
     else if (lk < 1.5f && !wall) t = n3 > 0.5f ? T_SAND : T_SCRUB;
     else if (t == T_WATER && y > GRAND_LAKE_Y) { t = T_ROCK; wall = true; }
-    // the Kaibab caverns' mountain, and the edges of the country
-    if (x >= 398 && y >= 110 && y <= 330) wall = true;
-    if (e < 5 || (y >= 600 && x > 425) || (y < 640 && x > 441)) wall = true;
+    // the Kaibab's mountain: a ridge of rock along the east side of the north rim, the caverns inside it
+    if (ell(x, y, 426, 212, 34, 122) + (vnoise(x / 9.f, y / 9.f, 3123) - 0.5f) * 0.35f < 1) wall = true;
+    if (edge_solid(e, x, y, 7)) wall = true;
     *solid = wall && t != T_WATER;
     ter[y][x] = (unsigned char)(*solid ? T_ROCK : t);
 }
@@ -1626,22 +1806,19 @@ static void grand_tile(int x, int y, unsigned char *solid) {
 // ---------------------------------------------------------------- 1.15.0: the dunes east of Runner's Rest
 // A little sea of sand behind the canyon's east wall: big dunes, rock islands, a few wells. Camps, mostly.
 static void dune_tile(int x, int y, unsigned char *solid) {
-    int ex = x - DUNE_X0, ey = y - DUNE_Y0;
-    int e = ex < ey ? ex : ey;
-    if (MAP_W - 1 - x < e) e = MAP_W - 1 - x;
-    if (DUNE_Y1 - 1 - y < e) e = DUNE_Y1 - 1 - y;
+    int e = tzE;
     float n1 = fbm(x / 22.f, y / 22.f, 3501), n2 = fbm(x / 11.f, y / 11.f, 3511), n3 = vnoise(x / 5.f, y / 5.f, 3521);
-    float e2 = e + (fbm(x / 10.f, y / 10.f, 3541) - 0.5f) * 18;
-    float b = e2 < 14 ? (14 - e2) * 0.08f : 0;
-    *solid = e < 2 || e2 < 4 || fbm(x / 18.f, y / 18.f, 3531) + b > 0.68f;
+    float e2 = e + (fbm(x / 10.f, y / 10.f, 3541) - 0.5f) * 18 + (fbm(x / 46.f, y / 46.f, 3551) - 0.5f) * 90;
+    float b = e2 < 24 ? (24 - e2) * 0.07f : 0;
+    b += zone_bias(x, y);
+    *solid = e < 2 || fbm(x / 18.f, y / 18.f, 3531) + b > 0.68f;
     int t = n1 > 0.44f ? T_DUNE : n2 > 0.62f ? T_HARD : T_SAND;
     if (ell(x, y, 1190, 1600, 40, 26) + (n3 - 0.5f) * 0.3f < 1) t = T_SALT;
     if (*solid) t = T_ROCK;
     ter[y][x] = (unsigned char)t;
 }
 
-static void zone_terrain(int x, int y, unsigned char *solid) {
-    int z = zone_of(x, y);
+static void zone_terrain(int x, int y, int z, unsigned char *solid) {
     tvar[y][x] = (unsigned char)(h2(x + 7777, y + 3333, 5) * 255);
     if (z == Z_NORTH) { north_tile(x, y, solid); return; }
     if (z == Z_BACK) { back_tile(x, y, solid); return; }
@@ -1814,9 +1991,9 @@ static void canyon_mouth(void) {
     }
 }
 
-// ---------------------------------------------------------------- the new country's furniture
+// ---------------------------------------------------------------- the new counties' furniture
 static void scatter_zone(int x, int y) {
-    int z = zone_of(x, y), t = ter[y][x];
+    int z = zone_land(x, y), t = ter[y][x];
     float r = h2(x + 911, y + 433, 101), r2 = h2(x + 911, y + 433, 202);
     float dens = 0.35f + 1.5f * vnoise(x / 13.f, y / 13.f, 1303);
     if (tfl[y][x] & TF_TOWN) dens *= 0.12f;
@@ -1939,7 +2116,7 @@ static void cave_landmark(const char *name, int cx, int cy, int tier) {
 
 static void build_poi(Poi *p, int pi, int i);
 
-// valleys the cliffs closed off get a gorge cut to the nearest open ground in the same country
+// valleys the cliffs closed off get a gorge cut to the nearest open ground in the same county
 static void open_pockets(void) {
     // big scratch tables, only needed while the map is made
     unsigned char (*pkSeen)[MAP_W] = calloc(MAP_H, MAP_W);
@@ -1961,7 +2138,7 @@ static void open_pockets(void) {
     for (int y0 = 4; y0 < MAP_H - 4; y0++)
         for (int x0 = 4; x0 < MAP_W - 4; x0++) {
             if (pkSeen[y0][x0] || !nav_pass(x0, y0)) continue;
-            int z = zone_of(x0, y0);
+            int z = zone_land(x0, y0);
             if (z == Z_WEST) continue;
             // gather the pocket (marked 2)
             h = 0; t = 0; pkSeen[y0][x0] = 2; pkQ[t++] = y0 * MAP_W + x0;
@@ -1984,7 +2161,7 @@ static void open_pockets(void) {
                 for (int k = 0; k < 4 && hit < 0; k++) {
                     int nx = x + DX[k], ny = y + DY[k];
                     if (nx < 4 || ny < 4 || nx >= MAP_W - 4 || ny >= MAP_H - 4 || idx[ny][nx]) continue;
-                    if (zone_of(nx, ny) != z || ter[ny][nx] == T_WATER || bldAt[ny][nx] || (tfl[ny][nx] & (TF_TOWN | TF_RAIL))) continue;
+                    if (zone_land(nx, ny) != z || ter[ny][nx] == T_WATER || bldAt[ny][nx] || (tfl[ny][nx] & (TF_TOWN | TF_RAIL))) continue;
                     idx[ny][nx] = t + 1; pkPar[t] = me; pkQ[t++] = ny * MAP_W + nx;
                     if (pkSeen[ny][nx] == 1) hit = t - 1;
                 }
@@ -2121,7 +2298,7 @@ static Vector2 grand_spot(float y, int side, int band) {
     grand_steps(y, side > 0 ? 1 : 0, &g1, &r1, &rim);
     float d = band == 0 ? 6 : band == 1 ? (g1 + 4 + r1) / 2 : band == 2 ? (r1 + 5 + rim) / 2 : band == 3 ? rim + 24 : rim + 12;
     float x = grand_river_x(y) + (side > 0 ? d : -d);
-    return (Vector2){clampf(x, 14, (y >= 600 ? 420.f : 436.f)), y};
+    return (Vector2){clampf(x, 14, fminf(y >= 600 ? 420.f : 436.f, bdWX[(int)clampf(y, 0, MAP_H - 1)] - 16.f)), y};
 }
 // a point down the middle of a side canyon, d tiles from the river
 static Vector2 side_pt(int k, float d) {
@@ -2583,6 +2760,7 @@ void world_gen(void) {
     road_routes();
     caravans_init();
     worldReady = true;
+    relief_build();
     gen_map_texture();
     resources_place();
 }

@@ -8,6 +8,8 @@ void ui_test_list(void);
 void ui_test_pick_name(const char *s);
 
 static unsigned char tk[400], tm[3];
+bool testMouseVOn;
+Vector2 testMouseV;
 bool kdown(int k) { return IsKeyDown(k) || (k >= 0 && k < 400 && tk[k]); }
 bool kpress(int k) { return IsKeyPressed(k) || (k >= 0 && k < 400 && (tk[k] & 2)); }
 bool mdown(int b) { return IsMouseButtonDown(b) || (b >= 0 && b < 3 && tm[b]); }
@@ -71,6 +73,8 @@ void test_cmd(const char *c) {
     else if (!strcmp(c, "lmb")) tm[0] = 3;
     else if (!strcmp(c, "nolmb")) tm[0] = 0;
     else if (!strcmp(c, "rclick")) tm[1] = 6;
+    else if (sscanf(c, "mousev:%f,%f", &a, &b) == 2) { testMouseVOn = true; testMouseV = (Vector2){a, b}; }
+    else if (!strcmp(c, "mlines")) fprintf(stderr, "MLINES %d hover %d busy %d\n", mapline_count(), mapline_hover(), mapline_busy());
     else if (!strcmp(c, "rmb")) tm[1] = 3;
     else if (!strcmp(c, "normb")) tm[1] = 0;
     else if (sscanf(c, "aim:%f,%f", &a, &b) == 2) { testAimOn = true; testAimW = (Vector2){a * TILE + 8, b * TILE + 8}; }
@@ -117,11 +121,12 @@ void test_cmd(const char *c) {
     else if (!strcmp(c, "dlg")) { if (G.ui == UI_DIALOG) { G.dlgI++; if (G.dlgI >= G.dlgN) { void (*f)(void) = G.dlgDone; G.dlgDone = NULL; G.ui = UI_NONE; if (f) f(); } } }
     else if (!strcmp(c, "close")) ui_close();
     else if (sscanf(c, "pick:%d", &n) == 1) ui_test_pick(n);
+    else if (!strcmp(c, "borders")) { extern void borders_debug(void); borders_debug(); }
     else if (!strcmp(c, "gates")) {
         // the North should only be reachable up the canyon or through Goldmine Pass, the Back Country only through its passes
         static unsigned char seen[MAP_H][MAP_W];
         static int qx[MAP_W * MAP_H], qy[MAP_W * MAP_H];
-        for (int mode = 0; mode < 8; mode++) {
+        for (int mode = 0; mode < 9; mode++) {
             memset(seen, 0, sizeof seen);
             int qh = 0, qt = 0, sx = towns[0].x, sy = towns[0].y + 1;
             seen[sy][sx] = 1; qx[qt] = sx; qy[qt++] = sy;
@@ -140,10 +145,12 @@ void test_cmd(const char *c) {
                     if ((mode == 5 || mode == 6) && z == Z_BACK) continue;
                     if (mode == 6 && cave) continue;
                     if (mode == 7 && nx >= 1000 && nx <= 1062 && ny >= 1290 && ny <= 1370) continue;
+                    // no Back Country and no Kaibab Caverns: nothing else may lead into the canyon
+                    if (mode == 8 && (z == Z_BACK || (cave && nx < 520 && ny < 600))) continue;
                     seen[ny][nx] = 1; qx[qt] = nx; qy[qt++] = ny;
                 }
             }
-            static const char *MN[8] = {"all open", "no caves", "no canyon", "neither", "BC seam", "no BC", "no BC/cave", "no dune gap"};
+            static const char *MN[9] = {"all open", "no caves", "no canyon", "neither", "BC seam", "no BC", "no BC/cave", "no dune gap", "no BC/Kaibab"};
             fprintf(stderr, "GATES %-9s:", MN[mode]);
             for (int i = 0; i < NTOWN; i++) fprintf(stderr, " %s=%d", towns[i].name, seen[towns[i].y + 1][towns[i].x]);
             fprintf(stderr, "\n");
@@ -524,6 +531,11 @@ void test_cmd(const char *c) {
             if (u >= 0) { trains_tp(tn, u); trains[tn].wait = 14; trains[tn].atStop = sk; fprintf(stderr, "STOPAT %d %d u %.0f\n", tn, sk, u); }
         }
     }
+    else if (sscanf(c, "twalk:%f", &a) == 1) { extern float trainTestWalk; trainTestWalk = a; }
+    else if (sscanf(c, "smoke:%d", &n) == 1) { extern void train_smoke_debug(int ti); train_smoke_debug(n); }
+    else if (sscanf(c, "tshoot:%d", &n) == 1) { extern void train_test_shoot(int ti); train_test_shoot(n); }
+    else if (sscanf(c, "actpos:%d", &n) == 1 && n >= 0 && n < MAX_ACT) { extern void ai_debug(Actor *a, char *out, int n); Actor *q = &act[n]; char dbg[400]; ai_debug(q, dbg, sizeof dbg); fprintf(stderr, "ACTPOS %d %s on %d st %d at tile %.0f,%.0f mount %d hp %.0f player tile %.0f,%.0f | %s\n", n, q->name, q->on, q->state, q->pos.x / TILE, q->pos.y / TILE, q->mount, q->hp, P.pos.x / TILE, P.pos.y / TILE, dbg); }
+    else if (!strcmp(c, "tride")) { extern void train_ride_debug(void); train_ride_debug(); }
     else if (!strcmp(c, "tboard")) { int ti, ck; if (train_board_spot(&ti, &ck)) { train_board(ti, ck); fprintf(stderr, "BOARD %d %d\n", ti, ck); } else fprintf(stderr, "BOARD none\n"); }
     else if (!strcmp(c, "talight")) train_alight();
     else if (!strcmp(c, "coaches")) {

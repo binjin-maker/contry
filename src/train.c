@@ -425,9 +425,10 @@ bool train_near(Vector2 p, float r) {
 static unsigned char goldLeft[8];
 static bool vaultDone, boxDone[NTRAIN];
 static int goldRanDay = -1, goldToldDay = -1;
-static bool localHeld;
+static bool localHeld, goldRobbed;
 // everybody riding inside a train who isn't you: the gold train's guards, and the folks in the coaches
-typedef struct { short a, car; float lx, ly; signed char ti, role; } TrainGuard;   // role: 0 guard, 1 passenger, 2 conductor
+// role: 0 guard, 1 passenger, 2 conductor. gcar, gx, gy: where they're walking to, when walk is set; wT: until they get up again
+typedef struct { short a, car, gcar; float lx, ly, gx, gy, wT; signed char ti, role; bool walk; } TrainGuard;
 #define MAX_TG 80
 static TrainGuard tg[MAX_TG];
 static int ntg;
@@ -436,7 +437,7 @@ static bool paxOn[NTRAIN];
 
 static void rider_add(int ai, int ti, int car, float lx, float ly, int role) {
     if (ai < 0 || ntg >= MAX_TG) return;
-    tg[ntg++] = (TrainGuard){(short)ai, (short)car, lx, ly, (signed char)ti, (signed char)role};
+    tg[ntg++] = (TrainGuard){(short)ai, (short)car, (short)car, lx, ly, lx, ly, frange(4, role == 1 ? 30.f : 10.f), (signed char)ti, (signed char)role, false};
     rideTrain[ai] = (signed char)(ti + 1);
 }
 static void riders_drop(int ti, int how) {   // how: 0 gone with the train, 1 out and running, 2 out and fighting
@@ -456,11 +457,14 @@ static void riders_drop(int ti, int how) {   // how: 0 gone with the train, 1 ou
 }
 static float goldT[8];
 static int goldLap;
-#define MAX_RAID 7
-static short raider[MAX_RAID];
-static bool raidHeld[MAX_RAID], raidWill, raidOn, raidDone;
-static int nraid, raidKills;
-static float raidRollT, guardCd[4];
+#define MAX_RAID 12
+#define MAX_ESC 8
+static short raider[MAX_RAID], escort[MAX_ESC];
+static bool raidHeld[MAX_RAID], raidOn, escOn, escHeld[MAX_ESC], raidToldAboard;
+static int nraid, raidKills, raidWave, nesc;
+static float raidNextT, guardCd[4], boardT[MAX_RAID], escCd[MAX_ESC], lootT, escSide[MAX_ESC], escOff[MAX_ESC];
+static signed char escCar[MAX_ESC];
+static int tbCar, tbHit;   // for the tests: bullets stopped by a car, and those that found somebody inside
 static void raid_reset(void);
 static void raid_end(bool trainGone);
 static float backT[NTRAIN], posseCd = 90;
@@ -490,8 +494,8 @@ bool train_actor_hidden(int ai) {
 // ---------------------------------------------------------------- running
 static float bend_limit(const Train *t, float u, float spd) {
     // the tightest speed the bends ahead allow, given how hard the brakes are
-    float lim = spd;
-    for (float d = 0; d < 260; d += 8) {
+    float lim = spd, look = fmaxf(260, (spd * spd - 58 * 58) / 140 + 50);
+    for (float d = 0; d < look; d += 8) {
         int line = 0;
         float s;
         route_ls(t, u + d, &line, &s);
@@ -586,7 +590,7 @@ static void step(int ti, float dt) {
     float len = train_len(ti);
     // somebody's hand on the throttle: no timetable, no signals
     if (t->driven) {
-        float vmax = ti == 2 ? 210 : ti == 0 ? 110 : 140;
+        float vmax = ti == 2 ? 210 : ti == 0 ? 110 : LOOPT(ti) && tline(ti) == 2 ? 235 : 140;
         float target = t->throttle * vmax;
         if (LOOPT(ti)) { t->spd += clampf(target - t->spd, -70 * dt, 34 * dt); t->u += t->spd * dt; return; }
         float acc = fabsf(target) > fabsf(t->spd) ? 34 : 70;
@@ -596,9 +600,11 @@ static void step(int ti, float dt) {
         if (ti == 2 && t->u > gold_len() + len + 30) gold_end();
         return;
     }
-    // the gold train never stops: it only eases off for the bends, and for whatever is on the line
+    // the gold train never stops: it only eases off for the bends, and for whatever is on the line. With her escort
+    // out, or a fight on, she runs at a pace the horses can hold.
     if (ti == 2) {
-        float target = fminf(210, bend_limit(t, t->u, 210));
+        float top = raidOn || escOn ? 172 : 210;
+        float target = fminf(top, bend_limit(t, t->u, top));
         float dObs = obstacle_ahead(ti, 560);
         if (dObs < 1e8f) target = fminf(target, sqrtf(2 * 70 * fmaxf(0, dObs - 50)));
         if (t->spd < target) t->spd = fminf(target, t->spd + 40 * dt);
@@ -653,13 +659,13 @@ static void step(int ti, float dt) {
         if (t->wait <= 0) { t->wait = 0; t->leftStop = t->atStop; t->atStop = -1; }
         return;
     }
-    float vmax = ti == 0 ? 100 : ti == 3 ? 150 : ti == FREIGHT ? 120 : LOOPT(ti) ? 150 : 128;
+    float vmax = ti == 0 ? 100 : ti == 3 ? 150 : ti == FREIGHT ? (tline(ti) == 2 ? 185 : 120) : LOOPT(ti) ? (tline(ti) == 2 ? 235 : 150) : 128;
     float target = vmax;
     bool stopHere = sta >= 0 && (ti == 3 || stopSta[ti][di][sta] != t->leftStop);
     float dHold = fminf(dSig, stopHere ? dStop : 1e9f);
     if (ti != 3 && sta >= 0 && stopSta[ti][di][sta] == t->leftStop && dStop > 120) t->leftStop = -1;
     // nobody runs into another train or a wreck on the line
-    float dObs = obstacle_ahead(ti, 520);
+    float dObs = obstacle_ahead(ti, fmaxf(520, vmax * vmax / 110 + 90));
     bool obs = dObs - 40 < dHold;
     if (obs) dHold = fmaxf(0, dObs - 40);
     if (obs && t->spd < 2) t->stuckT += dt; else t->stuckT = 0;
@@ -702,6 +708,27 @@ static void step(int ti, float dt) {
     }
 }
 
+// the top of the engine's stack, wherever the picture of her puts it: the side view turned to her heading (mirrored
+// running west), or the end views running north and south, turned a little on the bends, as train_car_draw draws them
+static Vector2 loco_stack(const CarPos *cp) {
+    float sx, sy, ox, oy, rot;
+    bool flip = false;
+    if (!cp->vert) {
+        const SprRect *s = &SPR[SP_P_LOCO];
+        sx = 47; sy = 1; ox = s->px; oy = s->h - 1 - 7;
+        flip = !cp->east;
+        rot = cp->east ? cp->ang : cp->ang - PI;
+    } else {
+        const SprRect *s = &SPR[SP_TRAINV + (cp->south ? 0 : 1)];
+        sx = 11.5f; sy = cp->south ? 53 : 13; ox = s->px; oy = (s->h - 1) - (clen(CK_LOCO) - 2) / 2;
+        rot = cp->south ? cp->ang - PI / 2 : cp->ang + PI / 2;
+    }
+    while (rot > PI) rot -= 2 * PI;
+    while (rot < -PI) rot += 2 * PI;
+    float rx = flip ? ox - sx : sx - ox, ry = sy - oy, c = cosf(rot), s = sinf(rot);
+    return (Vector2){cp->c.x + rx * c - ry * s, cp->c.y + rx * s + ry * c};
+}
+
 static void effects(int ti, float dt) {
     Train *t = &trains[ti];
     if (t->offT > 0) return;
@@ -720,11 +747,12 @@ static void effects(int ti, float dt) {
     }
     if (car_hidden(&lp) && vdist(lp.f, P.pos) > 200) return;
     float sp = clampf(t->spd / 128.f, 0, 1);
-    Vector2 stack = Vector2Add(car_world(&lp, lp.hl * 0.45f, 0), (Vector2){0, lp.vert ? -12.f : -26.f});
+    Vector2 stack = loco_stack(&lp);
     t->puffT -= dt * (t->spd > 3 ? 1.5f + t->spd / 14.f : 0.7f);
     if (t->puffT <= 0 && !in_tunnel(stack)) {
         t->puffT = 1;
-        part_add(PA_SMOKE, stack, (Vector2){-lp.dir.x * t->spd * 0.25f + frange(-6, 6), -26 + frange(-6, 4)}, 1.7f, frange(3.5f, 5.5f), rgba(66, 62, 72, 255));
+        // a shade lighter than the engine, so it shows streaming back over her black boiler and the car roofs too
+        part_add(PA_SMOKE, stack, (Vector2){-lp.dir.x * t->spd * 0.25f + frange(-6, 6), -26 - lp.dir.y * t->spd * 0.25f + frange(-6, 4)}, 1.7f, frange(3.5f, 5.5f), rgba(108, 104, 114, 255));
     }
     if ((t->spd < 1 && frand() < dt * 2.5f) || (t->spd > 1 && t->spd < 30 && frand() < dt * 6))
         part_add(PA_SMOKE, (Vector2){lp.c.x + frange(-14, 14), lp.c.y + 4}, (Vector2){frange(-14, 14), -10}, 0.9f, 3, rgba(236, 236, 240, 200));
@@ -735,6 +763,45 @@ static void effects(int ti, float dt) {
         CarPos mp = car_pos(ti, NCARS[ti] / 2);
         loop_at(LP_wheels, id + 1, mp.c, 0.28f * clampf(t->spd / 60.f, 0.2f, 1.2f), 0.55f + 0.5f * sp);
     } else loop_at(LP_simmer, id + 2, lp.f, 0.35f, 0.85f);
+}
+
+// ---------------------------------------------------------------- walking the cars
+// One rule for everybody aboard: along a car and across it, out through the end door in the middle of each end,
+// across the coupling (floor too, so nobody jumps) and in at the next car's door. Where you stand is kept in your
+// car's own terms; at the middle of the coupling you change cars, so the step is the same either side of it.
+// Only the cab at the back of the engine is somewhere to stand in her.
+#define DOOR_HW 2.6f
+static float car_end_front(int ti, int k, const CarPos *cp) { return k == 0 ? -cp->hl + 16 : k > 0 ? cp->hl + GAP * 0.5f + 0.01f : cp->hl - 3; }
+static void car_walk(int ti, short *car, float *lx, float *ly, float mx, float my, bool slide) {
+    CarPos cp = car_pos(ti, *car);
+    float lim = cp.hw - 4;
+    bool backOk = *car + 1 < NCARS[ti];
+    float front = car_end_front(ti, *car, &cp), back = backOk ? -cp.hl - GAP * 0.5f - 0.01f : -cp.hl + 3;
+    float wallF = *car == 0 ? front : cp.hl - 3, wallB = -cp.hl + 3;
+    // heading for a door off the line of it: you slide along the end wall into the doorway
+    if (slide && fabsf(*ly) > DOOR_HW && ((mx > 0 && *lx + mx > wallF - 6 && front > wallF) || (mx < 0 && *lx + mx < wallB + 6 && backOk))) {
+        float s = fmaxf(fabsf(mx), fabsf(my)) + 0.01f;
+        if (fabsf(my) < s * 0.5f) my = (*ly > 0 ? -1 : 1) * fminf(s, fabsf(*ly) - DOOR_HW + 0.01f);
+    }
+    *ly = clampf(*ly + my, -lim, lim);
+    float nx = *lx + mx;
+    bool inDoor = fabsf(*ly) <= DOOR_HW;
+    float f = inDoor ? front : fminf(front, wallF), b = inDoor ? back : fmaxf(back, wallB);
+    if (!inDoor && (*lx > wallF || *lx < wallB)) { *ly = clampf(*ly, -DOOR_HW, DOOR_HW); f = front; b = back; }
+    nx = clampf(nx, b, f);
+    if (nx > cp.hl + GAP * 0.5f && *car > 0) {
+        CarPos np = car_pos(ti, *car - 1);
+        nx = nx - cp.hl - GAP - np.hl;
+        (*car)--;
+    } else if (nx < -cp.hl - GAP * 0.5f && backOk) {
+        CarPos np = car_pos(ti, *car + 1);
+        nx = nx + cp.hl + GAP + np.hl;
+        (*car)++;
+    }
+    // between the cars you keep to the doorway
+    CarPos cq = car_pos(ti, *car);
+    if (nx > cq.hl - 3 || nx < -cq.hl + 3) *ly = clampf(*ly, -DOOR_HW, DOOR_HW);
+    *lx = nx;
 }
 
 // ---------------------------------------------------------------- riding
@@ -769,6 +836,11 @@ bool train_paying(int ti) { return (ti == 0 || (LOOPT(ti) && ti != FREIGHT)) && 
 static void gold_alarm(void) {
     for (int i = 0; i < ntg; i++) if (tg[i].ti == 2 && tg[i].a >= 0 && act[tg[i].a].on && act[tg[i].a].alive) { act[tg[i].a].flags |= AF_ANGRY; actor_alert(&act[tg[i].a], P.pos); }
 }
+// the first hand on her gold is the robbery: the law hears of it and every guard aboard comes for you
+static void gold_robbed(void) {
+    if (!goldRobbed) { goldRobbed = true; crime(CR_TRAIN, P.pos); }
+    gold_alarm();
+}
 
 void train_board(int ti, int k) {
     bool paying = train_paying(ti);
@@ -791,10 +863,9 @@ void train_board(int ti, int k) {
     P.pos = car_world(&cp, P.tlx, P.tly);
     if (moving) dust_puff(P.pos, 4, 30);
     if (ti == 2) {
-        crime(CR_TRAIN, P.pos);
-        gold_alarm();
-        ui_msg("You're aboard the Gold Rush Special! Grab the gold and jump before she leaves.");
-        ui_hint(21, "The gold train: hold E in a gold car to grab bars, or in the vault car to crack the vault. The guards ride inside. Space jumps off.");
+        ui_msg(goldRobbed ? "You're back aboard the Gold Rush Special, and the guards remember you." : "You're aboard the Gold Rush Special. Leave her gold be and the guards leave you be.");
+        if (goldRobbed) gold_alarm();
+        ui_hint(21, "The gold train: riding her is no crime, and you can help her guards fight off raiders. Hold E in a gold car to grab bars, or in the vault car to crack the vault: that's train robbery, and the guards ride inside. Space jumps off.");
     } else if (paying) ui_msg(TextFormat("All aboard %s. E gets you off at the next stop.", TNAME[ti]));
     else ui_msg(TextFormat(moving ? "You swing aboard %s." : "You climb aboard %s.", TNAME[ti]));
     ui_hint(20, "Aboard a train: walk through the cars with WASD, out through the end doors. Space jumps off, which hurts if she's moving. E gets you off at a station.");
@@ -842,8 +913,16 @@ bool train_riding_moving(void) { return P.train >= 0 && fabsf(trains[P.train].sp
 
 float train_rider_key(void) { return P.pos.y; }
 
+float trainTestWalk;   // tests: walk along the train, toward the engine (+) or the back (-)
+void train_ride_debug(void) {
+    if (P.train < 0) { fprintf(stderr, "TRIDE off\n"); return; }
+    CarPos cp = car_pos(P.train, P.tcar);
+    float u = car_front_u(P.train, P.tcar) - cp.hl + P.tlx;
+    fprintf(stderr, "TRIDE car %d lx %.2f ly %.2f u %.2f pos %.1f,%.1f spd %.1f\n", P.tcar, P.tlx, P.tly, u, P.pos.x, P.pos.y, trains[P.train].spd);
+}
 void train_ride_input(Vector2 in, float dt) {
     if (P.train < 0) return;
+    if (trainTestWalk != 0) in = Vector2Scale(car_pos(P.train, P.tcar).dir, trainTestWalk);
     if (kpress(KEY_SPACE)) { train_alight(); return; }
     int ti = P.train;
     if (trains[ti].driven) {
@@ -855,18 +934,8 @@ void train_ride_input(Vector2 in, float dt) {
     CarPos cp = car_pos(ti, P.tcar);
     if (Vector2Length(in) > 1) in = Vector2Normalize(in);
     float spd = 48;
-    P.tlx += Vector2DotProduct(in, cp.dir) * spd * dt;
-    P.tly += Vector2DotProduct(in, cp.perp) * spd * dt;
-    P.tly = clampf(P.tly, -(cp.hw - 4), cp.hw - 4);
-    float front = P.tcar == 0 ? -cp.hl + 16 : cp.hl - 3;
-    if (P.tlx > front) {
-        if (P.tcar > 0 && P.tcar - 1 != 0) { P.tcar--; CarPos np = car_pos(ti, P.tcar); P.tlx = -np.hl + 4; }
-        else if (P.tcar == 1) { P.tcar = 0; CarPos np = car_pos(ti, 0); P.tlx = -np.hl + 4; }
-        else P.tlx = front;
-    } else if (P.tlx < -cp.hl + 3) {
-        if (P.tcar < NCARS[ti] - 1) { P.tcar++; CarPos np = car_pos(ti, P.tcar); P.tlx = (P.tcar == 0 ? -np.hl + 15 : np.hl - 4); }
-        else P.tlx = -cp.hl + 3;
-    }
+    float mx = Vector2DotProduct(in, cp.dir) * spd * dt, my = Vector2DotProduct(in, cp.perp) * spd * dt;
+    car_walk(ti, &P.tcar, &P.tlx, &P.tly, mx, my, true);
     P.vel = Vector2Scale(in, spd);
 }
 
@@ -896,7 +965,7 @@ static void gold_start(void) {
     memset(goldT, 0, sizeof goldT);
     goldLap = 0;
     raid_reset();
-    raidWill = rand() % 100 < 60;
+    goldRobbed = false;
     g->hp = g->hpMax = HPMAX[2];
     vaultDone = false;
     // the line is cleared for her: the local waits in the yard, the express up in the hills
@@ -951,14 +1020,24 @@ void gold_force_start(void) {
 }
 
 
-// ---------------------------------------------------------------- 1.15.0: raiders after the gold
-// Now and then a gang rides down on the Gold Rush Special. They gallop alongside and shoot into the cars, and the
-// guards inside shoot back. Lend the guards a hand and the law hears of it: unless you're wanted, or already
-// fighting the law, every raider you drop counts for you, and the railroad pays when it's over.
-static void raid_reset(void) { nraid = 0; raidOn = raidDone = false; raidKills = 0; raidRollT = 0; memset(guardCd, 0, sizeof guardCd); }
+// ---------------------------------------------------------------- 1.15.2: the gold run's fight
+// The Gold Rush Special runs with an escort of lawmen, two motor cars and four riders, who keep pace beside her and
+// run off anybody who comes for her. And somebody always comes: while you're near her, gangs ride and drive down on
+// her in waves, each bigger than the last, and nobody replaces the lawmen they kill. They shoot into the cars, the
+// guards shoot back out of the windows, and a rider who gets alongside climbs aboard and goes for the gold. Lend a
+// hand and the law hears of it: unless you're wanted, or already fighting the law, every raider you drop counts for
+// you, and the railroad pays after every wave.
+static void raid_reset(void) {
+    nraid = nesc = 0;
+    raidOn = escOn = raidToldAboard = false;
+    raidKills = raidWave = 0;
+    raidNextT = frange(8, 14);
+    lootT = 0;
+    memset(guardCd, 0, sizeof guardCd); memset(boardT, 0, sizeof boardT); memset(escCd, 0, sizeof escCd);
+}
 bool train_raid_holds(int ai) {
-    if (!raidOn) return false;
-    for (int k = 0; k < nraid; k++) if (raider[k] == ai && raidHeld[k]) return true;
+    if (raidOn) for (int k = 0; k < nraid; k++) if (raider[k] == ai && raidHeld[k]) return true;
+    if (escOn) for (int k = 0; k < nesc; k++) if (escort[k] == ai && escHeld[k]) return true;
     return false;
 }
 static bool clean_hand(void) { return G.heat <= 0 && G.bounty < 1 && !notorious(); }
@@ -967,38 +1046,269 @@ void train_raid_kill(Actor *a) {
     raidKills++;
     if (clean_hand()) { honor_add(3); law_goodwill(60); }
 }
+static bool up_and_about(const Actor *a) { return a->on && a->alive && a->state != AS_DOWN && a->state != AS_TIED && a->state != AS_DEAD && a->state != AS_CARRIED; }
+// the nearest raider still out in the open, and the nearest of the escort
+static int raider_near(Vector2 p, float r) {
+    int best = -1;
+    for (int k = 0; k < nraid; k++) {
+        int ai = raider[k];
+        if (!up_and_about(&act[ai]) || rideTrain[ai] || !(act[ai].flags & AF_RAIDER)) continue;
+        float d = vdist(act[ai].pos, p);
+        if (d < r) { r = d; best = ai; }
+    }
+    return best;
+}
+static int escort_near(Vector2 p, float r) {
+    int best = -1;
+    for (int k = 0; k < nesc; k++) {
+        int ai = escort[k];
+        if (!up_and_about(&act[ai]) || !escHeld[k]) continue;
+        float d = vdist(act[ai].pos, p);
+        if (d < r) { r = d; best = ai; }
+    }
+    return best;
+}
+static int car_nearest(Vector2 p, float *dist) {
+    int best = 0;
+    float bd = 1e9f;
+    for (int c = 0; c < NCARS[2]; c++) { float d = vdist(car_pos(2, c).c, p); if (d < bd) { bd = d; best = c; } }
+    if (dist) *dist = bd;
+    return best;
+}
+static void shoot_from(int ai, Vector2 at, bool atYou, float mul, float spread) {
+    Actor *a = &act[ai];
+    int wp = ADEF[a->type].wpn;
+    if (!wpn_is_gun(wp)) wp = WP_REPEATER;
+    a->aim = angle_to(a->pos, at);
+    a->face = cosf(a->aim) >= 0 ? 1 : -1;
+    fire_weapon(wp, actor_hand(a), a->aim + frange(-spread, spread), ai, atYou, mul);
+}
+
+// the escort: four riders beside the gold cars, and two of the law's sand buggies further out, a gun riding in each
+static void escort_spawn(void) {
+    escOn = true;
+    nesc = 0;
+    static const short RT[] = {AT_DEPUTY, AT_MARSHAL, AT_DEPUTY, AT_GUARD};
+    for (int k = 0; k < 4 && nesc < MAX_ESC; k++) {
+        CarPos cp = car_pos(2, 2 + k);
+        float side = k & 1 ? 1.f : -1.f;
+        Vector2 p = find_free(car_world(&cp, 0, side * (cp.hw + 26)), 70);
+        int ai = actor_spawn(RT[k], p);
+        if (ai < 0) break;
+        snprintf(act[ai].name, sizeof act[ai].name, k == 1 ? "Express marshal" : "Railroad deputy");
+        act[ai].flags |= AF_GOLDESC | AF_NOFLEE;
+        int h = horse_spawn(5, p, HO_NPC);   // thoroughbreds: the railroad pays for horses that keep up with her
+        if (h >= 0) { act[ai].mount = (short)h; horses[h].rider = ai; }
+        escCar[nesc] = (signed char)(2 + k); escSide[nesc] = side; escOff[nesc] = cp.hw + 24;
+        escort[nesc] = (short)ai; escHeld[nesc] = true; escCd[nesc] = frange(0.5f, 1.5f); nesc++;
+    }
+    for (int k = 0; k < 2 && nesc + 2 <= MAX_ESC; k++) {
+        int car = k ? 5 : 2;
+        CarPos cp = car_pos(2, car);
+        float side = k ? 1.f : -1.f;
+        Vector2 p = find_free(car_world(&cp, 0, side * (cp.hw + 62)), 90);
+        int ai = actor_spawn(AT_DEPUTY, p);
+        if (ai < 0) break;
+        int v = veh_seat(ai, VK_SAND, p);
+        if (v < 0) { act[ai].on = false; break; }
+        snprintf(act[ai].name, sizeof act[ai].name, "Express driver");
+        act[ai].flags |= AF_GOLDESC | AF_NOFLEE;
+        escCar[nesc] = (signed char)car; escSide[nesc] = side; escOff[nesc] = cp.hw + 60;
+        escort[nesc] = (short)ai; escHeld[nesc] = true; escCd[nesc] = 9; nesc++;
+        int pa = actor_spawn(k ? AT_MARSHAL : AT_GUARD, veh[v].pos);
+        if (pa < 0) continue;
+        passenger_seat(pa, v);
+        snprintf(act[pa].name, sizeof act[pa].name, "Shotgun messenger");
+        act[pa].flags |= AF_GOLDESC | AF_NOFLEE;
+        escCar[nesc] = (signed char)car; escSide[nesc] = side; escOff[nesc] = 0;
+        escort[nesc] = (short)pa; escHeld[nesc] = true; escCd[nesc] = frange(0.5f, 1.5f); nesc++;
+    }
+    ui_hint(34, "The gold train runs with an escort of railroad lawmen. They see off the gangs, until there are too many gangs.");
+}
+// the escort goes back to being ordinary lawmen: the run's over, or you've turned on them
+static void escort_release(void) {
+    for (int k = 0; k < nesc; k++) {
+        if (!escHeld[k]) continue;
+        escHeld[k] = false;
+        Actor *a = &act[escort[k]];
+        if (!a->on || !a->alive || a->ride >= 0) continue;
+        a->state = AS_RETURN;
+        a->home = find_free(Vector2Add(a->pos, (Vector2){frange(-260, 260), frange(-200, 200)}), 80);
+    }
+}
+static void escort_update(float dt) {
+    Train *g = &trains[2];
+    for (int k = 0; k < nesc; k++) {
+        Actor *a = &act[escort[k]];
+        if (!up_and_about(a)) { escHeld[k] = false; continue; }
+        if (!escHeld[k]) continue;
+        // a lawman who's after you is the law again, not the railroad's
+        if ((a->flags & AF_ANGRY) || actor_hostile(a) || a->state == AS_FIGHT || a->state == AS_HUNT) { escHeld[k] = false; continue; }
+        if (a->ride < 0) {
+            // ride down a raider who comes close; otherwise keep his place beside her
+            int r = a->mount >= 0 ? raider_near(a->pos, 150) : -1;
+            Vector2 want;
+            if (r >= 0) want = Vector2Add(act[r].pos, Vector2Scale(Vector2Normalize(Vector2Subtract(a->pos, act[r].pos)), 44));
+            else { CarPos cp = car_pos(2, escCar[k]); want = car_world(&cp, g->spd * 0.45f, escSide[k] * escOff[k]); }
+            float spd = a->mount >= 0 ? BREED[horses[a->mount].breed].gallop : a->drive >= 0 ? VDEF[veh[a->drive].kind].top * 0.95f : ADEF[a->type].speed;
+            ai_ride_to(a, want, spd, dt);
+            if (r < 0 && vdist(a->pos, want) > 420 && !on_screen(a->pos, 60)) {
+                Vector2 q = find_free(want, 60);
+                if (!on_screen(q, 20)) {
+                    if (a->drive >= 0) { veh[a->drive].pos = q; veh[a->drive].spd = g->spd; veh[a->drive].stuckT = 0; }
+                    else if (a->mount >= 0) horses[a->mount].pos = q;
+                    a->pos = q;
+                }
+            }
+        }
+        int r = raider_near(a->pos, 250);
+        if (r < 0) continue;
+        a->aim = angle_to(a->pos, act[r].pos);
+        a->face = cosf(a->aim) >= 0 ? 1 : -1;
+        if ((escCd[k] -= dt) <= 0 && on_screen(a->pos, 160) && a->drive < 0) {
+            shoot_from(escort[k], act[r].pos, false, 0.7f, 0.1f);
+            escCd[k] = frange(1.0f, 1.9f);
+            if (a->barkT <= 0 && rand() % 5 == 0) { static const char *EB[] = {"Keep off her!", "Drive 'em off!", "Stay with the train!", "Here they come!"}; actor_say(a, EB[rand() % 4]); }
+        }
+    }
+}
+
+// the guards fire out of the windows: at any raider riding with her, and at you, once you've turned on them
+static void guards_fire(float dt) {
+    int gi = 0;
+    for (int i = 0; i < ntg && gi < 4; i++) {
+        if (tg[i].ti != 2 || tg[i].role != 0) continue;
+        int ga = tg[i].a;
+        if (ga < 0 || !up_and_about(&act[ga])) continue;
+        if ((guardCd[gi] -= dt) > 0) { gi++; continue; }
+        CarPos cp = car_pos(2, tg[i].car);
+        Vector2 from = car_world(&cp, tg[i].lx, tg[i].ly);
+        from.y -= 8;
+        int r = raider_near(cp.c, 260);
+        Actor *gd = &act[ga];
+        bool you = P.train != 2 && !P.dead && ((gd->flags & AF_ANGRY) || actor_hostile(gd)) && vdist(cp.c, P.pos) < 280 &&
+                   line_clear(from, (Vector2){P.pos.x, P.pos.y - 6});
+        if (you && r >= 0 && vdist(act[r].pos, cp.c) < vdist(P.pos, cp.c)) you = false;
+        if (r >= 0 || you) {
+            Vector2 at = you ? P.pos : act[r].pos;
+            float ang = angle_to(from, at) + frange(-0.1f, 0.1f);
+            fire_weapon(WP_REPEATER, from, ang, ga, you, you ? 0.6f : 0.9f);
+            guardCd[gi] = frange(0.9f, 1.8f);
+        }
+        gi++;
+    }
+}
+
+static void raider_board(int k, int car, float lx, float ly) {
+    int ai = raider[k];
+    Actor *a = &act[ai];
+    CarPos cp = car_pos(2, car);
+    if (a->mount >= 0) { horses[a->mount].rider = -1; a->mount = -1; }
+    raidHeld[k] = false;
+    a->vel = (Vector2){0, 0};
+    rider_add(ai, 2, car, clampf(lx, -cp.hl + 6, cp.hl - 6), (ly >= 0 ? 1.f : -1.f) * (cp.hw - 4), 3);
+    if (P.train == 2 && actor_hostile(a)) { a->state = AS_FIGHT; actor_alert(a, P.pos); }
+    else a->state = AS_IDLE;
+    if (!raidToldAboard) { raidToldAboard = true; ui_msg(P.train == 2 ? "Raiders are climbing aboard!" : "Raiders are climbing aboard the gold train!"); }
+    if (a->barkT <= 0) { actor_say(a, "I'm on her!"); a->barkT = 6; }
+}
+
+// raiders who got aboard: with you there it's a real fight, shot for shot. Out of your sight it goes by the dice, and
+// once no guard is left standing the gold goes over the side a bar at a time.
+static void aboard_update(float dt) {
+    if ((lootT -= dt) > 0) return;
+    lootT = 1.0f;
+    int gs[8], ng = 0, rs[MAX_TG], nr = 0;
+    for (int i = 0; i < ntg; i++) {
+        if (tg[i].ti != 2 || tg[i].a < 0 || !up_and_about(&act[tg[i].a])) continue;
+        if (tg[i].role == 0 && ng < 8) gs[ng++] = i;
+        else if (tg[i].role == 3) rs[nr++] = i;
+    }
+    for (int j = 0; j < nr; j++) {
+        TrainGuard *r = &tg[rs[j]];
+        Actor *ra = &act[r->a];
+        int gq = -1;
+        float gd = 1e9f;
+        for (int q = 0; q < ng; q++) {
+            float d = abs(tg[gs[q]].car - r->car) * 60.f + fabsf(tg[gs[q]].lx - r->lx);
+            if (d < gd) { gd = d; gq = gs[q]; }
+        }
+        if (P.train == 2) {
+            if (gq < 0 || gd > 130) continue;
+            Actor *ga = &act[tg[gq].a];
+            if (frand() < 0.55f) shoot_from(r->a, ga->pos, false, 0.5f, 0.08f);
+            if (frand() < 0.55f) shoot_from(tg[gq].a, ra->pos, false, 0.5f, 0.08f);
+            continue;
+        }
+        if (gq >= 0) {
+            if (frand() < 0.08f) damage_actor(&act[tg[gq].a], 45, (Vector2){0, 1}, true, false);
+            if (frand() < 0.12f) damage_actor(ra, 45, (Vector2){0, 1}, true, false);
+        } else if (frand() < 0.22f) {
+            for (int c = 0; c < NCARS[2]; c++) if (CARS[2][c] == CK_GOLD && goldLeft[c] > 0) { goldLeft[c]--; break; }
+        }
+    }
+}
+
 static void raid_spawn(void) {
     Train *g = &trains[2];
     if (!g->on || g->wrecked) return;
     CarPos last = car_pos(2, NCARS[2] - 1);
     static const short TY[] = {AT_BANDIT, AT_RIFLEMAN, AT_SHOTGUNNER, AT_SHARP, AT_BRUTE, AT_RIFLEMAN, AT_BANDIT};
-    int n = 4 + rand() % 3;
+    int riders = 3 + (raidWave < 4 ? raidWave : 4) + rand() % 2, cars = raidWave >= 1 ? 1 + (raidWave >= 3) : 0;
     nraid = 0; raidKills = 0;
-    for (int k = 0; k < n && nraid < MAX_RAID; k++) {
+    for (int k = 0; k < riders && nraid < MAX_RAID - 2 * cars; k++) {
+        // out of the brush on either flank, a little ahead of where she'll be, or strung out behind her
         float side = (k & 1) ? 1.f : -1.f;
-        Vector2 p = Vector2Add(Vector2Add(last.c, Vector2Scale(last.dir, -240 - k * 26.f)), Vector2Scale(last.perp, side * (40 + (k >> 1) * 16.f)));
+        CarPos cp = car_pos(2, 1 + rand() % (NCARS[2] - 1));
+        Vector2 p = k % 3 == 2 ? Vector2Add(Vector2Add(last.c, Vector2Scale(last.dir, -150 - k * 20.f)), Vector2Scale(last.perp, side * 40))
+                               : car_world(&cp, g->spd * 0.6f, side * (150 + rand() % 90));
         p = find_free(p, 80);
         int ai = actor_spawn(TY[k % 7], p);
         if (ai < 0) break;
         Actor *a = &act[ai];
         a->flags |= AF_RAIDER | AF_AMBUSH | AF_NOFLEE;
         a->chaseH = 0;
-        int h = horse_spawn(1 + rand() % 4, p, HO_NPC);
+        int h = horse_spawn(3 + rand() % 3, p, HO_NPC);
         if (h >= 0) { a->mount = (short)h; horses[h].rider = ai; }
+        boardT[nraid] = 0;
         raider[nraid] = (short)ai; raidHeld[nraid] = true; nraid++;
     }
+    // and from the second wave on, the gangs bring their motors: a driver and a gun on the bench behind him
+    for (int c = 0; c < cars && nraid + 2 <= MAX_RAID; c++) {
+        float side = c & 1 ? -1.f : 1.f;
+        CarPos cp = car_pos(2, 2 + rand() % (NCARS[2] - 2));
+        Vector2 p = find_free(car_world(&cp, g->spd * 0.4f, side * (210 + rand() % 60)), 90);
+        int ai = actor_spawn(c ? AT_RIFLEMAN : AT_BANDIT, p);
+        if (ai < 0) break;
+        int v = veh_seat(ai, rand() % 3 ? VK_DUNE : VK_MOTOR, p);
+        if (v < 0) { act[ai].on = false; break; }
+        act[ai].flags |= AF_RAIDER | AF_AMBUSH | AF_NOFLEE;
+        boardT[nraid] = 0;
+        raider[nraid] = (short)ai; raidHeld[nraid] = true; nraid++;
+        int pa = actor_spawn(rand() % 2 ? AT_SHOTGUNNER : AT_SHARP, veh[v].pos);
+        if (pa < 0) continue;
+        passenger_seat(pa, v);
+        act[pa].flags |= AF_RAIDER | AF_AMBUSH | AF_NOFLEE;
+        boardT[nraid] = 0;
+        raider[nraid] = (short)pa; raidHeld[nraid] = true; nraid++;
+    }
     if (!nraid) return;
-    raidOn = true; raidDone = true;
-    ui_banner("RAIDERS!", "A gang is riding down on the Gold Rush Special");
-    ui_hint(33, clean_hand() ? "Raiders after the gold train. The guards will shoot with you: every raider you drop is good for your name, and the railroad pays." : "Raiders after the gold train. The law won't thank a wanted man for helping, but the gold is still the gold.");
+    raidOn = true;
+    raidToldAboard = false;
+    if (raidWave == 0) {
+        ui_banner("RAIDERS!", "A gang is riding down on the Gold Rush Special");
+        ui_hint(33, clean_hand() ? "Raiders after the gold train. The guards and the escort fight with you: every raider you drop is good for your name, and the railroad pays." : "Raiders after the gold train. The law won't thank a wanted man for helping, but the gold is still the gold.");
+    } else ui_msg(cars ? "More raiders coming up behind her, motors with them!" : "More raiders coming up behind her!");
     sfx(SFX_alarm, 0.4f, 0.9f);
 }
 static void raid_end(bool trainGone) {
+    if (trainGone) escort_release();
     if (!raidOn) return;
     for (int k = 0; k < nraid; k++) {
         Actor *a = &act[raider[k]];
         if (!a->on || !a->alive) continue;
-        if (raidHeld[k]) { a->state = AS_RETURN; a->home = find_free(Vector2Add(a->pos, (Vector2){frange(-300, 300), frange(-200, 200)}), 80); }
+        if (raidHeld[k] && a->ride < 0) { a->state = AS_RETURN; a->home = find_free(Vector2Add(a->pos, (Vector2){frange(-300, 300), frange(-200, 200)}), 80); }
+        raidHeld[k] = false;
     }
     raidOn = false;
     if (raidKills > 0 && clean_hand()) {
@@ -1007,94 +1317,211 @@ static void raid_end(bool trainGone) {
         honor_add(4);
         ui_banner("THE RAILROAD THANKS YOU", TextFormat("%d raider%s down. +$%d and the law's good word", raidKills, raidKills > 1 ? "s" : "", pay));
         sfx(SFX_coins, 0.7f, 1);
-    } else if (!trainGone) ui_msg("The raiders are beaten off.");
+    } else if (!trainGone) ui_msg("That wave's beaten off.");
+    raidKills = 0;
     nraid = 0;
+    raidWave++;
+    raidNextT = frange(12, 22);
 }
 static void raid_update(float dt) {
     Train *g = &trains[2];
     if (!g->on || g->wrecked) { raid_end(true); return; }
-    // whether, and when, a gang comes for her this run
-    if (!raidOn && !raidDone && raidWill && P.train != 2 && !P.dead) {
-        float best = 1e9f;
-        for (int k = 0; k < NCARS[2]; k++) { CarPos cp = car_pos(2, k); float d = vdist(cp.c, P.pos); if (d < best) best = d; }
-        if (best < 650 && (raidRollT += dt) > 6 && rand() % 600 < 6) raid_spawn();
+    float best = 0;
+    if (P.train != 2) car_nearest(P.pos, &best);
+    bool near = best < 900 && !P.dead;
+    if (!escOn && near) escort_spawn();
+    if (escOn) escort_update(dt);
+    guards_fire(dt);
+    aboard_update(dt);
+    if (!raidOn) {
+        if (near && (raidNextT -= dt) <= 0) raid_spawn();
         return;
     }
-    if (!raidOn) return;
-    int alive = 0;
+    int active = 0;
     for (int k = 0; k < nraid; k++) {
-        Actor *a = &act[raider[k]];
+        int ai = raider[k];
+        Actor *a = &act[ai];
         if (!a->on || !a->alive || !(a->flags & AF_RAIDER)) { raidHeld[k] = false; continue; }
-        alive++;
-        if (!raidHeld[k]) continue;
-        // ride alongside the nearest car and shoot into it, until you come close or shoot at them
+        if (rideTrain[ai]) { active++; continue; }
+        if (!raidHeld[k]) { if (vdist(a->pos, P.pos) < 700 && up_and_about(a)) active++; continue; }
+        float cd;
+        int ci = car_nearest(a->pos, &cd);
+        if (cd > 1300) { raidHeld[k] = false; continue; }   // left behind for good
+        active++;
         bool hostile = actor_hostile(a);
-        if ((hostile && vdist(a->pos, P.pos) < 210 && line_clear((Vector2){a->pos.x, a->pos.y - 10}, (Vector2){P.pos.x, P.pos.y - 6})) || a->hp < a->hpMax) {
+        // off the train, a man who's after you turns on you once you're close, or once you've shot at him
+        if (P.train != 2 && hostile && a->ride < 0 && ((vdist(a->pos, P.pos) < 210 && line_clear((Vector2){a->pos.x, a->pos.y - 10}, (Vector2){P.pos.x, P.pos.y - 6})) || a->state == AS_FIGHT || a->state == AS_HUNT)) {
             raidHeld[k] = false;
-            if (hostile) { a->state = AS_FIGHT; actor_alert(a, P.pos); }
+            a->state = AS_FIGHT; actor_alert(a, P.pos);
             continue;
         }
-        int best = 0; float bd = 1e9f;
-        for (int c = 0; c < NCARS[2]; c++) { CarPos cp = car_pos(2, c); float d = vdist(cp.c, a->pos); if (d < bd) { bd = d; best = c; } }
-        CarPos cp = car_pos(2, best);
+        CarPos cp = car_pos(2, ci);
+        int esc = escOn ? escort_near(a->pos, 230) : -1;
         float side = (k & 1) ? 1.f : -1.f;
-        Vector2 want = Vector2Add(Vector2Add(cp.c, Vector2Scale(cp.perp, side * (34 + (k >> 1) * 14.f))), Vector2Scale(cp.dir, g->spd * 0.5f));
-        float spd = a->mount >= 0 ? BREED[horses[a->mount].breed].gallop * 0.9f : ADEF[a->type].speed;
-        ai_ride_to(a, want, spd, dt);
-        a->aim = angle_to(a->pos, cp.c);
+        bool rider = a->mount >= 0 && a->drive < 0 && a->ride < 0;
+        // with no lawman close by, a rider closes in on her to climb aboard; the motors hang off and shoot
+        bool closeIn = rider && esc < 0;
+        float lat = closeIn ? cp.hw + 7 : a->drive >= 0 ? 66 + (k >> 1) * 10.f : 36 + (k >> 1) * 14.f;
+        if (a->ride < 0) {
+            Vector2 want = car_world(&cp, g->spd * 0.5f, side * lat);
+            float spd = a->mount >= 0 ? BREED[horses[a->mount].breed].gallop * 0.95f : a->drive >= 0 ? VDEF[veh[a->drive].kind].top * 0.95f : ADEF[a->type].speed;
+            ai_ride_to(a, want, spd, dt);
+            if (closeIn && CARS[2][ci] != CK_LOCO) {
+                float lx, ly;
+                car_local(&cp, a->pos, &lx, &ly);
+                if (fabsf(lx) < cp.hl - 6 && fabsf(ly) < cp.hw + 15) boardT[k] += dt; else boardT[k] = 0;
+                if (boardT[k] > 0.7f) { raider_board(k, ci, lx, ly); continue; }
+            }
+        }
+        // the escort gets it first; then you, if you're aboard and fair game; then whoever is in the cars
+        bool atYou = P.train == 2 && hostile && esc < 0;
+        Vector2 at = esc >= 0 ? act[esc].pos : atYou ? P.pos : cp.c;
+        a->aim = angle_to(a->pos, at);
         a->face = cosf(a->aim) >= 0 ? 1 : -1;
         a->fireCd -= dt;
-        if (a->fireCd <= 0 && bd < 260 && on_screen(a->pos, 120)) {
-            int wp = ADEF[a->type].wpn;
-            if (wpn_is_gun(wp)) fire_weapon(wp, actor_hand(a), a->aim + frange(-0.12f, 0.12f), raider[k], false, 0.12f);
+        if (a->fireCd <= 0 && vdist(a->pos, at) < 270 && on_screen(a->pos, 120) && a->drive < 0) {
+            shoot_from(ai, at, atYou, esc >= 0 ? 0.6f : atYou ? 0.5f : 0.4f, 0.12f);
             a->fireCd = frange(1.0f, 2.2f);
-            if (a->barkT <= 0 && rand() % 4 == 0) { static const char *RB[] = {"Get that gold!", "Shoot the guards!", "Keep up, boys!", "She's ours!"}; actor_say(a, RB[rand() % 4]); }
+            if (a->barkT <= 0 && rand() % 4 == 0) { static const char *RB[] = {"Get that gold!", "Shoot the guards!", "Keep up, boys!", "She's ours!", "Get alongside her!"}; actor_say(a, RB[rand() % 5]); a->barkT = 5; }
         }
     }
-    // the guards fire back out of the windows at anything riding with her
-    int gi = 0;
-    for (int i = 0; i < ntg && gi < 4; i++) {
-        if (tg[i].ti != 2 || tg[i].role != 0) continue;
-        int ga = tg[i].a;
-        if (ga < 0 || !act[ga].on || !act[ga].alive) continue;
-        if ((guardCd[gi] -= dt) > 0) { gi++; continue; }
-        CarPos cp = car_pos(2, tg[i].car);
-        int tgt = -1; float td = 250;
-        for (int k = 0; k < MAX_ACT; k++) {
-            Actor *b = &act[k];
-            if (!b->on || !b->alive || b->faction != FA_OUTLAW || b->state == AS_DEAD || b->state == AS_TIED || b->state == AS_DOWN || !(b->flags & AF_RAIDER)) continue;
-            float d = vdist(b->pos, cp.c);
-            if (d < td) { td = d; tgt = k; }
-        }
-        if (tgt >= 0) {
-            float ang = angle_to(cp.c, act[tgt].pos) + frange(-0.1f, 0.1f);
-            Vector2 m = Vector2Add((Vector2){cp.c.x, cp.c.y - 12}, vpolar(ang, cp.hw + 4));
-            fire_weapon(WP_REPEATER, m, ang, ga, false, 0.9f);
-            guardCd[gi] = frange(0.9f, 1.8f);
-        }
-        gi++;
-    }
-    if (!alive) raid_end(false);
+    if (!active) raid_end(false);
 }
-void train_raid_force(void) { if (trains[2].on && !raidOn) { raidDone = false; raidWill = true; raid_spawn(); } }
+// tests: a shot of yours from outside straight in at whoever rides train ti first
+void train_smoke_debug(int ti) {
+    CarPos lp = car_pos(ti, 0);
+    Vector2 s = loco_stack(&lp);
+    int n = 0, live = 0;
+    for (int i = 0; i < MAX_PART; i++) { if (part[i].life <= 0) continue; live++; if (part[i].kind == PA_SMOKE && vdist(part[i].pos, s) < 160) n++; }
+    fprintf(stderr, "SMOKE ti %d c %.0f,%.0f dir %.2f,%.2f vert %d south %d stack %.0f,%.0f rel %.1f,%.1f spd %.0f puff %.2f hidden %d tunnel %d smoke near %d live %d\n", ti, lp.c.x, lp.c.y, lp.dir.x, lp.dir.y, lp.vert, lp.south,
+            s.x, s.y, s.x - lp.c.x, s.y - lp.c.y, trains[ti].spd, trains[ti].puffT, car_hidden(&lp), in_tunnel(s), n, live);
+}
+void train_test_shoot(int ti) {
+    for (int i = 0; i < ntg; i++) {
+        if (tg[i].ti != ti || tg[i].a < 0 || !act[tg[i].a].alive) continue;
+        CarPos cp = car_pos(ti, tg[i].car);
+        Vector2 at = car_world(&cp, tg[i].lx, tg[i].ly), from = car_world(&cp, tg[i].lx, tg[i].ly + 30);
+        fire_weapon(WP_REPEATER, from, angle_to(from, at), -1, false, 1);
+        fprintf(stderr, "TSHOOT at rider %d (act %d hp %.0f) car %d\n", i, tg[i].a, act[tg[i].a].hp, tg[i].car);
+        return;
+    }
+}
+void train_raid_force(void) { if (trains[2].on) { if (!escOn) escort_spawn(); if (!raidOn) raid_spawn(); } }
 void train_raid_debug(void) {
-    fprintf(stderr, "RAID on %d will %d done %d n %d kills %d\n", raidOn, raidWill, raidDone, nraid, raidKills);
-    for (int k = 0; k < nraid; k++) { Actor *a = &act[raider[k]]; fprintf(stderr, "  raider %d act %d on %d alive %d held %d hp %.0f state %d at %.0f,%.0f d %.0f\n", k, raider[k], a->on, a->alive, raidHeld[k], a->hp, a->state, a->pos.x, a->pos.y, vdist(a->pos, P.pos)); }
+    fprintf(stderr, "RAID on %d wave %d next %.1f n %d kills %d esc %d/%d\n", raidOn, raidWave, raidNextT, nraid, raidKills, escOn, nesc);
+    for (int k = 0; k < nraid; k++) { Actor *a = &act[raider[k]]; fprintf(stderr, "  raider %d act %d on %d alive %d held %d aboard %d hp %.0f state %d drive %d ride %d at %.0f,%.0f d %.0f\n", k, raider[k], a->on, a->alive, raidHeld[k], rideTrain[raider[k]], a->hp, a->state, a->drive, a->ride, a->pos.x, a->pos.y, vdist(a->pos, P.pos)); }
+    for (int k = 0; k < nesc; k++) { Actor *a = &act[escort[k]]; fprintf(stderr, "  escort %d act %d on %d alive %d held %d hp %.0f state %d drive %d ride %d at %.0f,%.0f\n", k, escort[k], a->on, a->alive, escHeld[k], a->hp, a->state, a->drive, a->ride, a->pos.x, a->pos.y); }
+    int ng = 0, nr = 0;
+    for (int i = 0; i < ntg; i++) if (tg[i].ti == 2 && tg[i].a >= 0 && act[tg[i].a].alive) { if (tg[i].role == 0) ng++; else if (tg[i].role == 3) nr++; }
+    fprintf(stderr, "  bullets into cars %d, into people aboard %d\n", tbCar, tbHit);
+    fprintf(stderr, "  aboard: %d guards %d raiders, gold", ng, nr);
+    for (int c = 0; c < NCARS[2]; c++) fprintf(stderr, " %d", goldLeft[c]);
+    fprintf(stderr, "\n");
 }
 
 // the guards ride inside: they move about their car, and the car carries them
+// where the folks aboard may go: passengers keep to the coaches, nobody but the crew climbs into the engine
+static bool rider_car_ok(int ti, int k, int role) {
+    if (k <= 0 || k >= NCARS[ti]) return false;
+    return role != 1 || CARS[ti][k] == CK_PASS || CARS[ti][k] == CK_CABOOSE;
+}
+static bool seat_taken(int self, int ti, int k, float x, float y) {
+    for (int j = 0; j < ntg; j++) {
+        if (j == self || tg[j].ti != ti || tg[j].a < 0) continue;
+        if (tg[j].car == k && fabsf(tg[j].lx - x) < 6 && fabsf(tg[j].ly - y) < 4) return true;
+        if (tg[j].walk && tg[j].gcar == k && fabsf(tg[j].gx - x) < 6 && fabsf(tg[j].gy - y) < 4) return true;
+    }
+    return false;
+}
+// somewhere new: another seat, the next coach along, the conductor's round, the guard's beat
+static void rider_plan(int i) {
+    TrainGuard *g = &tg[i];
+    int ti = g->ti;
+    for (int tries = 0; tries < 8; tries++) {
+        int k = g->car;
+        if (g->role != 1 || frand() < 0.45f) {
+            int s = frand() < 0.5f ? -1 : 1;
+            if (rider_car_ok(ti, k + s, g->role)) k += s;
+            else if (rider_car_ok(ti, k - s, g->role)) k -= s;
+        }
+        if (!rider_car_ok(ti, k, g->role)) k = g->car;
+        CarPos cp = car_pos(ti, k);
+        float x, y;
+        if (g->role == 3) {
+            // a raider aboard heads for the nearest car with gold in it
+            int best = k, bd = 99;
+            for (int c = 1; c < NCARS[ti]; c++) if (ti == 2 && CARS[ti][c] == CK_GOLD && goldLeft[c] > 0 && abs(c - g->car) < bd) { bd = abs(c - g->car); best = c; }
+            if (best != k) { k = best > g->car ? g->car + 1 : best < g->car ? g->car - 1 : g->car; cp = car_pos(ti, k); }
+        }
+        if (g->role == 1) { x = -cp.hl + 9 + (rand() % 4) * (2 * cp.hl - 18) / 3.f; y = rand() & 1 ? 4.f : -4.f; }
+        else { x = frange(-cp.hl + 7, cp.hl - 7); y = g->role == 2 ? frange(-1, 1) : frange(-3, 3); }
+        if (seat_taken(i, ti, k, x, y)) continue;
+        g->gcar = (short)k; g->gx = x; g->gy = y; g->walk = true;
+        return;
+    }
+    g->wT = frange(3, 8);
+}
+// a step toward it: into the aisle, along the train through the doors, and over to the seat
+static void rider_walk(int i, Actor *a, float dt) {
+    TrainGuard *g = &tg[i];
+    int ti = g->ti;
+    CarPos cp = car_pos(ti, g->car);
+    float spd = g->role == 1 ? 21.f : g->role == 2 ? 25.f : 29.f;
+    float tx = g->gcar < g->car ? cp.hl + GAP + 2 : g->gcar > g->car ? -cp.hl - GAP - 2 : g->gx;
+    float ty = g->gcar != g->car ? 0.f : g->gy;
+    float dx = tx - g->lx, aisle = fabsf(dx) > 5 ? 0.f : ty;
+    float my = clampf(aisle - g->ly, -spd * dt, spd * dt);
+    float mx = fabsf(g->ly - aisle) < 1.2f || fabsf(dx) <= 5 ? clampf(dx, -spd * dt, spd * dt) : 0;
+    short car = g->car;
+    car_walk(ti, &car, &g->lx, &g->ly, mx, my, false);
+    g->car = car;
+    if (dt > 0) {
+        a->vel = Vector2Add(Vector2Scale(cp.dir, mx / dt), Vector2Scale(cp.perp, my / dt));
+        a->animT += dt;
+        if (fabsf(a->vel.x) > 3) a->face = a->vel.x > 0 ? 1 : -1;
+    }
+    if (g->car == g->gcar && fabsf(g->gx - g->lx) < 0.5f && fabsf(g->gy - g->ly) < 0.5f) {
+        g->walk = false;
+        g->wT = g->role == 1 ? frange(14, 45) : g->role == 2 ? frange(3, 7) : frange(2, 6);
+        a->vel = (Vector2){0, 0};
+        if (g->role == 1) a->face = g->ly > 0 ? -1 : 1;
+    }
+}
+
 static void guards_before(void) {
+    float dt = frameDt;
     for (int i = 0; i < ntg; i++) {
         if (tg[i].a < 0) continue;
         Actor *a = &act[tg[i].a];
         if (!a->on || !a->alive || a->state == AS_TIED || a->state == AS_CARRIED || a->state == AS_DOWN || a->state == AS_DEAD) { rideTrain[tg[i].a] = 0; tg[i].a = -1; continue; }
-        // folks in their seats stay sat; only a scare gets them up and moving about the car
-        if (tg[i].role && (a->state == AS_IDLE || a->state == AS_SIT || a->state == AS_WANDER || a->state == AS_RETURN)) { a->state = AS_SIT; a->stT = 5; a->vel = (Vector2){0, 0}; continue; }
-        CarPos cp = car_pos(tg[i].ti, tg[i].car);
+        TrainGuard *g = &tg[i];
+        // nobody walks about where you can't see them; they keep their places till you're aboard
+        bool calm = !(a->flags & AF_ANGRY) && (a->state == AS_IDLE || a->state == AS_SIT || a->state == AS_WANDER || a->state == AS_RETURN);
+        if (calm) {
+            if (P.train == g->ti) {
+                if (g->walk) rider_walk(i, a, dt);
+                else if ((g->wT -= dt) <= 0) {
+                    if (g->role == 1 && frand() < 0.55f) g->wT = frange(10, 30);
+                    else rider_plan(i);
+                }
+            }
+            // on the move their legs keep going (the idle mind is told to wait); sat or standing, they chat as ever
+            if (!g->walk) { a->vel = (Vector2){0, 0}; a->extT = 0; }
+            else a->extT = 0.2f;
+            a->state = g->role == 1 && !g->walk ? AS_SIT : AS_IDLE;
+            a->stT = 5;
+            continue;
+        }
+        // frightened or fighting: their own legs take them, the train keeps them in, and the doors let them through
+        g->walk = false;
+        CarPos cp = car_pos(g->ti, g->car);
         float lx, ly;
         car_local(&cp, a->pos, &lx, &ly);
-        tg[i].lx = clampf(lx, -cp.hl + 4, cp.hl - 4);
-        tg[i].ly = clampf(ly, -(cp.hw - 4), cp.hw - 4);
+        short car = g->car;
+        float ox = g->lx, oy = g->ly;
+        car_walk(g->ti, &car, &ox, &oy, lx - g->lx, ly - g->ly, true);
+        if (!rider_car_ok(g->ti, car, 0) && car != g->car) { ox = g->lx; oy = g->ly; car = g->car; }
+        g->car = car; g->lx = ox; g->ly = oy;
     }
 }
 
@@ -1119,6 +1546,7 @@ int train_loot_kind(int *left) {
 void train_grab_gold(void) {
     int left;
     if (train_loot_kind(&left) != 1) return;
+    gold_robbed();
     goldLeft[P.tcar]--;
     P.gold++;
     loot_add(120);
@@ -1131,6 +1559,7 @@ void train_crack_vault(void) {
     int k = train_loot_kind(NULL);
     float m = 1 + 0.05f * outlaw_rank_i();
     if (k == 2) {
+        gold_robbed();
         vaultDone = true;
         int amt = (int)(irange(520, 820) * m);
         P.money += amt; P.gold += 3;
@@ -1293,16 +1722,65 @@ static bool in_car_box(int ti, Vector2 p, float pad) {
     return false;
 }
 
-bool train_bullet(Vector2 p, Vector2 from, float dmg, bool byPlayer) {
-    if (!routesReady) return false;
+// A bullet that reaches a car from outside goes in through the windows and the planking: it finds whoever stands in
+// its way inside, or stops in the far wall. 0: missed the trains, 1: hit a car, 2: hit somebody aboard.
+int train_bullet(Bullet *b) {
+    if (!routesReady) return 0;
+    Vector2 p = b->pos;
     for (int ti = 0; ti < NTRAIN; ti++) {
         if (!cpcOn[ti] || ti == P.train || !CheckCollisionPointRec(p, cpcBox[ti])) continue;
-        if (!in_car_box(ti, p, 0)) continue;
-        if (in_car_box(ti, from, 6)) continue;   // fired from aboard: it goes out through a window
-        train_damage(ti, dmg * 0.06f, byPlayer);
-        return true;
+        int k = -1;
+        for (int c = 0; c < NCARS[ti] && k < 0; c++) {
+            CarPos *cp = &cpc[ti][c];
+            if (car_hidden(cp)) continue;
+            float lx, ly;
+            car_local(cp, p, &lx, &ly);
+            if (fabsf(lx) < cp->hl && fabsf(ly) < cp->hw + 2) k = c;
+        }
+        if (k < 0) continue;
+        // fired from aboard: it goes out through a window
+        bool aboard = b->owner >= 0 ? rideTrain[b->owner] == ti + 1 : (!b->enemy && P.train == ti);
+        if (aboard) continue;
+        // a muzzle held right up against her: only a shot going into her counts, not one going away
+        {
+            CarPos *cq = &cpc[ti][k];
+            float sx, sy, lx, ly;
+            car_local(cq, b->start, &sx, &sy);
+            car_local(cq, p, &lx, &ly);
+            if (fabsf(sx) < cq->hl + 2 && fabsf(sy) < cq->hw + 2 && fabsf(ly) >= fabsf(sy) - 0.5f && fabsf(lx) >= fabsf(sx) - 0.5f) continue;
+        }
+        bool byPlayer = !b->enemy && b->owner < 0;
+        if (!b->enemy) {
+            CarPos *cp = &cpc[ti][k];
+            Vector2 dir = Vector2Normalize(b->vel);
+            int hit = -1;
+            float hd = 1e9f;
+            for (int i = 0; i < ntg; i++) {
+                if (tg[i].ti != ti || tg[i].car != k || tg[i].a < 0) continue;
+                Actor *a = &act[tg[i].a];
+                if (!a->on || !a->alive || a->state == AS_DEAD || a->state == AS_CARRIED) continue;
+                // a lawman's or an outlaw's shot only finds the other side, as out in the open
+                if (b->owner >= 0 && (tg[i].a == b->owner || a->faction == act[b->owner].faction || a->faction == FA_CIV)) continue;
+                Vector2 rel = Vector2Subtract(car_world(cp, tg[i].lx, tg[i].ly), p);
+                float along = Vector2DotProduct(rel, dir), off = fabsf(dir.x * rel.y - dir.y * rel.x);
+                if (along < -5 || along > 2 * cp->hw + 30 || off > 5.5f || along >= hd) continue;
+                hd = along; hit = tg[i].a;
+            }
+            if (hit >= 0) {
+                Actor *a = &act[hit];
+                float dmg = b->dmg;
+                if (WDEF[b->wpn].cls == WC_SHOTGUN && vdist(b->start, b->pos) > b->range * 0.55f) dmg *= 0.6f;
+                a->hitBy = WDEF[b->wpn].cls == WC_SHOTGUN ? 2 : 1;
+                damage_actor(a, dmg, dir, b->lethal, byPlayer);
+                tbHit++;
+                return 2;
+            }
+        }
+        train_damage(ti, b->dmg * 0.06f, byPlayer);
+        tbCar++;
+        return 1;
     }
-    return false;
+    return 0;
 }
 
 // two trains meeting at speed: both come off the rails. Meeting slow, they just buffer up.

@@ -97,6 +97,12 @@ wpn("LAMPLIGHTER", ["...hmmmmmm", ".gMMMMMMMM", ".gMMMMMMMM", "ggGtyy....", "gg.
 wpn("CORLISS", ["......CCCCCCCCCC......", "......hc......ch......", "......hmmmmmmmmmmmmmmm", "gggggMMyMMgggggggggg..", "ggGgg.t...............", "gG...................."], dict(BR, c="3a3e4a", g="7a4a2a", G="4e2c16"), (6, 4), (22, 2))
 wpn("HAMMER", ["..hmmmmmmmmm", ".gMCCMMMMMMM", "ggmCCMMMMMMM", "gg.t........", "gg.........."], dict(ST, m="3a3e4a", M="22252e", h="9a2a1e", g="9a2a1e", G="6a1a12"), (1, 3), (12, 1))
 wpn("BARON", ["......hmmmmmmmmmmmmm", "ggggyyyyMMMMMMMMMMMM", "ggGgyYt.............", "gGg..tt............."], dict(BR, m="e8c040", M="b08a20", h="fff8d0", g="2a2028", G="1a1420"), (6, 2), (20, 0))
+# ---- 1.15.2: the law's Thompson: walnut stock and grips, a stick magazine, the finned barrel and the compensator
+wpn("THOMPSON", [".....hmmmmmmmmmmmhhh.", "gggggMMMMMMMcMcMcMMMh", "ggGgg.tg.CC.gggg.....", "gG....gg.CC..........", ".........CC.........."],
+    dict(ST, m="9aa0b0", M="5a6070", h="e8ecf8", c="2a2e3a", C="2a2e3a", t="3a3040", g="9a5a2e", G="6a3a1a"), (6, 2), (21, 0))
+# the Degreaser: silver barrel and receiver with gold bands, a black stock and grip
+wpn("DEGREASER", ["......hmmmmmmmmmmmmmmmmh", "gggggYMMyMMMMYMMMMyMMMMm", "ggGgYYMtCCYggggggggY....", "gGg...g.CC..............", "........CC.............."],
+    dict(ST, m="dfe3eb", M="9aa0ae", h="ffffff", Y="a8842a", y="d8b450", t="a8842a", C="2a2630", g="1e1a22", G="3a3640"), (6, 2), (24, 1))
 # the miniguns' barrels turning: the shine rolls round the barrel bundle
 def spin_frames(rows, pal, x0=6, r0=1, r1=4):
     out = []

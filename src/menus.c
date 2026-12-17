@@ -74,6 +74,13 @@ static unsigned town_stock(int t) {
     return 1u << t;
 }
 
+static bool gun_stocked(int w, int t) {
+    if (t < 0) return false;
+    if (WDEF[w].flags & WF_LAWFUL) return !towns[t].lawless;
+    if ((WDEF[w].flags & WF_NORTHONLY) && zone_of(towns[t].x, towns[t].y) != Z_NORTH) return false;
+    return (WDEF[w].stock & town_stock(t)) != 0;
+}
+
 static void add_armor(int t) {
     if (P.armor && P.armorHp > 0) {
         int c = armor_mend_cost();
@@ -111,7 +118,7 @@ static void build(void) {
         snprintf(uiTitle, sizeof uiTitle, t == TN_LAZARO ? "TIENDA" : t == TN_FORT ? "QUARTERMASTER" : "GENERAL STORE");
         if (t == TN_FORT) {
             snprintf(uiSub, sizeof uiSub, "Army surplus, sold as seen.");
-            for (int k = 0; k < GUN_ORDER_N; k++) if (WDEF[GUN_ORDER[k]].stock & ST_F) add_gun(GUN_ORDER[k], true);
+            for (int k = 0; k < GUN_ORDER_N; k++) if ((WDEF[GUN_ORDER[k]].stock & ST_F) || (WDEF[GUN_ORDER[k]].flags & WF_LAWFUL)) add_gun(GUN_ORDER[k], true);
             add_armor(t);
         }
         add(IK_AMMO_P, 0, pr(4), "Pistol rounds x12", TextFormat("You have %d.", P.ammo[AM_PISTOL]), true);
@@ -164,8 +171,8 @@ static void build(void) {
     case RO_GUNS:
         snprintf(uiTitle, sizeof uiTitle, "GUNSMITH");
         // what this town stocks, then anything else you already own so you can swap here
-        for (int k = 0; k < GUN_ORDER_N; k++) { int w = GUN_ORDER[k]; if (t >= 0 && (WDEF[w].stock & town_stock(t))) add_gun(w, true); }
-        for (int k = 0; k < GUN_ORDER_N; k++) { int w = GUN_ORDER[k]; if (P.owned[w] && !(t >= 0 && (WDEF[w].stock & town_stock(t)))) add_gun(w, false); }
+        for (int k = 0; k < GUN_ORDER_N; k++) { int w = GUN_ORDER[k]; if (gun_stocked(w, t)) add_gun(w, true); }
+        for (int k = 0; k < GUN_ORDER_N; k++) { int w = GUN_ORDER[k]; if (P.owned[w] && !gun_stocked(w, t)) add_gun(w, false); }
         add(IK_AMMO_P, 0, pr(4), "Pistol rounds x12", TextFormat("You have %d.", P.ammo[AM_PISTOL]), true);
         add(IK_AMMO_R, 0, pr(5), "Rifle rounds x8", TextFormat("You have %d.", P.ammo[AM_RIFLE]), true);
         add(IK_AMMO_S, 0, pr(5), "Shotgun shells x6", TextFormat("You have %d.", P.ammo[AM_SHELL]), true);
@@ -224,6 +231,10 @@ static void build(void) {
             bool haveV = P.myVeh >= 0 && veh[P.myVeh].on;
             add(IK_VEH, VK_DUNE, pr(VDEF[VK_DUNE].price), VDEF[VK_DUNE].name, TextFormat("%s  Top speed %d, on any ground.", VDEF[VK_DUNE].desc, (int)VDEF[VK_DUNE].top), !(haveV && veh[P.myVeh].kind == VK_DUNE));
         }
+        if (t == TN_MIRAGE) {
+            bool haveV = P.myVeh >= 0 && veh[P.myVeh].on;
+            add(IK_VEH, VK_SAND, pr(VDEF[VK_SAND].price), VDEF[VK_SAND].name, TextFormat("%s  Top speed %d, on any ground.", VDEF[VK_SAND].desc, (int)VDEF[VK_SAND].top), !(haveV && veh[P.myVeh].kind == VK_SAND));
+        }
         // the North's liveries have carriages to sell
         if (t >= 0 && zone_of(towns[t].x, towns[t].y) == Z_NORTH && !towns[t].lawless) {
             bool haveV = P.myVeh >= 0 && veh[P.myVeh].on;
@@ -236,13 +247,13 @@ static void build(void) {
         bool have = P.myVeh >= 0 && veh[P.myVeh].on;
         // the West's works sell what the West can afford; the North's sell the fast and the fancy
         bool north = t >= 0 && zone_of(towns[t].x, towns[t].y) == Z_NORTH;
-        static const unsigned char WESTV[] = {VK_BUGGY, VK_MOTOR, VK_RUNABOUT}, NORTHV[] = {VK_MOTOR, VK_RUNABOUT, VK_TOURING, VK_LANDAU, VK_SPEEDSTER, VK_ARMORED};
+        static const unsigned char WESTV[] = {VK_BUGGY, VK_MOTOR, VK_SAND, VK_RUNABOUT}, NORTHV[] = {VK_MOTOR, VK_SAND, VK_RUNABOUT, VK_TOURING, VK_LANDAU, VK_SPEEDSTER, VK_ARMORED};
         const unsigned char *list = north ? NORTHV : WESTV;
-        int nlist = north ? 6 : 3;
+        int nlist = north ? 7 : 4;
         for (int j = 0; j < nlist; j++) {
             int k = list[j];
             if (k == VK_RUNABOUT && tier < 3) continue;
-            add(IK_VEH, k, pr(VDEF[k].price), VDEF[k].name, TextFormat("%s  Top speed %d", VDEF[k].desc, (int)VDEF[k].top), !(have && veh[P.myVeh].kind == k));
+            add(IK_VEH, k, pr(VDEF[k].price), VDEF[k].name, TextFormat(k == VK_SAND ? "%s  Top speed %d, on any ground." : "%s  Top speed %d", VDEF[k].desc, (int)VDEF[k].top), !(have && veh[P.myVeh].kind == k));
         }
         if (G.warWagon) add(IK_VEH, VK_WAR, 0, "War Wagon (yours)", VDEF[VK_WAR].desc, !(have && veh[P.myVeh].kind == VK_WAR));
         if (have) {
@@ -532,7 +543,7 @@ static void buy(int idx) {
     case IK_BRIBE: G.bounty = 0; ui_msg("\"What posters?\""); break;
     case IK_PARDON: G.pardonLoot = G.loot; G.bounty = 0; if (G.honor < 0) G.honor = 0; law_clear(); ui_banner("PARDONED", "The law doesn't care about you now. Neutral."); ui_msg("\"The governor owed a man who owed me. You're nobody again.\""); break;
     case IK_BOARD: G.ui = UI_BOARD; G.uiSel = 0; return;
-    case IK_NEXT: ui_close(); say1(t == TN_GULCH ? "Sheriff Holt" : "Sheriff", CH_SHERIFF, objective_text()[0] ? objective_text() : "Nothing on my desk. Check the board, or go make the roads safer."); return;
+    case IK_NEXT: ui_close(); say1(t == TN_GULCH ? "Sheriff Holt" : "Sheriff", CH_SHERIFF, objective_text_all()[0] ? objective_text_all() : "Nothing on my desk. Check the board, or go make the roads safer."); return;
     case IK_SELLGOLD: P.gold--; break;
     case IK_REST_MORN: sleep_until(7); return;
     case IK_REST_NIGHT: sleep_until(20.5f); return;
@@ -625,7 +636,14 @@ static void shop_layout(float *px, float *py, float *ly, int *vis, int *pw) {
 
 static bool hover(float x, float y, float w, float h) { return mouseV.x >= x && mouseV.x < x + w && mouseV.y >= y && mouseV.y < y + h; }
 
+static void ui_update_in(void);
 void ui_update(void) {
+    int vw = VW, vh = VH, vs = VSCALE;
+    VW = UW; VH = UH; VSCALE = USCALE;
+    ui_update_in();
+    VW = vw; VH = vh; VSCALE = vs;
+}
+static void ui_update_in(void) {
     if (G.ui == UI_NONE) {
         if ((kpress(KEY_TAB) || kpress(KEY_M)) && G.state == ST_PLAY && !G.duel) { G.ui = UI_MAP; bigmap_open(); sfx(SFX_menu_sel, 0.3f, 1); }
         else if (kpress(KEY_I) && G.state == ST_PLAY && !G.duel && !P.dead) inv_open();
@@ -654,7 +672,7 @@ void ui_update(void) {
         }
         return;
     }
-    if (G.ui == UI_MAP) { if (kpress(KEY_TAB) || kpress(KEY_M) || mpress(MOUSE_BUTTON_RIGHT)) ui_close(); else bigmap_input(); return; }
+    if (G.ui == UI_MAP) { if ((kpress(KEY_TAB) || kpress(KEY_M)) && !mapline_busy()) ui_close(); else bigmap_input(); return; }
     if (G.ui == UI_BOARD) {
         int t = G.uiTown;
         for (int k = 0; k < BOARD_N; k++) {

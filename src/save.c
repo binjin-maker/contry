@@ -134,12 +134,14 @@ void save_write(void) {
     for (int i = 96; i < npoi && i < 128; i++) if (pois[i].found) pb4 |= 1u << (i - 96);
     fprintf(f, "heistbits=%u\ntownbits=%u\npoibits=%u\npoibits2=%u\npoibits3=%u\npoibits4=%u\n", hb, tb, pb, pb2, pb3, pb4);
     fprintf(f, "contracts=%d,%d\n", G.contract[0], G.contract[1]);
+    mapline_save(f);
     for (int i = 0; i < MAX_BOUNTY; i++) {
         Bounty *b = &bounties[i];
         if (b->state == BS_NONE) continue;
         int st = b->state == BS_ALIVE ? BS_ACTIVE : b->state;
         fprintf(f, "bounty=%d,%d,%d,%d,%d,%d,%d,%d,%.3f|%s|%s\n", i, st, b->tier, b->town, b->poi, b->story, b->sprType, b->reward, b->postedDay, b->name, b->crime ? b->crime : "");
     }
+    for (int i = 0; i < MAX_BOUNTY; i++) if (bounties[i].hide) fprintf(f, "hidejob=%d\n", i);
     fprintf(f, "end=1\n");
     fclose(f);
     remove(file(slot_name(saveSlot)));
@@ -159,6 +161,7 @@ bool save_read(void) {
     float hhp = 0, vhp = 0;
     memset(P.owned, 0, sizeof P.owned);
     memset(P.inv, 0, sizeof P.inv);
+    mapline_reset();
     P.satchel = P.backpack = false;
     if (P.myHorse >= 0) { horses[P.myHorse].on = false; P.myHorse = -1; }
     // a save from before the territory was spread out (map 1), or from before the North was opened (map 2):
@@ -211,6 +214,7 @@ bool save_read(void) {
         else if (!strcmp(line, "kills")) G.kills = iv;
         else if (!strcmp(line, "captures")) G.captures = iv;
         else if (!strcmp(line, "heists")) G.heists = iv;
+        else if (!strcmp(line, "mline") || !strcmp(line, "mlp")) mapline_load(line, v);
         else if (!strcmp(line, "contracts")) { int a_ = 0, b_ = 0; sscanf(v, "%d,%d", &a_, &b_); G.contract[0] = (unsigned char)(a_ < 0 ? 0 : a_ > 3 ? 3 : a_); G.contract[1] = (unsigned char)(b_ < 0 ? 0 : b_ > 2 ? 2 : b_); }
         else if (!strcmp(line, "price")) G.bounty = fv;
         else if (!strcmp(line, "hints")) G.hints = (unsigned)strtoul(v, NULL, 10);
@@ -242,11 +246,13 @@ bool save_read(void) {
             snprintf(crimeStore[i], sizeof crimeStore[i], "%s", bar2 + 1);
             b->crime = crimeStore[i];
         }
+        else if (!strcmp(line, "hidejob")) { int i = atoi(v); if (i >= 0 && i < MAX_BOUNTY) bounties[i].hide = true; }
         else if (!strcmp(line, "end")) end = true;
     }
     fclose(f);
     if (!end) return false;
     inv_tidy();
+    mapline_tidy();
     if (P.viewLvl < 0 || P.viewLvl > P.sightUp) P.viewLvl = P.sightUp;
     // guns off bounties already brought in before those guns existed
     for (int c = 0; c < G.chapter && c < NCHAPTER; c++) give_gun(STORY_GUN[c], false);

@@ -9,7 +9,7 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.15.1"
+#define GAME_VERSION "1.15.2"
 #define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
@@ -106,6 +106,7 @@ enum { Z_WEST, Z_BACK, Z_BAND, Z_NORTH, Z_WILD, Z_DUNES };   // Z_WILD is the Gr
 #define DUNE_Y1 1900
 float grand_river_x(float y);
 int zone_of(int x, int y);
+int zone_land(int x, int y);   // 1.15.2: whose land it is, by the swung borders
 #define outlaw_town(t) ((t) >= 0 && (t) < NTOWN && towns[t].lawless)
 float canyon_cx(float y);
 extern int caravanRP0, caravanRP1;
@@ -154,6 +155,17 @@ void freight_draw_ground(int i);
 void freight_draw_on(int where, int idx, Vector2 p, int face, float bed);
 void freight_draw_held(void);
 void freight_debug(void);
+// mapline.c
+void mapline_reset(void);
+void mapline_input(Vector2 mouseT, bool inside, float bs);
+bool mapline_busy(void);
+int mapline_hover(void);
+void mapline_map(float ox, float oy, float s, float thick);
+void mapline_world(void);
+void mapline_save(FILE *f);
+void mapline_load(const char *key, const char *v);
+void mapline_tidy(void);
+int mapline_count(void);
 void freight_test_tp(int i);
 bool taxi_can_offer(int ai);
 int taxi_offer_dest(int ai);
@@ -187,7 +199,7 @@ enum {
 };
 enum { AF_KEEPER = 1, AF_ARMED = 2, AF_BOSS = 4, AF_TARGET = 8, AF_PURSUER = 16, AF_ANGRY = 32, AF_ROBBED = 64, AF_STATIC = 128,
        AF_HEAVY = 256, AF_NOFLEE = 512, AF_AMBUSH = 1024, AF_TRAVELER = 2048, AF_NOLOOT = 4096, AF_ESCORT = 8192, AF_STORY = 16384, AF_CONVOY = 32768,
-       AF_RAIDER = 65536, AF_CHASER = 131072 };   // 1.15.0: after the gold train; has decided whether to fetch a horse
+       AF_RAIDER = 65536, AF_CHASER = 131072, AF_GOLDESC = 262144 };   // 1.15.0: after the gold train; has decided whether to fetch a horse; 1.15.2: rides with it
 // ai states
 enum { AS_IDLE, AS_WANDER, AS_FLEE, AS_COWER, AS_FIGHT, AS_HUNT, AS_SURRENDER, AS_DOWN, AS_TIED, AS_CARRIED, AS_DEAD, AS_SIT, AS_RETURN, AS_JAILED, AS_RIDE };
 // roles of keepers (what E does)
@@ -213,12 +225,15 @@ enum {
     WP_SIDEWINDER, WP_LAMPLIGHTER, WP_CORLISS, WP_HAMMER, WP_BARON,
     // 1.15.0: carried by the canyon's and the dunes' contract men
     WP_DUTCHMAN, WP_HUSH, WP_CONDOR, WP_VIPER, WP_MIRAGE,
+    // 1.15.2: the law's own submachine gun, and the North's silver-and-gold rifle
+    WP_THOMPSON, WP_DEGREASER,
     WP_COUNT
 };
 // WF_PIERCE: carries on through a body it drops. WF_PUNCH: goes through bodies regardless. WF_DUAL: one in each hand.
 // WF_HEAVY: slows you while it is out. WF_UNIQUE: taken off a bounty, never sold. WF_CRANK: barrels spin up while the trigger is held.
 // WF_BOOM: every round bursts where it lands. WF_JAM: cheap work, now and then it jams. WF_QUIET: hardly a sound.
-enum { WF_PIERCE = 1, WF_PUNCH = 2, WF_DUAL = 4, WF_HEAVY = 8, WF_UNIQUE = 16, WF_CRANK = 32, WF_BOOM = 64, WF_JAM = 128, WF_QUIET = 256 };
+// WF_LAWFUL: every gunsmith in a town with law sells it, and no outlaw town does. WF_NORTHONLY: only the North's own towns.
+enum { WF_PIERCE = 1, WF_PUNCH = 2, WF_DUAL = 4, WF_HEAVY = 8, WF_UNIQUE = 16, WF_CRANK = 32, WF_BOOM = 64, WF_JAM = 128, WF_QUIET = 256, WF_LAWFUL = 512, WF_NORTHONLY = 1024 };
 enum { ST_G = 1, ST_C = 2, ST_L = 4, ST_P = 8, ST_F = 16, ST_N = 32, ST_X = 64, ST_B = 128, ST_ALL = 15 };   // which towns stock it (N: the North, X: Hellgate, B: the Back Country)
 typedef struct {
     const char *name, *desc;
@@ -391,6 +406,7 @@ typedef struct {
     char name[28];
     const char *crime;
     float postedDay;
+    bool hide;   // unchecked in the journal: no line at the bottom of the screen, no marker on the maps
 } Bounty;
 
 // wardrobe.c
@@ -852,7 +868,12 @@ void bounty_target_down(Actor *a, bool dead);
 void bounty_turn_in(int town);
 bool bounty_can_turn_in(void);
 const char *objective_text(void);
+const char *objective_text_all(void);
+const char *objective_line(int pick);
 bool objective_pos(Vector2 *out);
+bool bounty_live(int i);
+enum { TRK_TAXI = 1, TRK_FREIGHT = 2 };
+extern unsigned char trackOff;
 void story_talk_sheriff(int town);
 void story_post_now(void);
 void heist_done(int i);
@@ -1007,7 +1028,7 @@ void trains_map(float mx, float my, float sc, bool big);
 void trains_debug(void);
 float trains_gap(void);
 void trains_blast(Vector2 p, float r, float dmg, bool byPlayer);
-bool train_bullet(Vector2 p, Vector2 from, float dmg, bool byPlayer);
+int train_bullet(Bullet *b);
 int train_controls(void);
 void train_take_controls(void);
 void train_release_controls(void);

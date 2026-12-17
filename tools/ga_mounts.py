@@ -306,9 +306,57 @@ def veh_wagon(f):
     paste(o, outline(wheel(11, True, hx("8a6440"), f)), 24, 19)
     return o
 
+def balloon(d, f):
+    # a fat balloon tyre for the sand: thick rubber, a steel hub, its bolts turning
+    im = new(d, d)
+    ell(im, 0, 0, d - 1, d - 1, hx("1e1a22"))
+    ell(im, 1, 1, d - 2, d - 2, hx("34303a"))
+    ell(im, 4, 4, d - 5, d - 5, hx("9a9eaa"))
+    ell(im, 5, 5, d - 6, d - 6, hx("5a5e6a"))
+    c = (d - 1) / 2
+    p = im.load()
+    for k in range(10):
+        a = k * math.pi / 5 + f * math.pi / 10
+        x, y = int(round(c + math.cos(a) * (c - 0.6))), int(round(c + math.sin(a) * (c - 0.6)))
+        if 0 <= x < d and 0 <= y < d: p[x, y] = hx("4e4a58")
+    for k in range(3):
+        a = k * 2 * math.pi / 3 + f * math.pi / 3
+        x, y = int(round(c + math.cos(a) * 1.6)), int(round(c + math.sin(a) * 1.6))
+        p[x, y] = hx("e8ecf4")
+    return im
+
+def veh_sand(f):
+    # the law's sand buggy: a light tub in desert green on balloon tyres, a striped sun top, a petrol engine behind
+    im = new(40, 26)
+    gr, grd, grl = hx("3a7a6a"), hx("265446"), hx("5aa08a")
+    rect(im, 8, 14, 31, 18, gr); rect(im, 8, 14, 31, 14, grl); rect(im, 8, 18, 31, 18, grd)
+    rect(im, 10, 16, 29, 16, BRASS)
+    # the engine at the back, its exhaust out behind, a spare can strapped on
+    rect(im, 2, 11, 8, 17, hx("4a4a56")); rect(im, 2, 11, 8, 11, hx("8a8a96"))
+    for y in (13, 15): rect(im, 3, y, 7, y, hx("2a2a34"))
+    rect(im, 0, 15, 2, 16, hx("3a3440"))
+    rect(im, 4, 7, 7, 10, hx("8a2a22")); rect(im, 4, 7, 7, 7, hx("b04030"))
+    # two leather seats, the wheel on its column
+    rect(im, 11, 10, 15, 13, hx("6a2e24")); rect(im, 11, 6, 12, 12, hx("6a2e24")); rect(im, 11, 6, 12, 6, hx("8a4a36"))
+    rect(im, 17, 10, 21, 13, hx("6a2e24")); rect(im, 17, 7, 18, 12, hx("6a2e24")); rect(im, 17, 7, 18, 7, hx("8a4a36"))
+    line(im, [(26, 14), (24, 8)], hx("3a3440")); line(im, [(22, 7), (26, 9)], hx("2a2430"))
+    # the hood, a brass radiator and a lamp
+    poly(im, [(31, 18), (35, 18), (36, 13), (31, 12)], gr); line(im, [(31, 12), (36, 13)], grl)
+    rect(im, 36, 12, 37, 18, BRASS); rect(im, 37, 13, 37, 17, BRD); lampf(im, 34, 9)
+    # the sun top: red and cream stripes on four poles
+    line(im, [(9, 14), (9, 3)], grd); line(im, [(28, 14), (28, 3)], grd)
+    for x in range(7, 31):
+        c = hx("ece0c4") if (x // 3) % 2 == 0 else hx("c0402e")
+        im.putpixel((x, 2), c); im.putpixel((x, 3), c)
+    rect(im, 7, 4, 30, 4, hx("8a2a22"))
+    o = outline(im)
+    paste(o, outline(balloon(13, f)), 1, 13)
+    paste(o, outline(balloon(13, f)), 26, 13)
+    return o
+
 VEH = [("BUGGY", veh_buggy, (-1, -14)), ("MOTOR", veh_motor, (1, -14)), ("RUNABOUT", veh_runabout, (-2, -13)), ("WAR", veh_war, (2, -22)), ("COACH", veh_coach, (17, -18)), ("DUNE", veh_dune, (-4, -13)),
        ("TOURING", veh_touring, (1, -14)), ("LANDAU", veh_landau, (2, -15)), ("SPEEDSTER", veh_speedster, (-11, -9)), ("ARMORED", veh_armored, (15, -16)), ("CARRIAGE", veh_carriage, (-1, -13)),
-       ("WAGON", veh_wagon, (14, -15))]
+       ("WAGON", veh_wagon, (14, -15)), ("SAND", veh_sand, (-4, -12))]
 for key, fn, seat in VEH:
     group(f"V_{key}", [fn(0), fn(1)], "bc")
 defines.append("enum { " + ", ".join(f"VK_{k}" for k, _, _ in VEH) + ", VK_COUNT };")

@@ -161,7 +161,7 @@ static void story_post(void) {
     if (G.chapter >= NCHAPTER) return;
     Bounty *b = &bounties[0];
     memset(b, 0, sizeof *b);
-    b->state = BS_ACTIVE;
+    b->state = BS_ACTIVE; b->hide = false;
     b->story = (unsigned char)G.chapter;
     b->tier = (unsigned char)(G.chapter >= CRANE_DONE ? 5 : 1 + G.chapter / 2);
     b->reward = CH[G.chapter].reward;
@@ -181,7 +181,7 @@ void story_spawn_check(void) {
     for (int i = 0; i < MAX_BOUNTY; i++) {
         Bounty *b = &bounties[i];
         if (b->state != BS_ACTIVE && b->state != BS_ALIVE) continue;
-        b->state = BS_ACTIVE;
+        b->state = BS_ACTIVE; b->hide = false;
         if (b->spawn0 < 0 || spawns[b->spawn0].bounty != i) bounty_place(i);
         else spawns[b->spawn0].deadUntil = 0;
         b->actor = -1;
@@ -273,7 +273,7 @@ void contract_take(int c) {
     if (poi < 0) return;
     Bounty *b = &bounties[CSLOT(c)];
     memset(b, 0, sizeof *b);
-    b->state = BS_ACTIVE; b->tier = 5; b->town = (unsigned char)(c == 0 ? TN_VERMILION : TN_MIRAGE); b->poi = (unsigned char)poi; b->story = 255;
+    b->state = BS_ACTIVE; b->hide = false; b->tier = 5; b->town = (unsigned char)(c == 0 ? TN_VERMILION : TN_MIRAGE); b->poi = (unsigned char)poi; b->story = 255;
     b->sprType = (unsigned char)s->type; b->reward = s->reward; b->crime = s->crime; b->postedDay = G.day;
     snprintf(b->name, sizeof b->name, "%s", s->name);
     bounty_place(CSLOT(c));
@@ -303,7 +303,7 @@ void bounty_accept(int i) {
     int n = 0;
     for (int k = 1; k < CSLOT(0); k++) n += bounties[k].state == BS_ACTIVE || bounties[k].state == BS_ALIVE || bounties[k].state == BS_DEAD;
     if (n >= 3) { ui_msg("Three posters is plenty. Bring one in first."); sfx(SFX_error, 0.5f, 1); return; }
-    b->state = BS_ACTIVE;
+    b->state = BS_ACTIVE; b->hide = false;
     bounty_place(i);
     sfx(SFX_pickup, 0.6f, 0.8f);
     ui_msg(TextFormat("Poster taken: %s. Last seen at %s.", b->name, pois[b->poi].name));
@@ -314,7 +314,7 @@ void bounty_target_down(Actor *a, bool dead) {
     Bounty *b = &bounties[a->bounty];
     if (b->state != BS_ACTIVE && b->state != BS_ALIVE) return;
     if (dead) {
-        b->state = BS_ACTIVE;
+        b->state = BS_ACTIVE; b->hide = false;
         b->actor = -1;
         if (b->spawn0 >= 0) spawns[b->spawn0].deadUntil = 2e9f;
         Pickup *p = pickup_add(PK_PROOF, find_free(a->pos, 40), a->bounty);
@@ -449,18 +449,32 @@ static bool proof_at(int bi, Vector2 *out) {
     return false;
 }
 
-const char *objective_text(void) {
+// 1.15.2: jobs you can uncheck in the journal. The taxi fare and the freight job are only ever the one at a time, so
+// unchecking them lasts as long as that fare or that load does.
+unsigned char trackOff;
+bool bounty_live(int i) { Bounty *b = &bounties[i]; return b->state == BS_ACTIVE || b->state == BS_ALIVE || b->state == BS_DEAD; }
+// which job the screen follows: -2 your fare, -3 your freight, 0 and up a poster, -1 nothing. With all, unchecked ones too.
+static int objective_pick(bool all) {
+    char tb[8];
+    if (!taxi_objective(tb, sizeof tb, NULL)) trackOff &= ~TRK_TAXI;
+    if (!freight_objective(tb, sizeof tb, NULL)) trackOff &= ~TRK_FREIGHT;
+    if (taxi_objective(tb, sizeof tb, NULL) && (all || !(trackOff & TRK_TAXI))) return -2;
+    if (freight_objective(tb, sizeof tb, NULL) && (all || !(trackOff & TRK_FREIGHT))) return -3;
+    if (G.chapter < NCHAPTER && (all || !bounties[0].hide)) return 0;
+    for (int i = 1; i < MAX_BOUNTY; i++) if (bounty_live(i) && (all || !bounties[i].hide)) return i;
+    return -1;
+}
+
+static const char *objective_of(int pick) {
     static char buf[120];
-    if (taxi_objective(buf, sizeof buf, NULL)) return buf;
-    if (freight_objective(buf, sizeof buf, NULL)) return buf;
-    Bounty *b = &bounties[0];
-    if (G.chapter >= NCHAPTER) {
-        for (int i = 1; i < MAX_BOUNTY; i++) {
-            Bounty *q = &bounties[i];
-            if (q->state == BS_ACTIVE) { snprintf(buf, sizeof buf, proof_at(i, NULL) ? "Pick up proof of %s" : "Bounty: %s - %s", q->name, pois[q->poi].name); return buf; }
-            if (q->state == BS_ALIVE || q->state == BS_DEAD) { snprintf(buf, sizeof buf, "Deliver %s to a sheriff", q->name); return buf; }
-        }
-        return "";
+    if (pick == -2) { taxi_objective(buf, sizeof buf, NULL); return buf; }
+    if (pick == -3) { freight_objective(buf, sizeof buf, NULL); return buf; }
+    if (pick < 0) return "";
+    Bounty *b = &bounties[pick];
+    if (pick > 0) {
+        if (b->state == BS_ACTIVE) snprintf(buf, sizeof buf, proof_at(pick, NULL) ? "Pick up proof of %s" : "Bounty: %s - %s", b->name, pois[b->poi].name);
+        else snprintf(buf, sizeof buf, "Deliver %s to a sheriff", b->name);
+        return buf;
     }
     if (b->state == BS_NONE) { if (G.chapter == 0) return "Talk to Sheriff Holt in Dry Gulch"; return "See a sheriff about your next poster"; }
     if (b->state == BS_ALIVE) snprintf(buf, sizeof buf, "Deliver %s to a sheriff", b->name);
@@ -469,18 +483,22 @@ const char *objective_text(void) {
     else snprintf(buf, sizeof buf, "%s - %s", b->name, CH[b->story].where);
     return buf;
 }
+const char *objective_text(void) { return objective_of(objective_pick(false)); }
+const char *objective_text_all(void) { return objective_of(objective_pick(true)); }
+const char *objective_line(int pick) { return objective_of(pick); }
 
 bool objective_pos(Vector2 *out) {
-    { char tb[8]; if (taxi_objective(tb, sizeof tb, out)) return true; if (freight_objective(tb, sizeof tb, out)) return true; }
-    Bounty *b = &bounties[0];
-    int pick = -1;
-    if (G.chapter < NCHAPTER && b->state != BS_NONE) pick = 0;
-    else for (int i = 1; i < MAX_BOUNTY && pick < 0; i++) if (bounties[i].state == BS_ACTIVE || bounties[i].state == BS_ALIVE || bounties[i].state == BS_DEAD) pick = i;
-    if (pick < 0) {
-        if (G.chapter == 0 && towns[TN_GULCH].sheriff >= 0) { Building *s = &bld[towns[TN_GULCH].sheriff]; *out = (Vector2){s->doorX * TILE + 8.f, (s->y + s->h) * TILE + 8.f}; return true; }
-        return false;
+    int pick = objective_pick(false);
+    { char tb[8]; if (pick == -2) return taxi_objective(tb, sizeof tb, out); if (pick == -3) return freight_objective(tb, sizeof tb, out); }
+    if (pick < 0) return false;
+    Bounty *b = &bounties[pick];
+    // no poster yet: Sheriff Holt to begin with, after that whichever sheriff is nearest
+    if (pick == 0 && b->state == BS_NONE && G.chapter == 0) {
+        if (towns[TN_GULCH].sheriff < 0) return false;
+        Building *s = &bld[towns[TN_GULCH].sheriff];
+        *out = (Vector2){s->doorX * TILE + 8.f, (s->y + s->h) * TILE + 8.f};
+        return true;
     }
-    b = &bounties[pick];
     if (b->state == BS_ACTIVE) {
         if (proof_at(pick, out)) return true;
         if (b->actor >= 0 && act[b->actor].on) { *out = act[b->actor].pos; return true; }
