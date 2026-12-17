@@ -380,11 +380,18 @@ void ui_hud(void) {
     char ab[24];
     if (d->ammo != AM_NONE && w != WP_GATLING) {
         spr_ui(SP_AMMOI + d->ammo, wx + 58, wy + 4, WHITE);
+        // the loaded count big and the spare count small after it; a long belt and a big stock both have to
+        // fit inside the panel, so the loaded count drops to small type when they wouldn't
+        char rb[16];
         snprintf(ab, sizeof ab, "%d", P.mag[w]);
-        tiny_num(ab, (int)wx + 66, (int)wy + 4, P.mag[w] == 0 ? rgba(255, 110, 90, 255) : UI_GOLD, 2);
-        int mwid = tiny_w(ab, 2);
-        snprintf(ab, sizeof ab, "/%d", P.ammo[d->ammo]);
-        tiny_num(ab, (int)wx + 68 + mwid, (int)wy + 9, UI_DIM, 1);
+        if (P.ammo[d->ammo] > 9999) snprintf(rb, sizeof rb, "/9999+"); else snprintf(rb, sizeof rb, "/%d", P.ammo[d->ammo]);
+        int rw = tiny_w(rb, 1), right = (int)wx + 104;
+        int msc = 66 + tiny_w(ab, 2) + 2 + rw <= 104 ? 2 : 1;
+        int mwid = tiny_w(ab, msc);
+        tiny_num(ab, (int)wx + 66, (int)wy + (msc == 2 ? 4 : 8), P.mag[w] == 0 ? rgba(255, 110, 90, 255) : UI_GOLD, msc);
+        int rx = (int)wx + 68 + mwid;
+        if (rx + rw > right) rx = right - rw;
+        tiny_num(rb, rx, (int)wy + 9, UI_DIM, 1);
         for (int i = 0; i < d->mag && i < 12; i++) DrawRectangle((int)wx + 58 + i * 3, (int)wy + 17, 2, 3, i < P.mag[w] ? UI_GOLD : rgba(70, 56, 50, 255));
     } else if (w == WP_DYNAMITE || w == WP_KNIFE) {
         snprintf(ab, sizeof ab, "%d", w == WP_DYNAMITE ? P.dynamite : P.knives);
@@ -399,7 +406,7 @@ void ui_hud(void) {
     if (P.reloadT > 0) { bar(wx + 2, wy - 6, 102, 5, 1 - P.reloadT / d->reload, UI_GOLD, rgba(54, 40, 44, 255)); }
     for (int i = 0; i < 5; i++) {
         bool have = i == 0 || i == 4 || (i == 1 && P.slot[1] >= 0) || (i == 2 && P.dynamite > 0) || (i == 3 && P.knives > 0);
-        Color c = i == P.wcur ? UI_GOLD : have ? rgba(150, 130, 110, 255) : rgba(70, 58, 54, 255);
+        Color c = i == P.wcur ? UI_GOLD : have ? rgba(150, 130, 110, 255) : rgba(98, 84, 76, 255);
         char nb[2] = {(char)('1' + i), 0};
         tiny_num(nb, (int)wx + 4 + i * 8, (int)wy - 15, c, 1);
     }
