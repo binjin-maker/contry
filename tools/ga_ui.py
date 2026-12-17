@@ -317,6 +317,7 @@ MI = [
     ("CAVE", [".sss.", "ssdss", "sddds", "sddds"], dict(s="b8b0a0", d="2a2030")),
     ("VIEW", ["..w..", ".wkw.", "wkkkw", ".wkw.", "..w.."], dict(w="f0e8d0", k="3a6aa0")),
     ("RUIN", ["s.s.s", "sssss", "s.d.s", "s.d.s"], dict(s="e0b080", d="3a2a20")),
+    ("TUNNEL", ["..yyy..", ".yykyy.", "yykkkyy", "ykkkkky", "ykkkkky"], dict(y="ffd84a", k="141018")),
 ]
 group("MINI", [outline(ascii_img(r, P(p))) for _, r, p in MI])
 defines.append("enum { " + ", ".join(f"MI_{k}" for k, _, _ in MI) + ", MI_COUNT };")

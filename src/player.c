@@ -1091,6 +1091,9 @@ void player_update(float dt) {
         regCd = 8;
     }
     int t = town_at(P.pos);
+    // once the town's name has gone by, point the way north
+    if (t == TN_TIMBER && t == G.curTown && G.bannerT <= 0 && G.hintT <= 0 && !(G.hints & (1u << 27)))
+        ui_hint(27, "The road north-west out of Timberline climbs to the tunnel through the mountains, to Overland Country. It's marked on your map.");
     if (t != G.curTown) {
         G.curTown = t;
         if (t >= 0) {

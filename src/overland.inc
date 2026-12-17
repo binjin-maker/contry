@@ -505,7 +505,13 @@ static void mw_tunnel(void) {
     put(MW_TUN_X + 3, bot + 2, PR_SIGNPOST);
     // the road up from Timberline
     Vector2 foot = {(float)MW_TUN_X, bot + 4.f};
-    carve(town_door(TN_TIMBER, foot), foot, 1, 7771, false);
+    Vector2 door = town_door(TN_TIMBER, foot);
+    carve(door, foot, 1, 7771, false);
+    // and a post where it leaves town, so you know which road
+    for (int r = 3; r < 9; r++) {
+        int sx = (int)door.x - r, sy = (int)door.y - r;
+        if (sx > 0 && sy > 0 && !wal[sy][sx] && !obj[sy][sx] && !bldAt[sy][sx] && ter[sy][sx] != T_ROAD && ter[sy][sx] != T_WATER) { put(sx, sy, PR_SIGNPOST); break; }
+    }
 }
 
 Vector2 tunnel_exit(int country) {

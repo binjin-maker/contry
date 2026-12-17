@@ -99,6 +99,16 @@ void minimap_draw(float x, float y, int size) {
         if (bx < 2 || by < 2 || bx > size - 2 || by > size - 2) continue;
         map_icon(ic, x + bx, y + by - 3);
     }
+    {
+        Vector2 tp = tunnel_mouth_pos();
+        float tx = tp.x / TILE - sx, ty = tp.y / TILE - sy + (worldCountry ? -2 : 2);
+        float d = hypotf(tp.x / TILE - ptx, tp.y / TILE - pty);
+        if (tx >= 3 && ty >= 3 && tx <= size - 3 && ty <= size - 3) map_icon(MI_TUNNEL, x + tx, y + ty);
+        else if (d < 420) {
+            float c = size / 2.f, k = (c - 4) / fmaxf(fabsf(tx - c), fabsf(ty - c));
+            map_icon(MI_TUNNEL, x + c + (tx - c) * k, y + c + (ty - c) * k);
+        }
+    }
     for (int i = 0; i < MAX_ACT; i++) {
         Actor *a = &act[i];
         if (!a->on || !a->alive) continue;
@@ -274,6 +284,20 @@ void bigmap_draw(void) {
         map_icon(p->kind == PO_CAVE ? MI_CAVE : p->kind == PO_LOOKOUT ? MI_VIEW : p->kind == PO_RUINS ? MI_RUIN : p->kind == PO_REST || p->kind == PO_OASIS || p->kind == PO_RANCH || p->kind == PO_HORSES ? MI_CAMP : MI_LOOT, TXX(p->x), TYY(p->y));
         if (lab && bs >= 1.6f) { int w = text_w(p->name, 10); text_sh(p->name, TXX(p->x) - w / 2, TYY(p->y) + 5, 10, rgba(200, 190, 170, 255)); }
     }
+    {
+        // the way through the mountains, always on the map
+        Vector2 tp = tunnel_mouth_pos();
+        float ix = MX(tp.x), iy = MY(tp.y) + (worldCountry ? -4 : 4);
+        // off the edge of what the map shows, it waits at the edge on the way to it
+        bool off = ix < mx + 8 || ix > mx + mw - 8 || iy < my + 8 || iy > my + mh - 8;
+        ix = clampf(ix, mx + 8, mx + mw - 8);
+        iy = clampf(iy, my + 8, my + mh - 8);
+        map_icon(MI_TUNNEL, ix, iy);
+        const char *nm = worldCountry ? (off ? "Tunnel to Meerwood" : "TUNNEL TO MEERWOOD") : (off ? "Tunnel to Overland" : "TUNNEL TO OVERLAND");
+        int w = text_w(nm, 10);
+        bool below = iy < my + mh / 2;
+        text_sh(nm, clampf(ix - w / 2, mx + 2, mx + mw - w - 2), below ? iy + 5 : iy - 16, 10, UI_GOLD);
+    }
     for (int i = TOWN_LO; i < TOWN_HI; i++) {
         Town *t = &towns[i];
         if (i == TN_HOLE && !t->found) continue;
@@ -317,7 +341,8 @@ void bigmap_draw(void) {
     if (!side) return;
     text("BOUNTY HUNTER", tx, y, 10, UI_GOLD); y += 11;
     y += text_wrap(TextFormat("%s  $%d", law_rank(), G.lawEarned), tx, y, ww, 10, UI_TXT, true) - 1;
-    if (G.chapter < NCHAPTER && !worldCountry) y += text_wrap(TextFormat("Ch.%d %s", G.chapter + 1, CHAPTER_NAME[G.chapter]), tx, y, ww, 10, UI_TXT, true) - 1;
+    if (worldCountry) { }   // Meerwood's story stays in Meerwood
+    else if (G.chapter < NCHAPTER) y += text_wrap(TextFormat("Ch.%d %s", G.chapter + 1, CHAPTER_NAME[G.chapter]), tx, y, ww, 10, UI_TXT, true) - 1;
     else { text("The Vultures are finished.", tx, y, 10, rgba(160, 255, 160, 255)); y += 11; }
     // the jobs, each with a box: uncheck one and it keeps out of the way (no line on the screen, no marker on the maps)
     // everything below keeps above the honor line at the bottom: the jobs come first (those that don't fit say how
@@ -527,6 +552,7 @@ void ui_hud(void) {
     // your mount's health sits on its own row above the slot numbers
     if (mounted) { Horse *h = &horses[P.horse]; bar(wx, wy - 25, 40, 5, h->hp / h->hpMax, rgba(200, 120, 90, 255), rgba(54, 40, 44, 255)); }
     if (P.veh >= 0) { Vehicle *v = &veh[P.veh]; bar(wx, wy - 26, 60, 6, v->hp / v->hpMax, rgba(150, 170, 200, 255), rgba(54, 40, 44, 255)); }
+    if (G.ui == UI_NONE) ui_update_bar(4, VH - 58, 150, true);
     // objective
     const char *ob = objective_text();
     Vector2 o;
@@ -886,6 +912,39 @@ void ui_loading(float dt, float p, const char *lbl, int tip, int country) {
     }
 }
 
+// a new version coming down: how far along it is and how long it'll be, then that it's in
+void ui_update_bar(float x, float y, float w, bool box) {
+    int st = upd_state();
+    if (st != 3 && st != 4) return;   // downloading, or ready
+    double got, tot, rate;
+    upd_bytes(&got, &tot, &rate);
+    bool ready = st == 4;
+    float f = ready ? 1.f : upd_progress();
+    if (box) panel(x, y, w, 34, UI_BG, ready ? rgba(120, 220, 120, 255) : UI_BD);
+    float ix = x + (box ? 5 : 0), iw = w - (box ? 10 : 0), iy = y + (box ? 3 : 0);
+    Color hi = ready ? rgba(120, 220, 120, 255) : UI_GOLD;
+    text_sh(ready ? TextFormat("Update v%s is in", upd_remote()) : TextFormat("Updating to v%s", upd_remote()), ix, iy, 10, hi);
+    if (f >= 0) { const char *pc = TextFormat("%d%%", (int)(fminf(f, 1) * 100)); text_sh(pc, ix + iw - text_w(pc, 10), iy, 10, UI_TXT); }
+    float by = iy + 12;
+    DrawRectangle((int)ix - 1, (int)by - 1, (int)iw + 2, 6, UI_BD);
+    DrawRectangle((int)ix, (int)by, (int)iw, 4, rgba(20, 14, 18, 255));
+    if (f >= 0) DrawRectangle((int)ix, (int)by, (int)(iw * fminf(f, 1)), 4, hi);
+    else {
+        // no size to go by: a block sliding back and forth
+        float t = fmodf(gtime * 0.7f, 2.f);
+        DrawRectangle((int)(ix + (t < 1 ? t : 2 - t) * (iw - 24)), (int)by, 24, 4, hi);
+    }
+    const char *dl;
+    if (ready) dl = G.state == ST_PLAY && !G.paused ? "Pause (Esc) to install it" : "Restarting to install...";
+    else if (tot > 0 && rate > 1000) {
+        int left = (int)((tot - got) / rate) + 1;
+        dl = TextFormat("%.1f of %.1f MB, %s left", got / 1048576.0, tot / 1048576.0, left >= 60 ? TextFormat("%d:%02d", left / 60, left % 60) : TextFormat("%ds", left));
+    }
+    else if (tot > 0) dl = TextFormat("%.1f of %.1f MB", got / 1048576.0, tot / 1048576.0);
+    else dl = TextFormat("%.1f MB", got / 1048576.0);
+    text(dl, ix, by + 7, 10, UI_DIM);
+}
+
 void ui_title(float dt) {
     title_scene(dt, true);
     const SprRect *lg = &SPR[SP_LOGO];
@@ -893,8 +952,13 @@ void ui_title(float dt) {
     text_csh("bounty hunter or outlaw - your call", VW / 2.f, 62, 10, rgba(255, 226, 190, 255));
     Color uc;
     const char *us = upd_status_text(&uc);
-    text_sh(TextFormat("v%s", GAME_VERSION), 6, VH - 24, 10, rgba(190, 160, 150, 255));
-    text_sh(us, 6, VH - 13, 10, uc);
+    if (upd_state() == 3 || upd_state() == 4) {
+        text_sh(TextFormat("v%s", GAME_VERSION), 6, VH - 46, 10, rgba(190, 160, 150, 255));
+        ui_update_bar(6, VH - 33, fminf(176, VW / 2.f - 66), false);   // clear of the menu in the middle
+    } else {
+        text_sh(TextFormat("v%s", GAME_VERSION), 6, VH - 24, 10, rgba(190, 160, 150, 255));
+        text_sh(us, 6, VH - 13, 10, uc);
+    }
     bool has = save_exists();
     float my = VH * 0.62f + 14;
     if (G.menuPage == 1) {

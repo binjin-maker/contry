@@ -567,6 +567,7 @@ void test_cmd(const char *c) {
         for (int i = 0; i < MAX_VEH; i++) veh[i].snow = v;
     }
     else if (!strcmp(c, "snowstat")) fprintf(stderr, "SNOWSTAT player %.2f vel %.0f fall %.2f\n", P.snow, Vector2Length(P.vel), weather_amount());
+    else if (!strncmp(c, "updfake:", 8)) upd_fake((float)atof(c + 8));
     else if (!strcmp(c, "terstats")) {
         static const char *TN[T_COUNT] = {"sand", "dune", "hard", "salt", "rock", "scrub", "dirt", "road", "water", "wood", "board", "stone", "tile", "grass", "pine", "cave", "gravel", "snow", "deep", "ice", "packed", "granite"};
         long cnt[T_COUNT] = {0}, tot = 0;

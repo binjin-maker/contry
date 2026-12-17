@@ -9,7 +9,7 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.16.1"
+#define GAME_VERSION "1.16.2"
 #define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
@@ -145,6 +145,12 @@ void spr_flap(int id, float x, float y, bool flip, Color tint, unsigned seed);
 void spr_snow(int id, float x, float y, bool flip, float amt, int bright);
 void part_fall(Vector2 p, Vector2 v, float life, float size, Color c);
 void snow_update(float dt);
+int upd_state(void);
+const char *upd_remote(void);
+float upd_progress(void);
+void upd_bytes(double *got, double *total, double *rate);
+void upd_fake(float f);
+void ui_update_bar(float x, float y, float w, bool box);
 float snow_coat(int tx, int ty);
 const char *weather_name(void);
 void weather_force(int k);
