@@ -61,7 +61,7 @@ void player_new(void) {
 }
 
 Vector2 player_hand(void) {
-    float oy = P.horse >= 0 ? -18 : P.veh >= 0 ? VEHSEAT[veh[P.veh].kind][1] - 3 : -5;
+    float oy = P.horse >= 0 ? -18 : P.veh >= 0 ? VEHSEAT[veh[P.veh].kind][1] + (veh_closed(veh[P.veh].kind) ? 1 : -3) : -5;
     float ox = P.veh >= 0 ? VEHSEAT[veh[P.veh].kind][0] * veh[P.veh].face : 0;
     return (Vector2){P.pos.x + ox + cosf(P.aim) * 4, P.pos.y + oy + sinf(P.aim) * 3};
 }

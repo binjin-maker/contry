@@ -567,7 +567,7 @@ static void shop_layout(float *px, float *py, float *ly, int *vis, int *pw) {
     *px = VW / 2.f - *pw / 2.f;
     *vis = nitems < SHOP_VIS ? nitems : SHOP_VIS;
     *py = 10;
-    *ly = *py + 24 + (uiSub[0] ? 12 * text_wrap(uiSub, 0, 0, *pw - 16, 10, WHITE, false) : 0);
+    *ly = *py + 24 + (uiSub[0] ? text_wrap(uiSub, 0, 0, *pw - 16, 10, WHITE, false) : 0);
 }
 
 static bool hover(float x, float y, float w, float h) { return mouseV.x >= x && mouseV.x < x + w && mouseV.y >= y && mouseV.y < y + h; }
@@ -724,7 +724,7 @@ static void draw_board(void) {
 static void draw_dialog(void) {
     float pw = fminf(360, VW - 20), ph = 62;
     bool narr = G.dlgSpr < 0;
-    if (!narr) ph = fmaxf(62, 19 + 12 * text_wrap(G.dlg[G.dlgI], 0, 0, (int)(pw - 72), 10, WHITE, false) + 14);
+    if (!narr) ph = fmaxf(62, 19 + text_wrap(G.dlg[G.dlgI], 0, 0, (int)(pw - 72), 10, WHITE, false) + 14);
     float px = VW / 2.f - pw / 2, py = VH - ph - 10;
     if (narr) { DrawRectangle(0, 0, VW, VH, rgba(12, 8, 10, 235)); py = VH / 2.f - 40; }
     else panel(px, py, pw, ph, UI_BG, UI_BD);

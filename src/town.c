@@ -891,9 +891,9 @@ void talk_test(int i) {
 // the box grows to fit whatever the person says, so the answers never sit on top of it
 static float talk_h(void) {
     float pw = fminf(TALK_W, VW - 12);
-    int lines = text_wrap(TK.line, 0, 0, (int)(pw - 72), 10, WHITE, false);
+    int th = text_wrap(TK.line, 0, 0, (int)(pw - 72), 10, WHITE, false);   // in pixels, two to a line's spacing
     int rows = TK.nopt > 4 ? 4 : TK.nopt;
-    float h = 17 + lines * 12 + 4 + (TK.note[0] ? 12 : 0) + rows * 11 + 6;
+    float h = 17 + th + 4 + (TK.note[0] ? 12 : 0) + rows * 11 + 6;
     return fminf(fmaxf(TALK_H, h), VH - 16);
 }
 static void talk_layout(float *px, float *py, float *ox, float *oy) {

@@ -307,7 +307,7 @@ def veh_wagon(f):
     return o
 
 VEH = [("BUGGY", veh_buggy, (-1, -14)), ("MOTOR", veh_motor, (1, -14)), ("RUNABOUT", veh_runabout, (-2, -13)), ("WAR", veh_war, (2, -22)), ("COACH", veh_coach, (17, -18)), ("DUNE", veh_dune, (-4, -13)),
-       ("TOURING", veh_touring, (1, -14)), ("LANDAU", veh_landau, (10, -20)), ("SPEEDSTER", veh_speedster, (-11, -9)), ("ARMORED", veh_armored, (15, -16)), ("CARRIAGE", veh_carriage, (-1, -13)),
+       ("TOURING", veh_touring, (1, -14)), ("LANDAU", veh_landau, (2, -15)), ("SPEEDSTER", veh_speedster, (-11, -9)), ("ARMORED", veh_armored, (15, -16)), ("CARRIAGE", veh_carriage, (-1, -13)),
        ("WAGON", veh_wagon, (14, -15))]
 for key, fn, seat in VEH:
     group(f"V_{key}", [fn(0), fn(1)], "bc")

@@ -97,6 +97,8 @@ const VehDef VDEF[VK_COUNT] = {
 };
 bool veh_horsed(int kind) { return kind == VK_COACH || kind == VK_CARRIAGE || kind == VK_WAGON; }
 static bool veh_gas(int kind) { return kind == VK_MOTOR || kind == VK_RUNABOUT || kind == VK_DUNE || kind == VK_TOURING || kind == VK_SPEEDSTER || kind == VK_ARMORED; }
+// a closed body: whoever is aboard rides inside, and only a gun barrel shows at the window
+bool veh_closed(int kind) { return kind == VK_ARMORED || kind == VK_LANDAU; }
 static bool veh_wide(int kind) { return kind == VK_WAR || kind == VK_COACH || kind == VK_ARMORED || kind == VK_LANDAU || kind == VK_CARRIAGE || kind == VK_WAGON; }
 
 void actors_clear(void) {
@@ -442,7 +444,7 @@ void veh_draw(Vehicle *v) {
     int ch = v->driver == -2 ? (P.masked ? CH_PLAYERM : CH_PLAYER) : v->driver >= 0 ? ADEF[act[v->driver].type].ch : -1;
     Color tint = v->dieT > 0 && ((int)(gtime * 14) & 1) ? rgba(255, 140, 120, 255) : WHITE;
     spr(VEHSPR[v->kind] + fr, v->pos.x, v->pos.y, flip, tint);
-    if (v->pass >= 0 && v->kind != VK_WAR && v->kind != VK_COACH) {
+    if (v->pass >= 0 && v->kind != VK_WAR && v->kind != VK_COACH && !veh_closed(v->kind)) {
         Actor *pa = &act[v->pass];
         float sx = v->pos.x + (VEHSEAT[v->kind][0] - 9) * v->face, sy = v->pos.y + VEHSEAT[v->kind][1] + 3;
         spr_crop(CHSPR[ADEF[pa->type].ch], sx, sy, flip, 12, WHITE);
@@ -453,7 +455,7 @@ void veh_draw(Vehicle *v) {
         }
     }
     // the driver sits on the seat in plain view, from the waist up
-    if (ch >= 0 && v->kind != VK_WAR) spr_crop(CHSPR[ch], v->pos.x + VEHSEAT[v->kind][0] * v->face, v->pos.y + VEHSEAT[v->kind][1] + 3, flip, v->kind == VK_COACH ? 13 : 12, WHITE);
+    if (ch >= 0 && v->kind != VK_WAR && !veh_closed(v->kind)) spr_crop(CHSPR[ch], v->pos.x + VEHSEAT[v->kind][0] * v->face, v->pos.y + VEHSEAT[v->kind][1] + 3, flip, v->kind == VK_COACH ? 13 : 12, WHITE);
     if (v->driver == -2 && v->kind != VK_WAR) player_weapon_draw();
     if (v->driver >= 0 && v->kind != VK_WAR && v->kind != VK_COACH) {
         Actor *a = &act[v->driver];

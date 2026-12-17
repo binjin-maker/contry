@@ -145,6 +145,40 @@ void test_cmd(const char *c) {
             fprintf(stderr, "\n");
         }
     }
+    else if (!strcmp(c, "railbld")) {
+        // buildings and rock that a passing train would run through: a car is about two tiles across
+        static short hitB[MAX_BLD];
+        memset(hitB, 0, sizeof hitB);
+        int rock = 0;
+        for (int L = 0; L < NRL; L++)
+            for (int i = 1; i < rlN[L]; i += 2) {
+                Vector2 a = rlPt[L][i - 1], b = rlPt[L][i];
+                Vector2 t = Vector2Normalize(Vector2Subtract(b, a)), n = {-t.y, t.x};
+                for (int o = -18; o <= 18; o += 6) {
+                    Vector2 q = Vector2Add(b, Vector2Scale(n, (float)o));
+                    int x = (int)floorf(q.x / TILE), y = (int)floorf(q.y / TILE);
+                    if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) continue;
+                    if (bldAt[y][x]) { int bi = bldAt[y][x] - 1; if (!hitB[bi]++) fprintf(stderr, "RAILBLD line %d sample %d tile %d,%d hits building %d kind %d town %d at %d,%d size %dx%d\n", L, i, x, y, bi, bld[bi].kind, bld[bi].town, bld[bi].x, bld[bi].y, bld[bi].w, bld[bi].h); }
+                    else if (wal[y][x] && abs(o) <= 12) { if (rock < 20) fprintf(stderr, "RAILBLD line %d sample %d tile %d,%d runs through wall %d\n", L, i, x, y, wal[y][x]); rock++; }
+                }
+            }
+        // and by the pictures: a building's roof stands a few tiles above its footprint
+        for (int bi = 0; bi < nbld; bi++) {
+            Building *bb = &bld[bi];
+            float x0 = bb->x * TILE - 26.f, x1 = (bb->x + bb->w) * TILE + 26.f, y0 = (bb->y - 2) * TILE - 10.f, y1 = (bb->y + bb->h) * TILE + 30.f;
+            for (int L = 0; L < NRL; L++) {
+                int hit = -1;
+                for (int i = 0; i < rlN[L] && hit < 0; i += 3) { Vector2 q = rlPt[L][i]; if (q.x > x0 && q.x < x1 && q.y > y0 && q.y < y1) hit = i; }
+                if (hit >= 0) fprintf(stderr, "RAILVIS line %d sample %d at %.0f,%.0f passes building %d kind %d town %d (%s) at %d,%d size %dx%d\n", L, hit, rlPt[L][hit].x / TILE, rlPt[L][hit].y / TILE, bi, bb->kind, bb->town, bb->town < NTOWN ? towns[bb->town].name : "-", bb->x, bb->y, bb->w, bb->h);
+            }
+        }
+        for (int pi = 0; pi < npoi; pi++) {
+            float bd = 1e9f; int bl = -1;
+            for (int L = 0; L < NRL; L++) for (int i = 0; i < rlN[L]; i += 4) { float d = hypotf(rlPt[L][i].x / TILE - pois[pi].x, rlPt[L][i].y / TILE - pois[pi].y); if (d < bd) { bd = d; bl = L; } }
+            if (bd < 18) fprintf(stderr, "RAILPOI '%s' kind %d at %d,%d is %.1f tiles from line %d\n", pois[pi].name, pois[pi].kind, pois[pi].x, pois[pi].y, bd, bl);
+        }
+        fprintf(stderr, "RAILBLD done, %d wall tiles under the cars\n", rock);
+    }
     else if (!strcmp(c, "reach")) {
         // which places can a man on foot get to from the main street of Dry Gulch?
         static unsigned char seen[MAP_H][MAP_W];
@@ -531,6 +565,7 @@ void test_cmd(const char *c) {
     else if (!strncmp(c, "heatset:", 8)) { G.heat = atoi(c + 8); G.seenT = 0; }
     else if (!strcmp(c, "combat")) G.combatT = 6;
     else if (!strncmp(c, "bossmus:", 8)) { G.bossT = 4; G.bossType = atoi(c + 8); }
+    else if (!strcmp(c, "pois")) { for (int k = 0; k < npoi; k++) fprintf(stderr, "POI %d %s kind %d tier %d story %d at %d,%d\n", k, pois[k].name, pois[k].kind, pois[k].tier, pois[k].story, pois[k].x, pois[k].y); }
     else if (!strncmp(c, "tppoi:", 6)) { int k = atoi(c + 6); if (k >= 0 && k < npoi) { P.pos = find_free((Vector2){pois[k].x * TILE + 8.f, (pois[k].y + 3) * TILE + 8.f}, 80); P.inside = false; fprintf(stderr, "TPPOI %s\n", pois[k].name); } }
     else if (!strncmp(c, "tptown:", 7)) { int k = atoi(c + 7); if (k >= 0 && k < NTOWN) { P.pos = find_free((Vector2){towns[k].x * TILE + 8.f, towns[k].y * TILE + 8.f}, 120); P.inside = false; } }
     else if (!strncmp(c, "tpbld:", 6)) {

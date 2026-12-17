@@ -9,7 +9,7 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.14.2"
+#define GAME_VERSION "1.14.3"
 #define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
@@ -258,6 +258,7 @@ typedef struct {
 typedef struct { const char *name, *desc; short price; float top, accel, turn, hp, off; } VehDef;
 extern const VehDef VDEF[VK_COUNT];
 bool veh_horsed(int kind);
+bool veh_closed(int kind);
 
 typedef struct {
     bool on, enemy, hitscan;

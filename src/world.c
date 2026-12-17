@@ -241,7 +241,7 @@ static int carve(Vector2 a, Vector2 b, int halfw, unsigned seed, bool record) {
         for (int dy = -4; dy <= 4; dy++)
             for (int dx = -4; dx <= 4; dx++) {
                 int x = cx + dx, y = cy + dy;
-                if (!inb(x, y) || x < 3 || y < 3 || x > MAP_W - 4 || y > MAP_H - 4) continue;
+                if (!inb(x, y) || x < 3 || y < 3 || x > MAP_W - 4 || y > MAP_H - 4 || bldAt[y][x]) continue;
                 float d = hypotf((float)dx, (float)dy);
                 if (d <= 3.6f && wal[y][x] == W_CLIFF) { wal[y][x] = 0; ter[y][x] = T_ROCK; }
                 if (d <= halfw + 0.3f) {
@@ -294,6 +294,19 @@ static void street_furniture(int ti, int x0, int x1, int cy, int by, bool lamps)
     (void)by;
 }
 
+static short townHalf[NTOWN];
+static bool townDoor[NTOWN][2];
+// Where a road leaves a town built before it: out along the main street, past the last house and boot hill, on the side
+// it is headed. Coming in over the rooftops cut the roads through the buildings.
+static Vector2 town_door(int ti, Vector2 toward) {
+    Town *t = &towns[ti];
+    int s = toward.x >= t->x ? 1 : 0;
+    float h = townHalf[ti] ? townHalf[ti] : t->r;
+    Vector2 end = {t->x + (s ? 1 : -1) * (h + 6), t->y + 1.f}, door = {t->x + (s ? 1 : -1) * (h + 15), t->y + 1.f};
+    if (!townDoor[ti][s]) { townDoor[ti][s] = true; carve(end, door, 1, 900 + ti * 2 + s, true); }
+    return door;
+}
+
 static void gen_town(int ti, const int *rowA, int nA, const int *rowB, int nB, int tint, int gap) {
     Town *t = &towns[ti];
     int cx = t->x, cy = t->y;
@@ -302,6 +315,7 @@ static void gen_town(int ti, const int *rowA, int nA, const int *rowB, int nB, i
     for (int i = 0; i < nB; i++) { wB += BLD[rowB[i]].w + gap + (rowB[i] == BK_STABLE ? 9 : 0); if (BLD[rowB[i]].h > hB) hB = BLD[rowB[i]].h; }
     wA -= gap; wB -= gap;
     int half = (wA > wB ? wA : wB) / 2 + 4;
+    townHalf[ti] = (short)half;
     int by = cy + 4 + hB - 1;
     for (int y = cy - hA - 10; y <= by + 12; y++)
         for (int x = cx - half - 12; x <= cx + half + 12; x++) {
@@ -1293,6 +1307,50 @@ static PoiDef2 POIDEF2[40];
 static int NPOIDEF2;
 static Vector2 runnersGate;   // the canyon line's south end, just inside the canyon mouth
 static Vector2 caveIn, caveOut;   // Goldmine Pass: the mine mouth in the West, and the way out into the North
+// how far a tile is from the nearest railroad, in tiles (sampled, good to a tile or so)
+static float rail_dist(float x, float y) {
+    float bd = 1e18f;
+    for (int L = 0; L < NRL; L++)
+        for (int i = 0; i < rlN[L]; i += 6) {
+            float dx = rlPt[L][i].x / TILE - x, dy = rlPt[L][i].y / TILE - y, d = dx * dx + dy * dy;
+            if (d < bd) bd = d;
+        }
+    return sqrtf(bd);
+}
+// open ground all round a spot
+static bool spot_open(int cx, int cy, int r) {
+    int open = 0, tot = 0;
+    for (int y = cy - r; y <= cy + r; y++)
+        for (int x = cx - r; x <= cx + r; x++) {
+            if (!inb(x, y)) return false;
+            tot++;
+            if (!wal[y][x] && ter[y][x] != T_WATER && !bldAt[y][x] && !(tfl[y][x] & (TF_ROAD | TF_TOWN | TF_RAIL))) open++;
+        }
+    return open * 10 >= tot * 9;
+}
+// The canyon's and the North's landmarks keep clear of the railroad and the caravan trail: a camp with a train
+// through the middle of it is no camp.
+static void pois2_off_rails(void) {
+    for (int i = 0; i < NPOIDEF2; i++) {
+        PoiDef2 *d = &POIDEF2[i];
+        float need = d->kind == PO_BIGCAMP || d->kind == PO_GHOST || d->kind == PO_RANCH ? 26 : 18;
+        if (rail_dist(d->x, d->y) >= need) continue;
+        int z = zone_of(d->x, d->y);
+        bool done = false;
+        for (int r = 4; r <= 120 && !done; r += 3)
+            for (int k = 0; k < 24 && !done; k++) {
+                float a = k * PI / 12;
+                int x = d->x + (int)roundf(cosf(a) * r), y = d->y + (int)roundf(sinf(a) * r * 0.5f);
+                if (zone_of(x, y) != z || !spot_open(x, y, 7) || rail_dist((float)x, (float)y) < need) continue;
+                if (z == Z_BAND && fabsf(x - (canyon_cx((float)y) + L2_GAP + 16)) < 14) continue;
+                d->x = (short)x; d->y = (short)y; done = true;
+            }
+    }
+}
+static Vector2 poi2_at(const char *name, Vector2 fallback) {
+    for (int i = 0; i < NPOIDEF2; i++) if (!strcmp(POIDEF2[i].name, name)) return (Vector2){POIDEF2[i].x, POIDEF2[i].y + 6.f};
+    return fallback;
+}
 static void add_poi2(const char *name, int x, int y, int kind, int tier) {
     if (NPOIDEF2 >= 40) return;
     POIDEF2[NPOIDEF2++] = (PoiDef2){name, (short)x, (short)y, (unsigned char)kind, (unsigned char)tier, 255};
@@ -1763,42 +1821,57 @@ static void gen_expansion(void) {
     gen_town(TN_HELLGATE, HA, 4, HB, 4, 1, 3);
     gen_town(TN_RIMROCK, KA, 4, KB, 4, 1, 2);
     gen_town(TN_COLDWATER, CA, 3, CB, 3, 1, 3);
+    pois2_off_rails();
     {   // Bonanza City has a church on the hill
         Town *t = &towns[TN_BONANZA];
         int x = t->x - 6, y = t->y - 30;
         if (rect_free(x, y, 9, 11, 1)) place_building(BK_CHURCH, x, y, TN_BONANZA, 2, false);
     }
     // roads: Copperhead to the canyon, up the canyon by the trail the caravans walk, then the North's and the Back Country's
-    Vector2 co = {TX_COPPER + 8, TY_COPPER - 2};
     Vector2 mouth = {canyon_cx(WEST_Y + 10) + 22, WEST_Y + 10};
     caravanRP0 = nrpts;
+    Vector2 co = town_door(TN_COPPER, mouth);
     carve(co, mouth, 1, 31, true);
     Vector2 prev = mouth;
     for (int y = WEST_Y - 80; y > BAND_Y - 60; y -= 110) {
         Vector2 q = {canyon_cx((float)y) + L2_GAP + 16, (float)y};
-        if (abs(y - towns[TN_RUNNERS].y) < 60) q = (Vector2){towns[TN_RUNNERS].x - 8.f, towns[TN_RUNNERS].y + 1.f};
+        if (abs(y - towns[TN_RUNNERS].y) < 60) {
+            // the trail goes by Runner's Rest on its west side, between the houses and the railroad, past the end of the street
+            Town *rt = &towns[TN_RUNNERS];
+            float wx = rt->x - townHalf[TN_RUNNERS] - 10.f;
+            Vector2 q1 = {wx, rt->y + 34.f}, q2 = {wx, rt->y - 36.f};
+            carve(prev, q1, 1, 32 + (unsigned)(y / 110), true);
+            carve(q1, q2, 1, 59, true);
+            carve((Vector2){rt->x - townHalf[TN_RUNNERS] - 6.f, rt->y + 1.f}, (Vector2){wx, rt->y + 1.f}, 1, 58, true);
+            prev = q2;
+            continue;
+        }
         carve(prev, q, 1, 32 + (unsigned)(y / 110), true);
         prev = q;
     }
-    Vector2 bz = {towns[TN_BONANZA].x, towns[TN_BONANZA].y + 1.f};
+    Vector2 bz = town_door(TN_BONANZA, prev);
     carve(prev, bz, 1, 60, true);
     caravanRP1 = nrpts;
-    Vector2 ek = {towns[TN_ELK].x, towns[TN_ELK].y + 1.f}, tm = {towns[TN_TIMBER].x, towns[TN_TIMBER].y + 1.f}, hg = {towns[TN_HELLGATE].x, towns[TN_HELLGATE].y + 1.f};
-    carve(bz, ek, 1, 61, true);
-    carve(bz, tm, 1, 62, true);
-    carve(ek, hg, 1, 63, true);
-    carve(tm, hg, 1, 64, true);
-    carve(ek, caveOut, 0, 65, false);
-    carve(bz, (Vector2){WX(620), 428}, 0, 66, false);
-    carve(ek, (Vector2){WX(110), 476}, 0, 67, false);
-    carve(tm, (Vector2){WX(780), 336}, 0, 68, false);
-    Vector2 rk = {towns[TN_RIMROCK].x, towns[TN_RIMROCK].y + 1.f}, cw = {towns[TN_COLDWATER].x, towns[TN_COLDWATER].y + 1.f};
-    carve((Vector2){BACK_W - 50, WY(112)}, rk, 1, 71, true);
-    carve((Vector2){BACK_W - 50, WY(330)}, rk, 1, 72, true);
-    int a73 = nrpts; carve(rk, cw, 1, 73, true); int b73 = nrpts;
-    int a74 = nrpts; carve((Vector2){BACK_W - 60, WY(520)}, cw, 1, 74, true); int b74 = nrpts;
-    carve(rk, (Vector2){290, WY(70)}, 0, 75, false);
-    carve(cw, (Vector2){250, WY(566)}, 0, 76, false);
+    Vector2 ekc = {towns[TN_ELK].x, towns[TN_ELK].y + 1.f}, tmc = {towns[TN_TIMBER].x, towns[TN_TIMBER].y + 1.f}, hgc = {towns[TN_HELLGATE].x, towns[TN_HELLGATE].y + 1.f};
+    Vector2 bzc = {towns[TN_BONANZA].x, towns[TN_BONANZA].y + 1.f};
+    carve(town_door(TN_BONANZA, ekc), town_door(TN_ELK, bzc), 1, 61, true);
+    carve(town_door(TN_BONANZA, tmc), town_door(TN_TIMBER, bzc), 1, 62, true);
+    carve(town_door(TN_ELK, hgc), town_door(TN_HELLGATE, ekc), 1, 63, true);
+    carve(town_door(TN_TIMBER, hgc), town_door(TN_HELLGATE, tmc), 1, 64, true);
+    carve(town_door(TN_ELK, caveOut), caveOut, 0, 65, false);
+    Vector2 bmine = {WX(620), 428}, eranch = {WX(110), 476}, tcamp = poi2_at("Timber Camp", (Vector2){WX(780), 336});
+    carve(town_door(TN_BONANZA, bmine), bmine, 0, 66, false);
+    carve(town_door(TN_ELK, eranch), eranch, 0, 67, false);
+    carve(town_door(TN_TIMBER, tcamp), tcamp, 0, 68, false);
+    Vector2 rkc = {towns[TN_RIMROCK].x, towns[TN_RIMROCK].y + 1.f}, cwc = {towns[TN_COLDWATER].x, towns[TN_COLDWATER].y + 1.f};
+    Vector2 p71 = {BACK_W - 50, WY(112)}, p72 = {BACK_W - 50, WY(330)}, p74 = {BACK_W - 60, WY(520)}, p75 = {290, WY(70)}, p76 = {250, WY(566)};
+    carve(p71, town_door(TN_RIMROCK, p71), 1, 71, true);
+    carve(p72, town_door(TN_RIMROCK, p72), 1, 72, true);
+    Vector2 rkd = town_door(TN_RIMROCK, cwc), cwd = town_door(TN_COLDWATER, rkc), cwd74 = town_door(TN_COLDWATER, p74);
+    int a73 = nrpts; carve(rkd, cwd, 1, 73, true); int b73 = nrpts;
+    int a74 = nrpts; carve(p74, cwd74, 1, 74, true); int b74 = nrpts;
+    carve(town_door(TN_RIMROCK, p75), p75, 0, 75, false);
+    carve(town_door(TN_COLDWATER, p76), p76, 0, 76, false);
     // and the West's side of each door
     carve((Vector2){WX(WSC(190)), WY(WSC(152))}, (Vector2){WX(46), WY(112)}, 0, 77, false);
     carve((Vector2){WX(WSC(66)) + 4, WY(WSC(240)) + 6}, (Vector2){WX(46), WY(330)}, 0, 78, false);
@@ -1856,6 +1929,7 @@ void world_gen(void) {
     memset(wal, 0, sizeof wal); memset(obj, 0, sizeof obj); memset(ost, 0, sizeof ost); memset(dec, 0, sizeof dec);
     memset(tfl, 0, sizeof tfl); memset(bldAt, 0, sizeof bldAt);
     nbld = 0; npoi = 0; nspawn = 0; nrpts = 0; nRoadSeg = 0; coachPathN[0] = coachPathN[1] = 0;
+    memset(townHalf, 0, sizeof townHalf); memset(townDoor, 0, sizeof townDoor);
     for (int i = 0; i < NTOWN; i++) { towns[i].sheriff = towns[i].bank = -1; towns[i].found = false; towns[i].alarmT = 0; }
     gen_terrain();
     // roads (tile coords)
