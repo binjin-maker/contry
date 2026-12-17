@@ -312,7 +312,7 @@ int main(void) {
             world_lights();
             if (cave_dark() > 0.02f && !P.dead) {
                 float ck = cave_dark(), fl = 0.94f + 0.06f * sinf(gtime * 9.1f);
-                light_add(P.pos.x, P.pos.y - 8, 150 * fl, rgba((int)(255 * ck), (int)(222 * ck), (int)(168 * ck), 255));
+                light_add(P.pos.x, P.pos.y - 8, 150 * fl * (1 + 0.45f * P.lampUp), rgba((int)(255 * ck), (int)(222 * ck), (int)(168 * ck), 255));
             }
             gfx_lighting(al, amb);
             gfx_draw_glows();

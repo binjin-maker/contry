@@ -8,7 +8,7 @@ static const Color UI_GOLD = {255, 214, 90, 255};
 
 enum { IK_LEAVE, IK_AMMO_P, IK_AMMO_R, IK_AMMO_S, IK_TONIC, IK_KNIVES, IK_DYN, IK_VIGOR, IK_EYE, IK_WEAPON, IK_HORSE, IK_HORSE_GET, IK_VEH, IK_VEH_GET, IK_REPAIR,
        IK_TRAVEL, IK_ROOM, IK_DRINK, IK_HEAL, IK_DEPOSIT, IK_WITHDRAW, IK_TURNIN, IK_PAYBOUNTY, IK_BOARD, IK_NEXT, IK_SELLGOLD, IK_REST_MORN, IK_REST_NIGHT, IK_DUEL, IK_BRIBE,
-       IK_GUNS, IK_BACK, IK_TOOL, IK_SACK, IK_SELL, IK_SELLALL, IK_COOK, IK_WEAR, IK_ARMOR, IK_MEND, IK_CLOTHES, IK_CART, IK_CART_GET, IK_HITCH, IK_UNHITCH, IK_UNLOAD, IK_CARGO, IK_PARDON, IK_AMMO_X, IK_SELLHORSE, IK_SELLVEH };
+       IK_GUNS, IK_BACK, IK_TOOL, IK_SACK, IK_SELL, IK_SELLALL, IK_COOK, IK_WEAR, IK_ARMOR, IK_MEND, IK_CLOTHES, IK_CART, IK_CART_GET, IK_HITCH, IK_UNHITCH, IK_UNLOAD, IK_CARGO, IK_PARDON, IK_AMMO_X, IK_SELLHORSE, IK_SELLVEH, IK_SIGHT, IK_LAMP };
 typedef struct { char name[44], desc[100]; int price, kind, arg, spr; bool ok; } Item;
 #define MAX_ITEMS 64
 #define SHOP_VIS 11
@@ -114,6 +114,10 @@ static void build(void) {
         if (tier >= 2) add(IK_DYN, 0, pr(18), "Dynamite", TextFormat("Slot 3 or G. Opens vaults. You have %d.", P.dynamite), true);
         if (P.hpUp < 5) add(IK_VIGOR, 0, pr(60 * (P.hpUp + 1)), "Dr. Hale's Vigor Bitters", "Permanently +12 max health.", true);
         if (P.eyeUp < 4) add(IK_EYE, 0, pr(80 * (P.eyeUp + 1)), "Eagle-Eye Elixir", "Permanently +20 Dead Eye.", true);
+        if (P.sightUp == 0) add(IK_SIGHT, 0, pr(250), "Field glasses", "You take in more of the country around you, and see trouble coming sooner. Z switches the view.", true);
+        else if (P.sightUp == 1 && tier >= 3) add(IK_SIGHT, 0, pr(950), "Brass telescope", "See further still. Z switches between the views you have.", true);
+        if (P.lampUp == 0) add(IK_LAMP, 0, pr(120), "Bullseye lantern", "A brighter lamp with a lens: you see further at night and underground.", true);
+        else if (P.lampUp == 1 && tier >= 3) add(IK_LAMP, 0, pr(480), "Carbide lamp", "The miners' acetylene lamp. Night and the caves hold no secrets from it.", true);
         if (!inv_count(IT_PICKAXE)) { Item *it = add(IK_TOOL, IT_PICKAXE, pr(40), "Pickaxe", "Hold E at an ore vein to dig it. Any general store buys ore.", true); it->spr = SP_ITEM + IT_PICKAXE - 1; }
         if (!inv_count(IT_AXE)) { Item *it = add(IK_TOOL, IT_AXE, pr(32), "Axe", "Hold E at a tree or cactus out of town to cut it. Wood sells anywhere.", true); it->spr = SP_ITEM + IT_AXE - 1; }
         if (!P.satchel) { Item *it = add(IK_SACK, 0, pr(60), "Satchel", "Three more places in your pack (press I).", true); it->spr = SP_ITEM + IT_SATCHEL - 1; }
@@ -392,6 +396,8 @@ static void buy(int idx) {
     case IK_DYN: P.dynamite++; break;
     case IK_VIGOR: P.hpUp++; P.hpMax += 12; P.hp += 12; break;
     case IK_EYE: P.eyeUp++; P.eyeMax += 20; P.eye = P.eyeMax; break;
+    case IK_SIGHT: P.sightUp++; P.viewLvl = P.sightUp; ui_hint(31, "Z switches between the views your glasses give you."); break;
+    case IK_LAMP: P.lampUp++; break;
     case IK_WEAPON:
         if (P.owned[it->arg]) { charge = false; sfx(SFX_cock, 0.5f, 1.1f); }
         give_gun(it->arg, true);

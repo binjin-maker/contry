@@ -209,7 +209,7 @@ static void fire(float dt) {
     bool down = mdown(MOUSE_BUTTON_LEFT) || testFire || P.lmbBuf > 0, press = mpress(MOUSE_BUTTON_LEFT) || testFire || P.lmbBuf > 0;
     if (inputLock && !testFire) return;
     bool boom = d->flags & WF_BOOM, motor = boom || w == WP_MINIGUN;
-    if (P.holster) { if (down && mpress(MOUSE_BUTTON_LEFT)) { P.holster = false; P.fireCd = fmaxf(P.fireCd, 0.2f); sfx(SFX_cock, 0.35f, 1.25f); } if (!motor) P.spin = 0; return; }
+    if (P.holster) { if (down && mpress(MOUSE_BUTTON_LEFT)) { P.holster = false; P.lmbBuf = 0; P.fireCd = fmaxf(P.fireCd, 0.2f); sfx(SFX_cock, 0.35f, 1.25f); } if (!motor) P.spin = 0; return; }
     // the miniguns' motors run on their own (see minigun_think); a hand crank turns while the trigger is held
     if ((d->flags & WF_CRANK) && !motor) P.spin = down ? fminf(1, P.spin + dt / 0.6f) : fmaxf(0, P.spin - dt * 1.5f);
     else if (!motor) P.spin = 0;
@@ -855,6 +855,7 @@ void player_update(float dt) {
         if (P.deadT > 1.4f && G.state == ST_PLAY) { G.state = ST_DEAD; G.deathT = 0; }
         return;
     }
+    if (P.horse >= 0 || P.veh >= 0 || P.train >= 0) P.dodgeT = 0;
     if (P.invT > 0) P.invT -= dt;
     if (P.hurtFlash > 0) P.hurtFlash -= dt;
     if (P.armorFlash > 0) P.armorFlash -= dt;
@@ -915,6 +916,15 @@ void player_update(float dt) {
         }
     } else campT = 0;
     if (kpress(KEY_G) && P.dynamite > 0 && P.fireCd <= 0) { P.dynamite--; throw_dynamite(player_hand(), mouseW, true); P.fireCd = 0.7f; }
+    if (kpress(KEY_Z)) {
+        if (!P.sightUp) ui_msg("Field glasses from a general store would let you see further.");
+        else {
+            P.viewLvl = (P.viewLvl + 1) % (P.sightUp + 1);
+            static const char *VN[3] = {"Near view.", "Wide view.", "Widest view."};
+            ui_msg(VN[P.viewLvl]);
+            sfx(SFX_swap, 0.25f, 1.7f);
+        }
+    }
     if (kpress(KEY_H) && P.whistleT <= 0) {
         P.whistleT = 2;
         sfx(SFX_whistle, 0.6f, frange(0.97f, 1.03f));
@@ -1107,4 +1117,10 @@ void player_draw(void) {
         DrawRectangle((int)(P.pos.x - 9 - icam.x), (int)(P.pos.y - 24 - icam.y), 18, 4, rgba(20, 12, 28, 255));
         DrawRectangle((int)(P.pos.x - 8 - icam.x), (int)(P.pos.y - 23 - icam.y), wd, 2, rgba(255, 214, 90, 255));
     }
+}
+
+void player_debug(void) {
+    extern bool inputLock;
+    fprintf(stderr, "PSTATE holster %d wcur %d wpn %d lock %d dodge %.2f use %.2f holdup %d IT %d horse %d veh %d train %d fireCd %.2f reload %.2f carry %d lasso %d mag %d ui %d\n",
+            P.holster, P.wcur, cur_wpn(), inputLock, P.dodgeT, P.useT, P.holdupTgt, IT.kind, P.horse, P.veh, P.train, P.fireCd, P.reloadT, P.carry, P.lassoOut, P.mag[cur_wpn()], G.ui);
 }

@@ -121,6 +121,7 @@ void save_write(void) {
     if (P.myHorse >= 0 && horses[P.myHorse].on) { Horse *h = &horses[P.myHorse]; fprintf(f, "horse=%d,%.1f,%.1f,%.1f\n", h->breed, h->pos.x, h->pos.y, h->hp); }
     if (P.myVeh >= 0 && veh[P.myVeh].on && veh[P.myVeh].dieT <= 0) { Vehicle *v = &veh[P.myVeh]; fprintf(f, "veh=%d,%.1f,%.1f,%.1f\n", v->kind, v->pos.x, v->pos.y, v->hp); }
     fprintf(f, "pardon=%d\n", G.pardonLoot);
+    fprintf(f, "sightup=%d\nlampup=%d\nview=%d\n", P.sightUp, P.lampUp, P.viewLvl);
     fprintf(f, "chapter=%d\nhonor=%d\nlawearned=%d\nloot=%d\nkills=%d\ncaptures=%d\nheists=%d\nprice=%.1f\nhints=%u\nplaytime=%.0f\ndeaths=%d\nwon=%d\nwarwagon=%d\n",
             G.chapter, G.honor, G.lawEarned, G.loot, G.kills, G.captures, G.heists, G.bounty, G.hints, G.playTime, G.deaths, G.won, G.warWagon);
     unsigned hb = 0, tb = 0, pb = 0;
@@ -180,6 +181,9 @@ bool save_read(void) {
         else if (!strcmp(line, "eyemax")) { P.eyeMax = fv; P.eye = fv; }
         else if (!strcmp(line, "hpup")) P.hpUp = iv;
         else if (!strcmp(line, "eyeup")) P.eyeUp = iv;
+        else if (!strcmp(line, "sightup")) P.sightUp = iv < 0 ? 0 : iv > 2 ? 2 : iv;
+        else if (!strcmp(line, "lampup")) P.lampUp = iv < 0 ? 0 : iv > 2 ? 2 : iv;
+        else if (!strcmp(line, "view")) P.viewLvl = iv;
         else if (!strcmp(line, "pos")) { sscanf(v, "%f,%f", &P.pos.x, &P.pos.y); P.pos = save_pt(P.pos); }
         else if (!strcmp(line, "ammo")) sscanf(v, "%d,%d,%d,%d", &P.ammo[0], &P.ammo[1], &P.ammo[2], &P.ammo[3]);
         else if (!strcmp(line, "knives")) P.knives = iv;
@@ -239,6 +243,7 @@ bool save_read(void) {
     fclose(f);
     if (!end) return false;
     inv_tidy();
+    if (P.viewLvl < 0 || P.viewLvl > P.sightUp) P.viewLvl = P.sightUp;
     // guns off bounties already brought in before those guns existed
     for (int c = 0; c < G.chapter && c < NCHAPTER; c++) give_gun(STORY_GUN[c], false);
     if (P.slot[0] < 0 || P.slot[0] >= WP_COUNT || !P.owned[P.slot[0]]) { P.slot[0] = WP_RUSTY; P.owned[WP_RUSTY] = true; }

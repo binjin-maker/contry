@@ -392,7 +392,7 @@ void world_lights(void) {
             }
         }
     if (!dark) return;
-    light_add(P.pos.x, P.pos.y - 6, 74, rgba(255, 226, 180, 150));
+    light_add(P.pos.x, P.pos.y - 6, 74 * (1 + 0.6f * P.lampUp), rgba(255, 226, 180, 150 + 35 * P.lampUp));
     for (int i = 0; i < nbld; i++) {
         Building *b = &bld[i];
         if (b->kind == BK_CABIN && b->town == 255) continue;

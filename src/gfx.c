@@ -37,6 +37,16 @@ void gfx_resize(void) {
     if (w < 64 || h < 64) return;
     int sc = (int)floorf(h / 270.f + 0.35f);
     if (sc < 1) sc = 1;
+    // field glasses and the telescope take in more of the country: a smaller whole-number scale, so the art stays crisp
+    static const float VT[3] = {270, 340, 420};
+    int lvl = P.viewLvl < 0 ? 0 : P.viewLvl > 2 ? 2 : P.viewLvl;
+    if (G.state == ST_TITLE) lvl = 0;
+    for (int l = 1; l <= lvl; l++) {
+        int s2 = (int)floorf(h / VT[l] + 0.35f);
+        if (s2 >= sc) s2 = sc - 1;
+        if (s2 < (h >= 540 ? 2 : 1)) break;
+        sc = s2;
+    }
     int vw = (w + sc - 1) / sc, vh = (h + sc - 1) / sc;
     if (vw == VW && vh == VH && sc == VSCALE && rt.id) return;
     VW = vw; VH = vh; VSCALE = sc;

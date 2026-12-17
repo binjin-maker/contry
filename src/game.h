@@ -9,7 +9,7 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.14.3"
+#define GAME_VERSION "1.14.4"
 #define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
@@ -376,6 +376,7 @@ typedef struct {
     Vector2 dodgeDir, lassoPos;
     bool dead, masked, deadeye, sprint, inside, lassoOut;
     int lassoHit, hpUp, eyeUp, holdupTgt, curBld, tieTgt;
+    int sightUp, lampUp, viewLvl;   // field glasses / telescope, lantern upgrades, and which view is on (Z)
     Vector2 camp;
     bool campOn;
     unsigned char wear[WR_COUNT], armor;

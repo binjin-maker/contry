@@ -249,7 +249,9 @@ void drive_move(Actor *a, Vector2 dir, float spd, float dt) {
     a->vel = Vector2Scale(v->dir, v->spd);
     if (P.veh < 0 && !P.dead && v->spd > 60 && vdist(v->pos, P.pos) < 15) {
         damage_player(10 + v->spd * 0.05f, v->pos);
-        P.dodgeT = 0.25f; P.dodgeDir = Vector2Normalize(Vector2Subtract(P.pos, v->pos));
+        Vector2 away = Vector2Normalize(Vector2Subtract(P.pos, v->pos));
+        if (P.horse >= 0) move_circle(&horses[P.horse].pos, Vector2Scale(away, 18), 6);
+        else if (P.train < 0) { P.dodgeT = 0.25f; P.dodgeDir = away; }
         v->spd *= 0.6f;
     }
 }
@@ -613,7 +615,13 @@ void vehs_update(float dt) {
                         }
                     }
                 }
-                if (d < 16 && v->spd > 50) { damage_player(16, v->pos); P.dodgeT = 0.25f; P.dodgeDir = Vector2Normalize(Vector2Subtract(P.pos, v->pos)); }
+                if (d < 16 && v->spd > 50) {
+                    damage_player(16, v->pos);
+                    Vector2 away = Vector2Normalize(Vector2Subtract(P.pos, v->pos));
+                    if (P.horse >= 0) move_circle(&horses[P.horse].pos, Vector2Scale(away, 18), 6);
+                    else if (P.veh >= 0) move_circle(&veh[P.veh].pos, Vector2Scale(away, 18), 8);
+                    else if (P.train < 0) { P.dodgeT = 0.25f; P.dodgeDir = away; }
+                }
             }
         }
         if (P.veh < 0 && P.horse < 0 && !P.dead) {

@@ -812,6 +812,8 @@ void spawns_update(void) {
     tmr = 0.25f;
     bool force = spawnNow;
     spawnNow = false;
+    // people come out of their spawn points just past the edge of what you can see, however wide your view
+    float spawnR = fmaxf(660, hypotf((float)VW, (float)VH) * 0.5f + 110);
     for (int i = 0; i < nspawn; i++) {
         Spawn *s = &spawns[i];
         Vector2 sp = {s->tx * TILE + 8.f, s->ty * TILE + 8.f};
@@ -819,7 +821,7 @@ void spawns_update(void) {
         if (s->actor >= 0) {
             Actor *a = &act[s->actor];
             if (!a->on || a->spawn != i) { s->actor = -1; continue; }
-            if (d > 1000 && vdist(a->pos, P.pos) > 900 && a->state != AS_CARRIED) {
+            if (d > spawnR + 340 && vdist(a->pos, P.pos) > spawnR + 240 && a->state != AS_CARRIED) {
                 // somebody you knocked down, tied up, ran off or robbed doesn't come straight back as good as new
                 bool spent = a->state == AS_DOWN || a->state == AS_TIED || a->state == AS_SURRENDER || a->state == AS_FLEE || a->state == AS_COWER || a->koed || (a->flags & AF_ROBBED) || a->hp < a->hpMax * 0.6f;
                 if (spent && !(a->flags & AF_TARGET)) s->deadUntil = G.day + 1.0f;
@@ -827,7 +829,7 @@ void spawns_update(void) {
             }
             continue;
         }
-        if (G.day < s->deadUntil || d > 660) continue;
+        if (G.day < s->deadUntil || d > spawnR) continue;
         if (s->type == AT_VULTURE && d > 400) continue;
         if (!force && on_screen(sp, 8) && !(bldAt[s->ty][s->tx] && bld[bldAt[s->ty][s->tx] - 1].alpha > 0.5f)) continue;
         int ai = actor_spawn(s->type, sp);
