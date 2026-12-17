@@ -1045,8 +1045,8 @@ static void rail_build(void) {
     rail_geometry();
     // the old line ran straight off both edges of the map; now it ends in a tunnel at each
     for (int x = 0; x < MAP_W; x++) if ((tfl[RAIL_Y][x] & TF_RAIL) && !rkind[RAIL_Y][x]) tfl[RAIL_Y][x] &= (unsigned char)~TF_RAIL;
-    // the canyon line's ground was only spoken for; the rails themselves are where the line actually runs
-    for (int y = 0; y < WEST_Y; y++)
+    // the loop lines' ground was only spoken for; the rails themselves are where the lines actually run
+    for (int y = 0; y < MAP_H; y++)
         for (int x = 0; x < MAP_W; x++)
             if ((tfl[y][x] & TF_RAIL) && !rkind[y][x]) tfl[y][x] &= (unsigned char)~TF_RAIL;
     for (int y = 0; y < MAP_H; y++)

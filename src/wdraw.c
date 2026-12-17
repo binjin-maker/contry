@@ -478,7 +478,7 @@ void world_draw(void) {
             if (tfl[y][x] & TF_RAIL) {
                 int rk = rkind[y][x];
                 if (rk == RK_V) spr(SP_RAILV + (y & 1), x * TILE, y * TILE, false, WHITE);
-                else if (rk != RK_BEND) spr(SP_RAIL + (x & 1), x * TILE, y * TILE, false, WHITE);
+                else if (rk && rk != RK_BEND) spr(SP_RAIL + (x & 1), x * TILE, y * TILE, false, WHITE);
             }
             if (dec[y][x]) spr(SP_DECAL + dec[y][x] - 1, x * TILE + 8 + ((x * 7 + y * 3) % 5) - 2, y * TILE + 8 + ((x * 3 + y * 5) % 5) - 2, (x + y) % 2, WHITE);
             if (y > 0 && wal[y - 1][x]) spr(SP_SHADOWN + (wal[y - 1][x] == W_CLIFF), x * TILE, y * TILE, false, WHITE);
