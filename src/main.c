@@ -82,6 +82,7 @@ static void reset_state(void) {
     memset(part, 0, sizeof part);
     memset(dnum, 0, sizeof dnum);
     trains_reset();
+    traffic_reset();
     world_gen();
     quests_init();
     trailer_reset();
@@ -242,6 +243,7 @@ int main(void) {
                     horses_update(wdt);
                     vehs_update(wdt);
                     caravans_update(wdt);
+                    traffic_update(wdt);
                     trains_update(wdt);
                     bullets_update(wdt);
                     pickups_update(wdt);

@@ -478,6 +478,7 @@ void test_cmd(const char *c) {
         }
     }
     else if (!strcmp(c, "carinfo")) caravans_debug(-1);
+    else if (!strcmp(c, "traffic")) traffic_debug();
     else if (sscanf(c, "tpcaravan:%d", &n) == 1) caravans_debug(n);
     else if (!strcmp(c, "tienear")) {
         int bi = -1; float bd = 300;

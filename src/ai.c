@@ -23,7 +23,7 @@ void actor_alert(Actor *a, Vector2 at) {
 }
 
 void noise_at(Vector2 p, float r, bool gun) {
-    if (gun) caravan_noise(p, r);
+    if (gun) { caravan_noise(p, r); traffic_noise(p, r); }
     for (int i = 0; i < MAX_ACT; i++) {
         Actor *a = &act[i];
         if (!a->on || a->state == AS_DEAD || a->state == AS_TIED || a->state == AS_CARRIED || a->state == AS_DOWN || a->state == AS_JAILED) continue;
@@ -145,6 +145,10 @@ static void move_actor(Actor *a, Vector2 dir, float spd, float dt) {
     if (a->mount >= 0 && bldAt[(int)floorf(a->pos.y / TILE)][(int)floorf(a->pos.x / TILE)]) a->pos = before;
     if (Vector2Length(a->vel) > 8) a->animT += dt;
 }
+
+static Vector2 path_to(Actor *a, Vector2 dst, bool toPlayer);
+// walk somewhere on your own two feet, round whatever is in the way
+void actor_walk_to(Actor *a, Vector2 dst, float dt) { move_actor(a, path_to(a, dst, false), ADEF[a->type].speed * 0.9f, dt); }
 
 static Vector2 path_to(Actor *a, Vector2 dst, bool toPlayer) {
     Vector2 d;
@@ -691,7 +695,7 @@ void actors_update(float dt) {
     navBudget = 3;
     for (int i = 0; i < MAX_ACT; i++) {
         Actor *a = &act[i];
-        if (!a->on || train_actor_hidden(i) || caravan_holds(i)) continue;
+        if (!a->on || train_actor_hidden(i) || caravan_holds(i) || traffic_holds(i)) continue;
         if (a->flash > 0) a->flash -= dt;
         if (a->stun > 0) a->stun -= dt;
         if (a->barkT > 0) a->barkT -= dt;

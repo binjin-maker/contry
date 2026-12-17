@@ -252,6 +252,7 @@ static int carve(Vector2 a, Vector2 b, int halfw, unsigned seed, bool record) {
             }
         if (record && s - lastRec >= 5 && nrpts < MAX_RP) { rpts[nrpts++] = (Vector2){px * TILE + 8, py * TILE + 8}; lastRec = s; }
     }
+    if (record && nrpts - first >= 2 && nRoadSeg < MAX_SEG) roadSeg[nRoadSeg++] = (RoadSeg){(short)first, (short)nrpts};
     return first;
 }
 
@@ -1118,6 +1119,41 @@ static bool coach_line_ok(Vector2 a, Vector2 b) {
 }
 
 // the stage's road after the towns went up on it: off anything standing on a point, around anything between two
+// every road again, the same way: points moved off whatever stands on them, detours round whatever is between
+Vector2 roadPts[MAX_ROADPT];
+int nRoadPts;
+static void road_routes(void) {
+    nRoadPts = 0;
+    for (int s = 0; s < nRoadSeg; s++) {
+        int start = nRoadPts;
+        Vector2 prev = {0};
+        bool have = false;
+        for (int k = roadSeg[s].a; k < roadSeg[s].b && nRoadPts < MAX_ROADPT - 70; k++) {
+            Vector2 p = rpts[k];
+            if (!coach_spot_ok(p)) {
+                bool found = false;
+                for (float rad = 8; rad <= 56 && !found; rad += 8)
+                    for (int a = 0; a < 16 && !found; a++) {
+                        Vector2 q = {p.x + cosf(a * 0.3927f) * rad, p.y + sinf(a * 0.3927f) * rad};
+                        if (coach_spot_ok(q)) { p = q; found = true; }
+                    }
+                if (!found) continue;
+            }
+            if (have && !coach_line_ok(prev, p)) {
+                short px[64], py[64];
+                navThin = 6.5f; navOutside = true;
+                int m = nav_find(prev, p, px, py, 64);
+                navThin = 4.4f; navOutside = false;
+                if (!m) continue;
+                for (int j = 0; j + 1 < m && nRoadPts < MAX_ROADPT - 1; j++) roadPts[nRoadPts++] = (Vector2){px[j] * TILE + 8.f, py[j] * TILE + 8.f};
+            }
+            roadPts[nRoadPts++] = p;
+            prev = p; have = true;
+        }
+        roadSeg[s].ca = (short)start; roadSeg[s].cb = (short)nRoadPts;
+    }
+}
+
 static void coach_routes(void) {
     for (int r = 0; r < 2; r++) {
         int n = 0;
@@ -1819,7 +1855,7 @@ void world_gen(void) {
     ws = 0xD17C01D;
     memset(wal, 0, sizeof wal); memset(obj, 0, sizeof obj); memset(ost, 0, sizeof ost); memset(dec, 0, sizeof dec);
     memset(tfl, 0, sizeof tfl); memset(bldAt, 0, sizeof bldAt);
-    nbld = 0; npoi = 0; nspawn = 0; nrpts = 0; coachPathN[0] = coachPathN[1] = 0;
+    nbld = 0; npoi = 0; nspawn = 0; nrpts = 0; nRoadSeg = 0; coachPathN[0] = coachPathN[1] = 0;
     for (int i = 0; i < NTOWN; i++) { towns[i].sheriff = towns[i].bank = -1; towns[i].found = false; towns[i].alarmT = 0; }
     gen_terrain();
     // roads (tile coords)
@@ -1894,6 +1930,7 @@ void world_gen(void) {
     gen_expansion();
     rail_build();
     coach_routes();
+    road_routes();
     caravans_init();
     worldReady = true;
     gen_map_texture();

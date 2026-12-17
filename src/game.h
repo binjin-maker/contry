@@ -9,7 +9,7 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.13.0"
+#define GAME_VERSION "1.14.0"
 #define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
@@ -51,7 +51,7 @@
 #define TX_WHISTLE WX(WSC(404))
 #define MAX_ACT 240
 #define MAX_HORSE 72
-#define MAX_VEH 24
+#define MAX_VEH 40
 #define MAX_BUL 500
 #define MAX_PART 2000
 #define MAX_PICK 260
@@ -100,6 +100,19 @@ extern int caravanRP0, caravanRP1;
 extern Vector2 carRoute[2][MAX_CROUTE];
 extern int carRouteN[2];
 void caravans_init(void);
+// the roads, as runs of road points, for the traffic to drive
+#define MAX_SEG 96
+#define MAX_ROADPT 6000
+typedef struct { short a, b, ca, cb; } RoadSeg;   // a..b: raw road points; ca..cb: the cleaned, drivable route in roadPts
+extern Vector2 roadPts[MAX_ROADPT];
+extern int nRoadPts;
+extern RoadSeg roadSeg[MAX_SEG];
+extern int nRoadSeg;
+bool traffic_holds(int ai);
+void traffic_reset(void);
+void traffic_noise(Vector2 p, float r);
+void traffic_update(float dt);
+void traffic_debug(void);
 void caravans_update(float dt);
 bool caravan_holds(int ai);
 void caravan_noise(Vector2 p, float r);
@@ -691,6 +704,7 @@ void passenger_seat(int ai, int v);
 void passenger_exit(Actor *a);
 float drive_speed(const Actor *a);
 void drive_move(Actor *a, Vector2 dir, float spd, float dt);
+void actor_walk_to(Actor *a, Vector2 dst, float dt);
 void coach_holdup(Vehicle *v);
 void coach_loot(Vehicle *v);
 void actors_clear_far(void);
