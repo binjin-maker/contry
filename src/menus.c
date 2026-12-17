@@ -11,19 +11,20 @@ enum { IK_LEAVE, IK_AMMO_P, IK_AMMO_R, IK_AMMO_S, IK_TONIC, IK_KNIVES, IK_DYN, I
        IK_TRAVEL, IK_ROOM, IK_DRINK, IK_HEAL, IK_DEPOSIT, IK_WITHDRAW, IK_TURNIN, IK_PAYBOUNTY, IK_BOARD, IK_NEXT, IK_SELLGOLD, IK_REST_MORN, IK_REST_NIGHT, IK_DUEL, IK_BRIBE,
        IK_GUNS, IK_BACK, IK_TOOL, IK_SACK, IK_SELL, IK_SELLALL, IK_COOK, IK_WEAR, IK_ARMOR, IK_MEND, IK_CLOTHES, IK_CART, IK_CART_GET, IK_HITCH, IK_UNHITCH, IK_UNLOAD, IK_CARGO, IK_PARDON, IK_AMMO_X, IK_SELLHORSE, IK_SELLVEH, IK_SIGHT, IK_LAMP, IK_DONATE, IK_FREIGHT, IK_FREIGHTX, IK_CONTRACT };
 typedef struct { char name[64], desc[260]; int price, kind, arg, spr; bool ok; } Item;
-#define MAX_ITEMS 64
+#define MAX_ITEMS 160
 #define SHOP_VIS 11
 static Item items[MAX_ITEMS];
 static int nitems;
 static char uiTitle[48], uiSub[80];
+static int shop_vis(void);
 static int uiRole;
 static float dlgChars;
 
 bool ui_blocking(void) { return G.ui != UI_NONE || G.duel != 0 || G.state != ST_PLAY || G.paused || G.devOpen; }
 
 static Item *add(int kind, int arg, int price, const char *name, const char *desc, bool ok) {
-    if (nitems >= MAX_ITEMS) return &items[MAX_ITEMS - 1];
-    Item *it = &items[nitems++];
+    static Item spare;   // a full list drops the extra rows rather than writing over its last one
+    Item *it = nitems < MAX_ITEMS ? &items[nitems++] : &spare;
     memset(it, 0, sizeof *it);
     it->kind = kind; it->arg = arg; it->price = price; it->ok = ok; it->spr = -1;
     snprintf(it->name, sizeof it->name, "%s", name);
@@ -170,9 +171,7 @@ static void build(void) {
         break;
     case RO_GUNS:
         snprintf(uiTitle, sizeof uiTitle, "GUNSMITH");
-        // what this town stocks, then anything else you already own so you can swap here
-        for (int k = 0; k < GUN_ORDER_N; k++) { int w = GUN_ORDER[k]; if (gun_stocked(w, t)) add_gun(w, true); }
-        for (int k = 0; k < GUN_ORDER_N; k++) { int w = GUN_ORDER[k]; if (P.owned[w] && !gun_stocked(w, t)) add_gun(w, false); }
+        // ammunition up top, then what this town stocks, then anything else you already own so you can swap here
         add(IK_AMMO_P, 0, pr(4), "Pistol rounds x12", TextFormat("You have %d.", P.ammo[AM_PISTOL]), true);
         add(IK_AMMO_R, 0, pr(5), "Rifle rounds x8", TextFormat("You have %d.", P.ammo[AM_RIFLE]), true);
         add(IK_AMMO_S, 0, pr(5), "Shotgun shells x6", TextFormat("You have %d.", P.ammo[AM_SHELL]), true);
@@ -184,6 +183,8 @@ static void build(void) {
             add(IK_AMMO_X, 1, pr(240), "Belt of explosive rounds x150", "A full belt. Stand well back.", true);
         }
         if (t == TN_PERDITION || t == TN_CALAVERA || t == TN_HELLGATE) add(IK_DYN, 0, pr(14), "Dynamite", TextFormat("No questions asked. You have %d.", P.dynamite), true);
+        for (int k = 0; k < GUN_ORDER_N; k++) { int w = GUN_ORDER[k]; if (gun_stocked(w, t)) add_gun(w, true); }
+        for (int k = 0; k < GUN_ORDER_N; k++) { int w = GUN_ORDER[k]; if (P.owned[w] && !gun_stocked(w, t)) add_gun(w, false); }
         break;
     case RO_SALOON:
         snprintf(uiTitle, sizeof uiTitle, t == TN_LAZARO ? "CANTINA" : "SALOON");
@@ -379,9 +380,10 @@ static void build(void) {
     }
     if (!noLeave) add(IK_LEAVE, 0, 0, "Leave", "", true);
     if (G.uiSel >= nitems) G.uiSel = nitems - 1;
-    if (G.uiScroll > nitems - SHOP_VIS) G.uiScroll = nitems > SHOP_VIS ? nitems - SHOP_VIS : 0;
+    int vis = shop_vis();
+    if (G.uiScroll > nitems - vis) G.uiScroll = nitems > vis ? nitems - vis : 0;
     if (G.uiSel < G.uiScroll) G.uiScroll = G.uiSel;
-    if (G.uiSel >= G.uiScroll + SHOP_VIS) G.uiScroll = G.uiSel - SHOP_VIS + 1;
+    if (G.uiSel >= G.uiScroll + vis) G.uiScroll = G.uiSel - vis + 1;
 }
 
 void ui_close(void) {
@@ -626,13 +628,25 @@ void say1(const char *who, int ch, const char *line) {
     dialog(who, ch, one, 1, NULL);
 }
 
+// the tallest description on the list, so the panel always has room for whichever row is under the cursor
+static int shop_desc_h(int pw) {
+    int h = 12;
+    for (int i = 0; i < nitems; i++) { int d = text_wrap(items[i].desc, 0, 0, pw - 16, 10, WHITE, false); if (d > h) h = d; }
+    return h > 72 ? 72 : h;
+}
+
+// the shop always sits in the UI layer: as many rows as fit above the description on that screen, up to SHOP_VIS
 static void shop_layout(float *px, float *py, float *ly, int *vis, int *pw) {
     *pw = 290;
-    *px = VW / 2.f - *pw / 2.f;
-    *vis = nitems < SHOP_VIS ? nitems : SHOP_VIS;
+    *px = UW / 2.f - *pw / 2.f;
     *py = 10;
     *ly = *py + 24 + (uiSub[0] ? text_wrap(uiSub, 0, 0, *pw - 16, 10, WHITE, false) : 0);
+    int fit = (int)((UH - 4 - *ly - 26 - shop_desc_h(*pw)) / 13);
+    if (fit > SHOP_VIS) fit = SHOP_VIS;
+    if (fit < 4) fit = 4;
+    *vis = nitems < fit ? nitems : fit;
 }
+static int shop_vis(void) { float a, b, c; int v, w; shop_layout(&a, &b, &c, &v, &w); return v < 1 ? 1 : v; }
 
 static bool hover(float x, float y, float w, float h) { return mouseV.x >= x && mouseV.x < x + w && mouseV.y >= y && mouseV.y < y + h; }
 
@@ -703,13 +717,6 @@ static void ui_update_in(void) {
         if (i < rows && hover(px, ly + r * 13 - 1, (float)pw, 13) && (GetMouseDelta().x != 0 || GetMouseDelta().y != 0 || click)) { G.uiSel = i; if (click) { buy(i); return; } }
     }
     if (ok && G.uiT > 0.2f) buy(G.uiSel);
-}
-
-// the tallest description on the list, so the panel always has room for whichever row is under the cursor
-static int shop_desc_h(int pw) {
-    int h = 12;
-    for (int i = 0; i < nitems; i++) { int d = text_wrap(items[i].desc, 0, 0, pw - 16, 10, WHITE, false); if (d > h) h = d; }
-    return h > 72 ? 72 : h;
 }
 
 static void draw_shop(void) {

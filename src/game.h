@@ -9,7 +9,7 @@
 #include <time.h>
 #include "assets_gen.h"
 
-#define GAME_VERSION "1.15.3"
+#define GAME_VERSION "1.15.4"
 #define DEV_CODE "232359"
 #define GAME_NAME "Drygulch"
 #define TILE 16
@@ -94,7 +94,7 @@ static inline float wrap_pi(float a) { while (a > PI) a -= 2 * PI; while (a < -P
 enum { T_SAND, T_DUNE, T_HARD, T_SALT, T_ROCK, T_SCRUB, T_DIRT, T_ROAD, T_WATER, T_WOOD, T_BOARD, T_STONE, T_TILE, T_GRASS, T_PINE, T_CAVE, T_GRAVEL, T_COUNT };
 enum { W_NONE, W_CLIFF, W_WOOD, W_ADOBE, W_STONE, W_LOG };
 enum { TF_RAIL = 1, TF_TOWN = 2, TF_INSIDE = 4, TF_ROAD = 8, TF_KEEP = 16, TF_DOOR = 32 };
-enum { ST_TITLE, ST_PLAY, ST_DEAD, ST_END };
+enum { ST_TITLE, ST_PLAY, ST_DEAD, ST_END, ST_LOAD };
 enum { PA_DOT, PA_SPARK, PA_SMOKE, PA_RING, PA_FLASH, PA_SQUARE, PA_EMBER, PA_SHARD, PA_DUST };
 enum { FA_CIV, FA_LAW, FA_OUTLAW, FA_ANIMAL };
 enum { TN_GULCH, TN_COPPER, TN_LAZARO, TN_PERDITION, TN_FORT, TN_HOLE, TN_CALAVERA, TN_RUNNERS, TN_BONANZA, TN_ELK, TN_TIMBER, TN_HELLGATE, TN_RIMROCK, TN_COLDWATER,
@@ -617,6 +617,9 @@ bool on_screen(Vector2 p, float m);
 
 // world.c
 void world_gen(void);
+void world_gen_begin(void);
+float world_gen_step(const char **next);
+void ui_loading(float dt, float p, const char *lbl, int tip);
 extern float saveScale;
 extern Vector2 saveOff;
 Vector2 save_pt(Vector2 p);

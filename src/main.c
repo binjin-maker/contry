@@ -87,14 +87,32 @@ static void reset_state(void) {
     taxi_reset();
     freight_reset();
     mapline_reset();
-    world_gen();
-    quests_init();
-    trailer_reset();
-    player_new();
 }
 
-void game_new(void) {
+// ---------------------------------------------------------------- the loading screen
+// New Game and Continue wipe the slate, then make the world a slice per frame behind the loading screen; when it's
+// made the screen fades to black and the game picks up from there.
+static int loadMode = -1;   // 0 a new game, 1 the saved one
+static float loadP, loadShow;
+static const char *loadLbl;
+static bool loadDone;
+static int loadTip;
+
+static void load_begin(int mode) {
+    float tt = G.titleT;
     reset_state();
+    G.titleT = tt;
+    world_gen_begin();
+    loadMode = mode;
+    loadP = loadShow = 0;
+    loadLbl = NULL;
+    loadDone = false;
+    loadTip = rand();
+    G.state = ST_LOAD;
+    G.fade = 0; G.fadeDir = 0;
+}
+
+static void new_game_start(void) {
     G.state = ST_PLAY;
     G.newGame = true;
     board_refresh(-1, true);
@@ -110,9 +128,8 @@ void game_new(void) {
     music_sticky(CUE_INTRO);
 }
 
-void game_continue(void) {
-    reset_state();
-    if (!save_read()) { game_new(); return; }
+static bool cont_start(void) {
+    if (!save_read()) return false;
     world_map_refresh();
     G.state = ST_PLAY;
     spawnNow = true;
@@ -121,7 +138,40 @@ void game_continue(void) {
     story_spawn_check();
     update_camera(0, true);
     G.fade = 1; G.fadeDir = -1;
+    return true;
 }
+
+static void load_finish(void) {
+    quests_init();
+    trailer_reset();
+    player_new();
+    int mode = loadMode;
+    loadMode = -1;
+    if (mode == 1 && !cont_start()) { load_begin(0); return; }   // a save that won't read starts a new game instead
+    if (mode == 0) new_game_start();
+}
+
+// some of the making each frame, as much as fits in a slice; done, it fades out and starts the game
+static void load_update(void) {
+    if (!loadDone) {
+        double t0 = GetTime();
+        do loadP = world_gen_step(&loadLbl); while (loadP < 1 && GetTime() - t0 < 0.02);
+        if (loadP >= 1) { loadDone = true; G.fadeDir = 1; }
+    } else if (G.fade >= 1) load_finish();
+    loadShow += (loadP - loadShow) * clampf(frameDt * 10, 0, 1);
+    if (loadDone && G.fade > 0.6f) loadShow = 1;
+}
+
+// the tests skip the screen: make it all at once
+static void load_now(void) {
+    while (G.state == ST_LOAD) {
+        while (world_gen_step(NULL) < 1) {}
+        load_finish();
+    }
+}
+
+void game_new(void) { load_begin(0); }
+void game_continue(void) { load_begin(1); }
 
 static bool behind_cliff(Vector2 p) {
     int ty = (int)floorf(p.y / TILE);
@@ -136,6 +186,7 @@ static bool behind_cliff(Vector2 p) {
 static void test_setup(void) {
     const char *e;
     if (strstr(testMode, "cont")) game_continue(); else game_new();
+    load_now();
     G.ui = UI_NONE; G.dlgN = 0; G.fade = 0; G.fadeDir = 0;
     if ((e = getenv("DG_POS"))) { float x = 0, y = 0; sscanf(e, "%f,%f", &x, &y); P.pos = (Vector2){x * TILE + 8, y * TILE + 8}; if (P.myHorse >= 0) horses[P.myHorse].pos = (Vector2){P.pos.x + 20, P.pos.y}; }
     if ((e = getenv("DG_CLOCK"))) { G.day = (float)atof(e) / 24.f; G.clock = (float)atof(e); }
@@ -228,6 +279,8 @@ int main(void) {
         }
         if (G.state == ST_TITLE) {
             G.day += dt / 600.f;
+        } else if (G.state == ST_LOAD) {
+            load_update();
         } else if (G.state == ST_PLAY) {
             if (kpress(KEY_ESCAPE) && !G.devOpen) {
                 if (G.ui != UI_NONE && G.ui != UI_DIALOG) ui_close();
@@ -287,6 +340,8 @@ int main(void) {
         sight_update();
         if (G.state == ST_TITLE) {
             ui_title(dt);
+        } else if (G.state == ST_LOAD) {
+            ui_loading(dt, loadShow, loadLbl, loadTip);
         } else {
             for (int i = 0; i < MAX_ACT; i++) {
                 Actor *a = &act[i];

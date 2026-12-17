@@ -230,7 +230,7 @@ static int country_cue(void) {
 // what should be playing right now, and which tune of the pool if it matters
 static int want_cue(int *variant) {
     *variant = -1;
-    if (G.state == ST_TITLE) return CUE_TITLE;
+    if (G.state == ST_TITLE || G.state == ST_LOAD) return CUE_TITLE;
     if (G.state == ST_DEAD) return CUE_DEATH;
     if (G.state == ST_END) return CUE_ENDING;
     if (G.duel) return CUE_DUEL;

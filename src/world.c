@@ -672,10 +672,10 @@ static int tzone(int x, int y, int *e);
 static int tzE;   // the edge distance tzone() gave the tile being laid
 static void zone_terrain(int x, int y, int z, unsigned char *solid);
 
-static void gen_terrain(void) {
-    static unsigned char m[MAP_H][MAP_W], m2[MAP_H][MAP_W];
-    borders_build();
-    for (int y = 0; y < MAP_H; y++)
+static unsigned char gtM[MAP_H][MAP_W], gtM2[MAP_H][MAP_W];
+static void gen_terrain_rows(int y0, int y1) {
+    unsigned char (*m)[MAP_W] = gtM;
+    for (int y = y0; y < y1 && y < MAP_H; y++)
         for (int x = 0; x < MAP_W; x++) {
             int e, z = tzone(x, y, &e);
             if (z != Z_WEST) { tzE = e; zone_terrain(x, y, z, &m[y][x]); continue; }
@@ -694,6 +694,9 @@ static void gen_terrain(void) {
             ter[y][x] = (unsigned char)t;
             tvar[y][x] = (unsigned char)(h2(lx, ly, 5) * 255);
         }
+}
+static void gen_terrain_finish(void) {
+    unsigned char (*m)[MAP_W] = gtM, (*m2)[MAP_W] = gtM2;
     for (int it = 0; it < 2; it++) {
         for (int y = 0; y < MAP_H; y++)
             for (int x = 0; x < MAP_W; x++) {
@@ -702,7 +705,7 @@ static void gen_terrain(void) {
                     for (int dx = -1; dx <= 1; dx++) c += !inb(x + dx, y + dy) || m[y + dy][x + dx];
                 m2[y][x] = c >= 5;
             }
-        memcpy(m, m2, sizeof m);
+        memcpy(gtM, gtM2, sizeof gtM);
     }
     // box canyon around the Roost
     {
@@ -2663,16 +2666,7 @@ static void gen_expansion(void) {
     ws = saved;
 }
 
-void world_gen(void) {
-    worldReady = false;
-    expansion_layout();
-    ws = 0xD17C01D;
-    memset(wal, 0, sizeof wal); memset(obj, 0, sizeof obj); memset(ost, 0, sizeof ost); memset(dec, 0, sizeof dec);
-    memset(tfl, 0, sizeof tfl); memset(bldAt, 0, sizeof bldAt);
-    nbld = 0; npoi = 0; nspawn = 0; nrpts = 0; nRoadSeg = 0; coachPathN[0] = coachPathN[1] = 0;
-    memset(townHalf, 0, sizeof townHalf); memset(townRowA, 0, sizeof townRowA); memset(townDoor, 0, sizeof townDoor);
-    for (int i = 0; i < NTOWN; i++) { towns[i].sheriff = towns[i].bank = -1; towns[i].found = false; towns[i].alarmT = 0; }
-    gen_terrain();
+static void gen_west(void) {
     // roads (tile coords)
     // the West's towns, laid out first so the roads can be brought in by the ends of their streets
     static const int GA[] = {BK_SHERIFF, BK_SALOON, BK_STORE, BK_BANK}, GB[] = {BK_STABLE, BK_GUNSMITH, BK_DOCTOR, BK_DEPOT};
@@ -2754,15 +2748,52 @@ void world_gen(void) {
     for (int i = 0; i < 40; i++) add_spawn(AT_VULTURE, wri(WX(40), WX(WEST_W - 40)), wri(WY(40), WY(WEST_H - 40)), -1, 255, 255, 0, SF_WANDER);
     gen_trades();
     gen_hole();
-    gen_expansion();
-    rail_build();
-    coach_routes();
-    road_routes();
-    caravans_init();
-    worldReady = true;
-    relief_build();
-    gen_map_texture();
-    resources_place();
+}
+
+// ---------------------------------------------------------------- making the world, a slice at a time
+// world_gen() makes it all at once; world_gen_begin() and world_gen_step() make it a slice at a time, so the loading
+// screen can show how far along it is in between.
+#define WG_BAND 128
+static int wgStage, wgRow;
+void world_gen_begin(void) { wgStage = 0; wgRow = 0; worldReady = false; }
+// does the next slice; says how far along the whole job is (1 when it's done) and what comes next
+float world_gen_step(const char **next) {
+    static const char *LBL[] = {"Surveying the country", "Raising the mesas", "Cutting the canyons", "Building the towns", "Opening the North and the Back Country",
+                                "Laying the railroad", "Shading the mountains", "Drawing the map", "Seeding the ore veins", "Saddling up"};
+    static const float AT[] = {0.01f, 0.63f, 0.66f, 0.68f, 0.79f, 0.80f, 0.83f, 0.86f, 1.0f};
+    switch (wgStage) {
+    case 0:
+        expansion_layout();
+        ws = 0xD17C01D;
+        memset(wal, 0, sizeof wal); memset(obj, 0, sizeof obj); memset(ost, 0, sizeof ost); memset(dec, 0, sizeof dec);
+        memset(tfl, 0, sizeof tfl); memset(bldAt, 0, sizeof bldAt);
+        nbld = 0; npoi = 0; nspawn = 0; nrpts = 0; nRoadSeg = 0; coachPathN[0] = coachPathN[1] = 0;
+        memset(townHalf, 0, sizeof townHalf); memset(townRowA, 0, sizeof townRowA); memset(townDoor, 0, sizeof townDoor);
+        for (int i = 0; i < NTOWN; i++) { towns[i].sheriff = towns[i].bank = -1; towns[i].found = false; towns[i].alarmT = 0; }
+        borders_build();
+        break;
+    case 1:
+        gen_terrain_rows(wgRow, wgRow + WG_BAND);
+        wgRow += WG_BAND;
+        if (wgRow < MAP_H) { if (next) *next = LBL[1]; return AT[0] + (AT[1] - AT[0]) * wgRow / MAP_H; }
+        break;
+    case 2: gen_terrain_finish(); break;
+    case 3: gen_west(); break;
+    case 4: gen_expansion(); break;
+    case 5: rail_build(); coach_routes(); road_routes(); caravans_init(); worldReady = true; break;
+    case 6: relief_build(); break;
+    case 7: gen_map_texture(); break;
+    case 8: resources_place(); break;
+    default: if (next) *next = LBL[9]; return 1;
+    }
+    float done = AT[wgStage];
+    wgStage++;
+    if (next) *next = LBL[wgStage < 9 ? wgStage : 9];
+    return wgStage >= 9 ? 1 : done;
+}
+void world_gen(void) {
+    world_gen_begin();
+    while (world_gen_step(NULL) < 1) {}
 }
 
 int town_at(Vector2 p) {

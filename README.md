@@ -104,7 +104,7 @@ the Twin Colts and Las Gemelas are a pistol in each hand, and the machine guns (
 keep firing as long as you hold the button. The heavy ones slow you down while they are out, and the cranked ones (Gatling Pistol, Gardner Gun, Camel Gatling)
 wind up over the first half second. The two miniguns run on a motor: the barrels spin up as soon as you take one out and keep turning (you'll hear them) until you put it away,
 so they fire at full rate the moment you pull the trigger. The Minigun takes rifle rounds; every round the Brimstone fires bursts where it lands, and it takes its own explosive rounds,
-which only the outlaw towns sell. The pipe guns are homemade and cheap, and now and then they jam for a moment. Gunsmiths sell ammunition by the crate as well as by the box.
+which only the outlaw towns sell. The pipe guns are homemade and cheap, and now and then they jam for a moment. Gunsmiths sell ammunition by the crate as well as by the box, at the top of the list, with every gun they stock and every gun you own below it.
 
 | Gun | Carried | Shots | Where |
 | --- | --- | --- | --- |

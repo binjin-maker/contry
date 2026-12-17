@@ -46,7 +46,7 @@ void gfx_resize(void) {
     // field glasses and the telescope take in more of the country: a smaller whole-number scale, so the art stays crisp
     static const float VT[3] = {270, 340, 420};
     int lvl = P.viewLvl < 0 ? 0 : P.viewLvl > 2 ? 2 : P.viewLvl;
-    if (G.state == ST_TITLE) lvl = 0;
+    if (G.state == ST_TITLE || G.state == ST_LOAD) lvl = 0;
     for (int l = 1; l <= lvl; l++) {
         int s2 = (int)floorf(h / VT[l] + 0.35f);
         if (s2 >= sc) s2 = sc - 1;

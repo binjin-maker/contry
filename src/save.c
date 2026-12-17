@@ -102,7 +102,7 @@ bool slot_summary(int s, char *out, int n) {
 }
 
 void save_write(void) {
-    if (G.state == ST_TITLE || P.dead) return;
+    if (G.state == ST_TITLE || G.state == ST_LOAD || P.dead) return;
     char tmp[540];
     snprintf(tmp, sizeof tmp, "%s.tmp", file(slot_name(saveSlot)));
     FILE *f = fopen(tmp, "w");

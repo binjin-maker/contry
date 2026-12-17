@@ -714,7 +714,8 @@ static void ui_credits(float dt) {
 }
 
 static int slotMode, pendSlot;   // the slot screen: 0 picks a slot for a new game, 1 one to load
-void ui_title(float dt) {
+// the sunset over the mesas behind the title, with a rider going by on the skyline
+static void title_scene(float dt, bool rider) {
     G.titleT += dt;
     static const Color SKY[7] = {{44, 30, 66, 255}, {88, 44, 84, 255}, {150, 62, 84, 255}, {212, 92, 70, 255}, {240, 136, 70, 255}, {250, 184, 96, 255}, {255, 222, 150, 255}};
     int hz = VH * 62 / 100;
@@ -733,16 +734,87 @@ void ui_title(float dt) {
     }
     DrawRectangle(0, hz + 6, VW, VH - hz, rgba(52, 26, 40, 255));
     DrawRectangle(0, hz + 6, VW, 2, rgba(110, 50, 56, 255));
-    for (int i = 0; i < 7; i++) {
+    for (int i = 0; i < 7 && rider; i++) {
         float x = fmodf(i * 97.f - G.titleT * 14 + 4000, VW + 60.f) - 30;
         float y = hz + 16 + (i * 37 % 50);
         spr_ui(PROPDEF[i % 3 == 0 ? PR_CACTUS1 : i % 3 == 1 ? PR_CACTUS2 : PR_ROCK1].spr, x, y - 20, rgba(30, 14, 26, 255));
     }
+    if (!rider) return;
     float rx = fmodf(G.titleT * 46, VW + 120.f) - 60;
     int fr = 1 + ((int)(G.titleT * 11)) % 4;
     spr_ui(HORSESPR[HC_BLACK] + 5 + fr, rx, hz - 8.f, rgba(26, 12, 22, 255));
     const SprRect *ps = &SPR[SP_C_PLAYER];
     DrawTexturePro(atlas, (Rectangle){ps->x, ps->y, ps->w, 13}, (Rectangle){rx + 6, hz - 16.f, 16, 13}, (Vector2){0, 0}, 0, rgba(26, 12, 22, 255));
+}
+
+static const char *LOAD_TIPS[] = {
+    "Hold SHIFT to gallop. H whistles for your horse.",
+    "M opens the map and journal. Hold the right mouse button on the map to draw a line, and press X over one to rub it out.",
+    "Untick a job in the journal to hide its marker until you want it back.",
+    "Your lasso takes a bounty alive. Get close and hold E to hogtie them.",
+    "Press E next to anyone to talk. Folks know where things are, and who is hiding where.",
+    "Wanted? Get out of the law's sight to lose them. The price on your head stays until you pay it off.",
+    "Lawmen on you? Holster your gun with X, get down and stand still to give yourself up.",
+    "Gold bars sell at the Trading Post in Perdition.",
+    "Buckshot and dynamite ruin a hide. A pistol, a rifle or throwing knives leave a clean pelt.",
+    "A satchel or backpack from a general store carries more.",
+    "Armor takes the hits before you do. An armorer can mend it while it still holds together.",
+    "Motors fly on roads and salt, and crawl through sand.",
+    "Riding the gold train is no crime, and her guards are glad of a hand when the raiders come.",
+    "Right mouse is Dead Eye: the world slows down while you line up your shots.",
+    "Somebody waving you down? Pull up next to them and press E. They pay when you get them there.",
+    "A cart hitches to your horse or your motor. It hauls tied men and goods.",
+};
+
+void ui_loading(float dt, float p, const char *lbl, int tip) {
+    title_scene(dt, false);
+    const SprRect *lg = &SPR[SP_LOGO];
+    spr_ui(SP_LOGO, VW / 2.f - lg->w / 2.f, 26 + sinf(G.titleT * 1.4f) * 2, WHITE);
+    text_csh("Meerwood Country, 1899", VW / 2.f, 62, 10, rgba(255, 226, 190, 255));
+    int hz = VH * 62 / 100;
+    int bw = (int)fminf(VW - 48.f, 240), bx = VW / 2 - bw / 2, by = hz + 36;
+    p = clampf(p, 0, 1);
+    int fw = (int)roundf(bw * p);
+    DrawRectangle(bx - 2, by - 2, bw + 4, 11, rgba(20, 10, 18, 255));
+    DrawRectangle(bx - 1, by - 1, bw + 2, 9, rgba(110, 50, 56, 255));
+    DrawRectangle(bx, by, bw, 7, rgba(40, 20, 32, 255));
+    DrawRectangle(bx, by + 5, bw, 2, rgba(30, 14, 26, 255));
+    DrawRectangle(bx, by, fw, 7, rgba(232, 160, 64, 255));
+    DrawRectangle(bx, by, fw, 2, rgba(255, 220, 130, 255));
+    DrawRectangle(bx, by + 5, fw, 2, rgba(176, 102, 42, 255));
+    for (int i = 1; i < 10; i++) DrawRectangle(bx + bw * i / 10, by + 2, 1, 3, rgba(20, 10, 18, 90));
+    // a rider gallops along the bar, kicking up dust behind
+    Vector2 ic = icam;
+    icam = (Vector2){0, 0};
+    float hx = bx + fw, hy = by - 1;
+    int fr = 1 + ((int)(G.titleT * 11)) % 4;
+    float bob = fr == 2 || fr == 3 ? -1 : 0;
+    for (int i = 0; i < 4; i++) {
+        float k = fmodf(G.titleT * 3.1f + i * 0.25f, 1.f);
+        float dx = hx - 12 - k * 22, dy = hy - 2 - k * 5 - (i & 1) * 2;
+        if (dx > bx - 4) DrawRectangle((int)dx, (int)dy, 2 + (int)(k * 2), 2, rgba(214, 170, 120, (int)(150 * (1 - k))));
+    }
+    spr_crop(SP_C_PLAYER, hx - 1, hy - 13 + bob, false, 14, WHITE);
+    spr(HORSESPR[HC_PALO] + 5 + fr, hx, hy, false, WHITE);
+    DrawRectangle((int)(hx - 2), (int)(hy - 13 + bob), 3, 7, rgba(27, 20, 36, 255));
+    DrawRectangle((int)(hx - 1), (int)(hy - 13 + bob), 2, 6, rgba(78, 62, 92, 255));
+    icam = ic;
+    const char *l = lbl ? lbl : "Surveying the country";
+    int dots = ((int)(G.titleT * 2.5f)) % 4;
+    char lb[96];
+    snprintf(lb, sizeof lb, "%s%.*s", l, dots, "...");
+    text_sh(lb, bx, by + 13, 10, rgba(255, 226, 190, 255));
+    const char *pc = TextFormat("%d%%", (int)(p * 100 + 0.5f));
+    text_sh(pc, bx + bw - text_w(pc, 10), by + 13, 10, UI_GOLD);
+    int nt = (int)(sizeof LOAD_TIPS / sizeof LOAD_TIPS[0]);
+    const char *t = LOAD_TIPS[(unsigned)tip % (unsigned)nt];
+    int tw = (int)fminf(VW - 24.f, 300);
+    text_wrap_ex(t, VW / 2.f + 1, by + 31.f, tw, 10, rgba(20, 10, 18, 255), true, NULL, true);
+    text_wrap_ex(t, VW / 2.f, by + 30.f, tw, 10, rgba(206, 178, 160, 255), true, NULL, true);
+}
+
+void ui_title(float dt) {
+    title_scene(dt, true);
     const SprRect *lg = &SPR[SP_LOGO];
     spr_ui(SP_LOGO, VW / 2.f - lg->w / 2.f, 26 + sinf(G.titleT * 1.4f) * 2, WHITE);
     text_csh("bounty hunter or outlaw - your call", VW / 2.f, 62, 10, rgba(255, 226, 190, 255));

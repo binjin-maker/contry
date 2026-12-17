@@ -729,6 +729,16 @@ void test_cmd(const char *c) {
         if (wpn_is_gun(w)) { give_gun(w, true); P.wcur = WDEF[w].slot; P.mag[w] = WDEF[w].mag; P.ammo[0] = P.ammo[1] = P.ammo[2] = P.ammo[3] = 500; P.reloadT = 0; P.fireCd = 0; fprintf(stderr, "GUN %d %s\n", w, WDEF[w].name); }
     }
     else if (sscanf(c, "setammo:%d", &n) == 1) { for (int k = 0; k < 4; k++) P.ammo[k] = n; }
+    else if (!strcmp(c, "worldhash")) {
+        unsigned h = 2166136261u;
+        const unsigned char *arr[] = {(const unsigned char *)ter, (const unsigned char *)wal, (const unsigned char *)obj, (const unsigned char *)tfl, (const unsigned char *)bldAt};
+        size_t sz[] = {sizeof ter, sizeof wal, sizeof obj, sizeof tfl, sizeof bldAt};
+        for (int a = 0; a < 5; a++) { unsigned ha = 2166136261u; for (size_t i = 0; i < sz[a]; i++) ha = (ha ^ arr[a][i]) * 16777619u; fprintf(stderr, "WHASH %d %08x\n", a, ha); h ^= ha; }
+        fprintf(stderr, "WHASH all %08x nbld %d npoi %d nspawn %d\n", h, nbld, npoi, nspawn);
+    }
+    else if (!strcmp(c, "gamenew")) game_new();
+    else if (!strcmp(c, "gamecont")) game_continue();
+    else if (!strcmp(c, "allguns")) { for (int k = 0; k < GUN_ORDER_N; k++) P.owned[GUN_ORDER[k]] = true; fprintf(stderr, "ALLGUNS %d\n", GUN_ORDER_N); }
     else if (!strcmp(c, "guntable")) {
         for (int k = 0; k < GUN_ORDER_N; k++) {
             const WeaponDef *d = &WDEF[GUN_ORDER[k]];
